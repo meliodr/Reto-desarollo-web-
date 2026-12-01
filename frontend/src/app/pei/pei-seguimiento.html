@@ -1,0 +1,123 @@
+<a class="back-link" [routerLink]="['/peis', peiId(), 'versiones', versionId()]">← Versión del PEI</a>
+<section class="page-heading">
+  <div><h1>Seguimiento del PEI</h1><p>Mediciones de la versión publicada</p></div>
+</section>
+@if (error()) {
+  <p role="alert">{{ error() }}</p>
+  <button type="button" class="button button-secondary" (click)="reload()">Volver a consultar</button>
+}
+@if (message()) { <p role="status">{{ message() }}</p> }
+<ng-template #measurementResult let-row>
+  <p class="measurement-result">
+    @if (row.valorCalculado !== null) {
+      {{ row.metodo === 'variacion_porcentual' || row.metodo === 'variacion_absoluta' ? 'Variación' : 'Valor' }} {{ row.valorCalculado }} {{ resultUnit(row) }} · Meta {{ row.meta }} {{ resultUnit(row) }}
+    } @else {
+      Sin cálculo · Meta {{ row.meta }} {{ resultUnit(row) }}
+    }
+    @if (row.cumple !== null) { · {{ row.cumple ? 'Cumple la meta' : 'No cumple la meta' }} }
+    @if (row.cumplimientoPorcentual !== null) { · {{ row.cumplimientoPorcentual }} % de cumplimiento }
+  </p>
+  @if (row.denominador !== null) {
+    <p>Valor registrado {{ row.valor }} de {{ row.denominador }}</p>
+  } @else if (row.metodo !== 'valor_directo') {
+    <p class="measurement-recorded">Valor registrado {{ row.valor }} {{ row.unidad }}</p>
+  }
+  @if (row.motivoCalculo) { <p>{{ row.motivoCalculo }}</p> }
+  @if (row.motivoRevision) { <p>{{ row.motivoRevision }}</p> }
+</ng-template>
+
+@if (loading()) {
+  <p role="status">Cargando mediciones…</p>
+} @else if (loaded()) {
+  @if (canRegister()) {
+    <section class="panel form-section" aria-labelledby="registro">
+      <header class="form-section-heading"><h2 id="registro">Registrar medición</h2></header>
+      @if (indicators().length) {
+        <form #medicion="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="register()">
+          <div class="field"><label for="med-indicador">Indicador</label>
+            <select id="med-indicador" name="indicador" [(ngModel)]="form.indicadorId" required>
+              <option value="">Seleccionar indicador</option>
+              @for (indicator of indicators(); track indicator.id) {
+                <option [value]="indicator.id">{{ indicator.nombre }} · {{ indicator.frecuencia }}</option>
+              }
+            </select>
+          </div>
+          <div class="field"><label for="med-fecha">Fecha del período</label>
+            <input id="med-fecha" type="date" name="periodo" [(ngModel)]="form.periodo" required />
+          </div>
+          <div class="field"><label for="med-valor">Valor {{ chosenIndicator()?.unidad ? '· ' + chosenIndicator()?.unidad : '' }}</label>
+            <input id="med-valor" inputmode="decimal" name="valor" [(ngModel)]="form.valor" required />
+          </div>
+          <div class="field"><label for="med-denominador">Población, si es una proporción</label>
+            <input id="med-denominador" inputmode="decimal" name="denominador" [(ngModel)]="form.denominador" />
+          </div>
+          <div class="field"><label for="med-evidencia">URL HTTPS de la evidencia</label>
+            <input id="med-evidencia" type="url" name="evidencia" [(ngModel)]="form.evidenciaUrl" maxlength="2048" required />
+          </div>
+          <div class="detail-actions"><button class="button button-primary" type="submit" [disabled]="busy() || medicion.invalid">Registrar medición</button></div>
+        </form>
+      } @else {
+        <p class="form-section-body">Esta versión no tiene indicadores configurados para medir.</p>
+      }
+    </section>
+  }
+  <section class="panel form-section" aria-labelledby="mediciones">
+    <header class="form-section-heading"><h2 id="mediciones">Mediciones y resultados</h2></header>
+    <div class="form-section-body detail-stack">
+      <div class="detail-fields">
+        <div class="field"><label for="med-eje">Eje</label>
+          <select id="med-eje" [ngModel]="axisFilter()" (ngModelChange)="axisFilter.set($event)">
+            <option value="">Todos</option>
+            @for (axis of axes(); track axis) { <option [value]="axis">{{ axis }}</option> }
+          </select>
+        </div>
+        <div class="field"><label for="med-anio">Año</label>
+          <select id="med-anio" [ngModel]="yearFilter()" (ngModelChange)="yearFilter.set($event)">
+            <option value="">Todos</option>
+            @for (year of years(); track year) { <option [value]="year">{{ year }}</option> }
+          </select>
+        </div>
+      </div>
+      <p>{{ validated() }} de {{ periods().length }} mediciones validadas</p>
+      @for (period of periods(); track period.actual.id) {
+        @let row = period.actual;
+        <article class="detail-item">
+          <h3>{{ row.indicador }}</h3>
+          <p>{{ row.eje }} · {{ row.objetivoCodigo }} {{ row.objetivo }}</p>
+          <p>{{ row.inicio }} a {{ row.fin }} · <strong>{{ labels[row.estado] }}</strong></p>
+          <ng-container [ngTemplateOutlet]="measurementResult" [ngTemplateOutletContext]="{ $implicit: row }" />
+          <a [href]="row.evidenciaUrl" target="_blank" rel="noopener noreferrer">Abrir evidencia</a>
+          @if (period.anteriores.length) {
+            <details class="measurement-history">
+              <summary>Historial de intentos ({{ period.anteriores.length }})</summary>
+              <ol>
+                @for (attempt of period.anteriores; track attempt.id) {
+                  <li>
+                    <p>
+                      {{ labels[attempt.estado] }} ·
+                      <time [attr.datetime]="attempt.registradaEn">
+                        {{ attempt.registradaEn | date: 'dd/MM/yyyy, HH:mm' : '-0400' }} (UTC−4)
+                      </time>
+                    </p>
+                    <ng-container [ngTemplateOutlet]="measurementResult" [ngTemplateOutletContext]="{ $implicit: attempt }" />
+                    <a [href]="attempt.evidenciaUrl" target="_blank" rel="noopener noreferrer">Abrir evidencia del intento</a>
+                  </li>
+                }
+              </ol>
+            </details>
+          }
+          @if (canReview() && row.estado === 'pendiente') {
+            <div class="field">
+              <label [for]="'motivo-' + row.id">Motivo de observación</label>
+              <textarea [id]="'motivo-' + row.id" [disabled]="busy()" [(ngModel)]="reviewReasons[row.id]" maxlength="1000"></textarea>
+            </div>
+            <div class="detail-actions">
+              <button type="button" class="button button-primary" [disabled]="busy()" (click)="review(row.id, 'validada')">Validar</button>
+              <button type="button" class="button button-secondary" [disabled]="busy() || !reviewReasons[row.id]?.trim()" (click)="review(row.id, 'observada')">Observar</button>
+            </div>
+          }
+        </article>
+      } @empty { <p>No hay mediciones en el período seleccionado.</p> }
+    </div>
+  </section>
+}

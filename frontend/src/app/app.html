@@ -19,7 +19,7 @@
           <a class="institutional-nav-link" routerLink="/auditoria">Auditoría</a>
         }
         @if (session.authenticated()) {
-          <button class="button button-secondary" type="button" (click)="session.logout()">
+          <button class="button button-secondary" type="button" (click)="logout()">
             Cerrar sesión
           </button>
         }

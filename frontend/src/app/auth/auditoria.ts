@@ -33,7 +33,7 @@ interface EventoAuditoria {
           <tbody>
             @for (event of events(); track event.id) {
               <tr>
-                <td>{{ event.fecha | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+                <td>{{ event.fecha | date: 'dd/MM/yyyy HH:mm:ss' : '-0400' }} (UTC−4)</td>
                 <td>
                   {{ event.sujeto }}<small>{{ event.emisor }}</small>
                 </td>

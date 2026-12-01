@@ -681,6 +681,186 @@ paths:
         '401': { description: Sesión requerida }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: PEI no encontrado }
+  /poas/{id}/programacion:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar programación, responsables e historial del POA
+      responses:
+        '200':
+          description: Programación del POA
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProgramacionPoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+  /poas/{id}/dependencia:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Asignar la dependencia antes de programar actividades
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [dependenciaId], properties: { dependenciaId: { type: string, format: uuid } } }
+      responses:
+        '200':
+          description: POA con dependencia asignada
+          headers:
+            ETag: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Conflicto con el recurso o el estado del flujo }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/productos:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Agregar un producto al POA en formulación
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [nombre], properties: { nombre: { type: string, maxLength: 250 } } }
+      responses:
+        '201':
+          description: Producto agregado
+          headers:
+            ETag: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Conflicto con el recurso o el estado del flujo }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/actividades/{activityId}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Crear o corregir una actividad con su meta, unidad, responsable y fechas
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActividadPoaEntrada' }
+      responses:
+        '200':
+          description: Actividad guardada
+          headers:
+            ETag: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Conflicto con el recurso o el estado del flujo }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/transiciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Ejecutar una transición con el rol y la revisión correspondientes
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [accion], properties: { accion: { enum: [enviar, aprobar_area, devolver, rechazar, consolidar, aprobar, publicar] }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+      responses:
+        '200':
+          description: Estado actualizado
+          headers:
+            ETag: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Conflicto con el recurso o el estado del flujo }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
+  /pei-versiones/{versionId}/seguimiento:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar las mediciones de una publicación PEI
+      responses:
+        '200':
+          description: Mediciones y resultados por eje, objetivo e indicador
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MedicionPei' } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+  /pei-versiones/{versionId}/seguimiento/mediciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Registrar una medición pendiente con una URL de evidencia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MedicionPeiEntrada' }
+      responses:
+        '201':
+          description: Medición registrada
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Conflicto con el recurso o el estado del flujo }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /pei-versiones/{versionId}/seguimiento/mediciones/{id}/revision:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Validar u observar una medición pendiente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [estado], properties: { estado: { enum: [validada, observada] }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+      responses:
+        '200':
+          description: Revisión registrada
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Conflicto con el recurso o el estado del flujo }
+        '422': { $ref: '#/components/responses/Validacion' }
 components:
   securitySchemes:
     AccesoInstitucional:
@@ -717,6 +897,103 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    ResponsablePoa:
+      type: object
+      required: [emisor, sujeto]
+      properties:
+        emisor: { type: string }
+        sujeto: { type: string }
+    ActividadPoaEntrada:
+      type: object
+      required: [productoId, nombre, meta, unidad, responsable, inicio, fin]
+      properties:
+        productoId: { type: string, format: uuid }
+        nombre: { type: string, maxLength: 250 }
+        meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }
+        unidad: { type: string }
+        responsable: { $ref: '#/components/schemas/ResponsablePoa' }
+        inicio: { type: string, format: date }
+        fin: { type: string, format: date }
+    ProgramacionPoa:
+      type: object
+      required: [plan, productos, actividades, historial, responsables]
+      properties:
+        plan:
+          type: object
+          required: [id, anio, estado, inicio, fin, dependenciaId, presupuestoReferencia, revision]
+          properties:
+            id: { type: string, format: uuid }
+            anio: { type: integer }
+            estado: { $ref: '#/components/schemas/EstadoPoa' }
+            inicio: { type: string, format: date }
+            fin: { type: string, format: date }
+            dependenciaId: { type: [string, 'null'], format: uuid }
+            presupuestoReferencia: { type: [string, 'null'] }
+            revision: { type: integer, minimum: 1 }
+        productos:
+          type: array
+          items:
+            type: object
+            required: [id, nombre]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+        actividades:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ActividadPoaEntrada'
+              - type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        historial:
+          type: array
+          items:
+            type: object
+            required: [accion, estadoAnterior, estadoNuevo, revision, motivo, sujeto, fecha]
+            properties:
+              accion: { type: string }
+              estadoAnterior: { $ref: '#/components/schemas/EstadoPoa' }
+              estadoNuevo: { $ref: '#/components/schemas/EstadoPoa' }
+              revision: { type: integer }
+              motivo: { type: [string, 'null'] }
+              sujeto: { type: string }
+              fecha: { type: string, format: date-time }
+        responsables:
+          type: array
+          items: { $ref: '#/components/schemas/ResponsablePoa' }
+    MedicionPeiEntrada:
+      type: object
+      required: [indicadorId, periodo, valor, unidad, evidenciaUrl]
+      properties:
+        indicadorId: { type: string, format: uuid }
+        periodo: { type: string, format: date }
+        valor: { type: [string, number], description: Valor numérico con hasta cuatro decimales. }
+        denominador: { type: [string, number, 'null'] }
+        unidad: { type: string }
+        evidenciaUrl: { type: string, format: uri, maxLength: 2048, pattern: '^https://' }
+    MedicionPei:
+      type: object
+      required: [id, indicadorId, inicio, fin, valor, denominador, estado, evidenciaUrl, meta, unidad, metodo, registradaEn]
+      properties:
+        id: { type: string, format: uuid }
+        indicadorId: { type: string, format: uuid }
+        inicio: { type: string, format: date }
+        fin: { type: string, format: date }
+        valor: { type: string }
+        denominador: { type: [string, 'null'] }
+        metodo: { type: string, enum: [valor_directo, variacion_absoluta, variacion_porcentual] }
+        registradaEn: { type: string, format: date-time }
+        valorCalculado: { type: [string, 'null'] }
+        cumplimientoPorcentual: { type: [string, 'null'] }
+        cumple: { type: [boolean, 'null'] }
+        motivoCalculo: { type: [string, 'null'] }
+        evidenciaUrl: { type: string, format: uri }
+        meta: { type: string }
+        unidad: { type: string }
+        estado: { enum: [pendiente, validada, observada] }
+        motivoRevision: { type: [string, 'null'] }
     CatalogoDigemaps:
       type: object
       required: [ejes, objetivos, indicadores]
@@ -947,7 +1224,7 @@ components:
       enum: [enviar, revisar, validar_comite, devolver, corregir, aprobar, publicar]
     EstadoPoa:
       type: string
-      enum: [borrador, formulacion, en_revision, observado, aprobado, rechazado, en_ejecucion, cerrado]
+      enum: [borrador, formulacion, en_revision, observado, aprobado_area, consolidado, aprobado, publicado, rechazado, en_ejecucion, cerrado]
     PoaV2:
       type: object
       required: [id, anio, estado, fechaInicio, fechaFin, peiId, peiVersionId, peiNombre, presupuestoReferencia, dependenciaId]

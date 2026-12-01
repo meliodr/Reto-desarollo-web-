@@ -7,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Session } from '../auth/session';
 import { Pei } from '../pei/pei-api';
+import { poaStateLabels } from './poa-state';
 
 interface Dependencia {
   id: string;
@@ -30,11 +31,10 @@ interface Poa {
 @Component({
   imports: [FormsModule, RouterLink, DatePipe],
   templateUrl: './poa-list.html',
-  styles: [
-    '.poa-form {max-width: 680px; margin-bottom: 1.5rem} .poa-form button {margin-top: 1rem}',
-  ],
+  styleUrl: './poa-list.css',
 })
 export class PoaList {
+  readonly stateLabels = poaStateLabels;
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
   readonly session = inject(Session);
@@ -46,6 +46,7 @@ export class PoaList {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  readonly createdPoaId = signal<string | null>(null);
   readonly showForm = signal(false);
   readonly year = signal<number | null>(new Date().getFullYear());
   readonly yearError = computed(() => {
@@ -153,6 +154,7 @@ export class PoaList {
       return;
     this.error.set('');
     this.notice.set('');
+    this.createdPoaId.set(null);
     const budget = this.budget().trim().replace(',', '.');
     if (budget && !/^[0-9]{1,12}(\.[0-9]{1,2})?$/.test(budget)) {
       this.error.set('Indica un presupuesto con hasta 12 dígitos enteros y 2 decimales.');
@@ -175,6 +177,7 @@ export class PoaList {
         next: (poa) => {
           this.plans.update((plans) => [...plans, poa].sort((a, b) => b.anio - a.anio));
           this.notice.set(`POA ${poa.anio} creado.`);
+          this.createdPoaId.set(poa.id);
           this.cerrarFormulario();
         },
         error: (error: HttpErrorResponse) =>

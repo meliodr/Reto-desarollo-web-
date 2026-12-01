@@ -28,7 +28,7 @@
                 Versión {{ version.numero }} · {{ states[version.estado] }}
               </a>
               @if (version.publicadoEn; as date) {
-                <small> · {{ date | date: 'dd/MM/yyyy, HH:mm' }}</small>
+                <small> · {{ date | date: 'dd/MM/yyyy, HH:mm' : '-0400' }} (UTC−4)</small>
               }
               @if (version.motivoRevision; as reason) {
                 <p><strong>Motivo de revisión</strong> {{ reason }}</p>

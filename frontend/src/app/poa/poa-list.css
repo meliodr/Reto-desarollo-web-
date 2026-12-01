@@ -1,0 +1,88 @@
+.poa-form {
+  max-width: 680px;
+  margin-bottom: 1.5rem;
+}
+
+.poa-form button {
+  margin-top: 1rem;
+}
+
+.poa-created {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.poa-mobile-label {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .poa-table {
+    overflow: visible;
+  }
+
+  .poa-table table,
+  .poa-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .poa-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .poa-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: 0.55rem 0.75rem;
+    padding: 0.85rem 1rem;
+  }
+
+  .poa-table tbody tr + tr {
+    border-block-start: 1px solid var(--border, #e2e8f0);
+  }
+
+  .poa-table td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+  }
+
+  .poa-year {
+    grid-area: 1 / 1;
+    font-weight: 700;
+  }
+
+  .poa-state {
+    grid-area: 1 / 2;
+    text-align: end;
+  }
+
+  .poa-area {
+    grid-area: 2 / 1;
+  }
+
+  .poa-period {
+    grid-area: 2 / 2;
+  }
+
+  .poa-strategic,
+  .poa-budget {
+    grid-column: 1 / -1;
+  }
+
+  .poa-mobile-label {
+    display: block;
+    font-weight: 600;
+  }
+}

@@ -342,6 +342,11 @@
           (refreshPlan)="refreshWorkflow()"
           (revisionCreated)="load()"
         />
+        @if (version.estado === 'publicado') {
+          <a class="button button-secondary" [routerLink]="['/peis', version.id, 'versiones', version.versionId, 'seguimiento']">
+            Consultar seguimiento
+          </a>
+        }
         @if (version.estado === 'publicado' && session.poa()) {
           <app-pei-poas [peiId]="version.id" />
         }

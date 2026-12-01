@@ -64,7 +64,8 @@ def test_poa(api, base, tokens):
                     "inicio": f"{year}-01-01", "fin": f"{year}-12-31"}
         api(actor, activity_path, 422, "PUT", dict(activity, fin=f"{year + 1}-01-01"), tag)
         api(actor, activity_path, 422, "PUT", dict(activity, meta="0.00001"), tag)
-        api(actor, activity_path, 404, "PUT", dict(activity, productoId=uuid4().hex), tag)
+        api(actor, activity_path, 400, "PUT", dict(activity, productoId="producto-invalido"), tag)
+        api(actor, activity_path, 404, "PUT", dict(activity, productoId=str(uuid4())), tag)
         invalid = dict(activity["responsable"], sujeto="30000000-0000-4000-8000-000000000012")
         api(actor, activity_path, 422, "PUT", dict(activity, responsable=invalid), tag)
         _, head = api(actor, activity_path, 200, "PUT", activity, tag)

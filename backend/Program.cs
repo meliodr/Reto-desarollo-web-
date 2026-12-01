@@ -62,6 +62,8 @@ builder.WebHost.ConfigureKestrel(options =>
 var oidc = AccesoInstitucional.From(builder.Configuration);
 AccesoInstitucional.Configure(builder, oidc);
 builder.Services.AddProblemDetails();
+// El enlazador de JSON devuelve 400/415 ante entradas inválidas también en Development.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 var pool = new NpgsqlConnectionStringBuilder(connectionString);
 if (pool.NoResetOnClose || pool.Multiplexing)
 {

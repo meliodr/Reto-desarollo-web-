@@ -7,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Session } from '../auth/session';
 import { Pei } from '../pei/pei-api';
+import { poaStateLabels } from './poa-state';
 
 interface Dependencia {
   id: string;
@@ -35,6 +36,7 @@ interface Poa {
   ],
 })
 export class PoaList {
+  readonly stateLabels = poaStateLabels;
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
   readonly session = inject(Session);

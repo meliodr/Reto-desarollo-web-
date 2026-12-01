@@ -31,6 +31,7 @@ internal static class PoaEndpoints
             return Results.Ok(plans);
         });
         api.MapPost("/poas", CreateAsync).RequireAuthorization("FormularPoa");
+        api.MapPoaProgramacion();
     }
 
     private static async Task<IResult> CreateAsync(HttpRequest request, SesionInstitucional source, CancellationToken ct)

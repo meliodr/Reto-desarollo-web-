@@ -124,6 +124,7 @@ pei.MapMapaEstrategico();
 pei.MapCatalogoPei();
 api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true)).MapPoas();
 pei.MapFlujoPei();
+pei.MapSeguimientoPei();
 pei.MapGet("/peis", async (bool? oficiales, PeiRepository repository, CancellationToken cancellationToken) =>
     Results.Ok(await repository.ListAsync(oficiales is true, cancellationToken)));
 

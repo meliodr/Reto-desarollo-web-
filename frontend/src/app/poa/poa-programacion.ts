@@ -1,0 +1,221 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { forkJoin, Observable } from 'rxjs';
+import { Session } from '../auth/session';
+import { poaStateLabels } from './poa-state';
+
+interface Responsable {
+  emisor: string;
+  sujeto: string;
+}
+
+interface Actividad {
+  id: string;
+  productoId: string;
+  nombre: string;
+  meta: string;
+  unidad: string;
+  inicio: string;
+  fin: string;
+  responsable: Responsable;
+}
+
+interface Programacion {
+  plan: {
+    anio: number;
+    estado: string;
+    revision: number;
+    inicio: string;
+    fin: string;
+    dependenciaId: string | null;
+    presupuestoReferencia: string | null;
+  };
+  productos: { id: string; nombre: string }[];
+  actividades: Actividad[];
+  responsables: Responsable[];
+  historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
+}
+
+interface Organizacion {
+  unidadesMedida: { codigo: string; nombre: string }[];
+  dependencias: { id: string; nombre: string; activa: boolean }[];
+}
+
+const actions = {
+  enviar: 'Enviar a revisión de área',
+  aprobar_area: 'Aprobar en el área',
+  devolver: 'Devolver con motivo',
+  rechazar: 'Rechazar con motivo',
+  consolidar: 'Consolidar',
+  aprobar: 'Aprobar institucionalmente',
+  publicar: 'Publicar POA',
+};
+
+type Action = keyof typeof actions;
+
+@Component({
+  imports: [FormsModule, RouterLink],
+  templateUrl: './poa-programacion.html',
+  styleUrl: '../plan-detail.css',
+})
+export class PoaProgramacion {
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly session = inject(Session);
+  private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
+  private readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
+  private readonly refresh = signal(0);
+  private readonly etag = signal('');
+  readonly data = signal<Programacion | null>(null);
+  readonly organization = signal<Organizacion | null>(null);
+  readonly loading = signal(true);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly message = signal('');
+  readonly labels = poaStateLabels;
+  readonly actionLabels = actions;
+  readonly editable = computed(() =>
+    this.session.canFormulatePoa() && ['borrador', 'formulacion', 'observado'].includes(this.data()?.plan.estado ?? ''),
+  );
+  readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
+  readonly allowedActions = computed<Action[]>(() => {
+    const role = this.session.active()?.rol;
+    const state = this.data()?.plan.estado;
+    if (this.editable()) return ['enviar'];
+    if (role === 'DirectorArea' && state === 'en_revision') return ['aprobar_area', 'devolver', 'rechazar'];
+    if (role === 'DirectorPlanificacion' && state === 'aprobado_area') return ['consolidar', 'devolver'];
+    if (role === 'MaximaAutoridad' && state === 'consolidado') return ['aprobar', 'devolver', 'rechazar'];
+    if (role === 'DirectorPlanificacion' && state === 'aprobado') return ['publicar'];
+    return [];
+  });
+
+  readonly canAssignArea = computed(() =>
+    this.editable() &&
+    this.session.active()?.rol !== 'ResponsableArea' &&
+    this.data()?.actividades.length === 0,
+  );
+  areaId = '';
+  productName = '';
+  reason = '';
+  activity = this.emptyActivity();
+
+  constructor() {
+    effect((cleanup) => {
+      const url = this.url();
+      this.refresh();
+      this.loading.set(true);
+      const request = forkJoin({
+        detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
+        organization: this.http.get<Organizacion>('/api/v1/organizacion'),
+      }).subscribe({
+        next: ({ detail, organization }) => {
+          this.data.set(detail.body);
+          this.areaId = detail.body?.plan.dependenciaId ?? '';
+          this.organization.set(organization);
+          this.etag.set(detail.headers.get('ETag') ?? '');
+          this.loading.set(false);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.data.set(null);
+          this.loading.set(false);
+          this.showError(error);
+        },
+      });
+      cleanup(() => request.unsubscribe());
+    });
+  }
+
+  reload() {
+    this.error.set('');
+    this.refresh.update((counter) => counter + 1);
+  }
+
+  assignArea() {
+    if (!this.canAssignArea() || this.busy() || !this.areaId) return;
+    this.write(
+      this.http.put(`${this.url()}/dependencia`, { dependenciaId: this.areaId }, this.headers()),
+      'Dependencia asignada.',
+    );
+  }
+
+  saveProduct() {
+    if (!this.editable() || this.busy() || !this.productName.trim()) return;
+    this.write(
+      this.http.post(`${this.url()}/productos`, { nombre: this.productName }, this.headers()),
+      'Producto agregado.',
+      () => (this.productName = ''),
+    );
+  }
+
+  editActivity(activity: Actividad) {
+    this.activity = {
+      ...activity,
+      responsableIndex: this.data()!.responsables.findIndex((r) => r.sujeto === activity.responsable.sujeto && r.emisor === activity.responsable.emisor),
+    };
+  }
+
+  clearActivity() {
+    this.activity = this.emptyActivity();
+  }
+
+  saveActivity() {
+    if (!this.editable() || this.busy()) return;
+    const { id, responsableIndex, ...values } = this.activity;
+    const responsable = this.data()?.responsables[responsableIndex];
+    if (!responsable) return;
+    this.write(
+      this.http.put(
+        `${this.url()}/actividades/${id || crypto.randomUUID()}`,
+        { ...values, meta: values.meta.trim().replace(',', '.'), responsable },
+        this.headers(),
+      ),
+      'Actividad guardada.',
+      () => this.clearActivity(),
+    );
+  }
+
+  transition(action: Action) {
+    if (!this.allowedActions().includes(action) || this.busy()) return;
+    this.write(
+      this.http.post(`${this.url()}/transiciones`, { accion: action, motivo: this.reason || null }, this.headers()),
+      'Estado actualizado.',
+      () => (this.reason = ''),
+    );
+  }
+
+  private headers() {
+    return { headers: { 'If-Match': this.etag() } };
+  }
+
+  private emptyActivity() {
+    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', inicio: '', fin: '', responsableIndex: -1 };
+  }
+
+  private write(request: Observable<unknown>, message: string, done?: () => void) {
+    this.busy.set(true);
+    this.error.set('');
+    this.message.set('');
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        done?.();
+        this.busy.set(false);
+        this.message.set(message);
+        this.reload();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.showError(error);
+      },
+    });
+  }
+
+  private readonly destroyRef = inject(DestroyRef);
+
+  private showError(error: HttpErrorResponse) {
+    const fields = error.error?.errors as Record<string, string[]> | undefined;
+    this.error.set(Object.values(fields ?? {})[0]?.[0] ?? error.error?.title ?? 'No pudimos completar la operación.');
+  }
+}

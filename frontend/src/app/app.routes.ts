@@ -49,6 +49,12 @@ export const routes: Routes = [
     canDeactivate: [pendingChangesGuard],
   },
   {
+    path: 'peis/:id/versiones/:versionId/seguimiento',
+    canActivate: [allow((session) => session.pei())],
+    title: 'Seguimiento del PEI · SISPLAN',
+    loadComponent: () => import('./pei/pei-seguimiento').then((m) => m.PeiSeguimiento),
+  },
+  {
     path: 'peis/:id/versiones/:versionId',
     canActivate: [allow((session) => session.pei())],
     title: 'Versión del PEI · SISPLAN',
@@ -67,6 +73,12 @@ export const routes: Routes = [
     title: 'Planes operativos · SISPLAN',
     loadComponent: () => import('./poa/poa-list').then((m) => m.PoaList),
     canDeactivate: [pendingChangesGuard],
+  },
+  {
+    path: 'poas/:id',
+    canActivate: [allow((session) => session.poa())],
+    title: 'Programación del POA · SISPLAN',
+    loadComponent: () => import('./poa/poa-programacion').then((m) => m.PoaProgramacion),
   },
   {
     path: 'auditoria',

@@ -18,6 +18,11 @@
       <p>{{ pei.fechaInicio }} — {{ pei.fechaFin }}</p>
     </div>
     <span class="badge-draft">{{ stateLabel() }}</span>
+    @if (pei.estado === 'publicado') {
+      <a class="button button-secondary" [routerLink]="['/peis', pei.id, 'versiones', pei.versionId, 'seguimiento']">
+        Consultar seguimiento
+      </a>
+    }
   </section>
   <section class="panel form-section" aria-labelledby="version-plan-heading">
     <header class="form-section-heading">

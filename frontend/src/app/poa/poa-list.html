@@ -152,18 +152,12 @@
       <tbody>
         @for (poa of plans(); track poa.id) {
           <tr>
-            <td>{{ poa.anio }}</td>
+            <td><a [routerLink]="['/poas', poa.id]" [attr.aria-label]="'Programación del POA ' + poa.anio">{{ poa.anio }}</a></td>
             <td>
               {{ poa.fechaInicio | date: 'dd/MM/yyyy' }} – {{ poa.fechaFin | date: 'dd/MM/yyyy' }}
             </td>
             <td>
-              {{
-                poa.estado === 'borrador'
-                  ? 'Borrador'
-                  : poa.estado === 'formulacion'
-                    ? 'En formulación'
-                    : poa.estado
-              }}
+              {{ stateLabels[poa.estado] ?? poa.estado }}
             </td>
             <td>
               {{

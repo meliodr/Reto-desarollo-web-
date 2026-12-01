@@ -87,10 +87,10 @@
           </select>
         </div>
         <div class="field"><label for="act-responsable">Responsable de área</label>
-          <select id="act-responsable" name="responsable" [(ngModel)]="activity.responsableIndex" required>
-            <option [ngValue]="-1">Seleccionar responsable</option>
-            @for (responsible of detail.responsables; track responsible.emisor + responsible.sujeto; let i = $index) {
-              <option [ngValue]="i">Responsable {{ i + 1 }} · {{ responsible.sujeto }}</option>
+          <select id="act-responsable" name="responsable" [(ngModel)]="activity.responsableKey" required>
+            <option value="">Seleccionar responsable</option>
+            @for (responsible of detail.responsables; track responsibleKey(responsible); let i = $index) {
+              <option [value]="responsibleKey(responsible)">Responsable {{ i + 1 }} · {{ responsible.sujeto }}</option>
             }
           </select>
         </div>
@@ -101,7 +101,7 @@
           <input id="act-fin" type="date" name="fin" [(ngModel)]="activity.fin" [min]="activity.inicio || detail.plan.inicio" [max]="detail.plan.fin" required />
         </div>
         <div class="detail-actions">
-          <button type="submit" class="button button-primary" [disabled]="busy() || actividad.invalid || activity.responsableIndex < 0">Guardar actividad</button>
+          <button type="submit" class="button button-primary" [disabled]="busy() || actividad.invalid">Guardar actividad</button>
           @if (activity.id) { <button type="button" class="button button-secondary" (click)="clearActivity()">Cancelar edición</button> }
         </div>
       </form>

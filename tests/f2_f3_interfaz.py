@@ -21,7 +21,7 @@ def programar(page, directory):
     page.get_by_label("Año del POA").fill("2316")
     page.get_by_label("Dependencia", exact=True).select_option(AREA_1)
     page.get_by_role("button", name="Guardar POA", exact=True).click()
-    page.get_by_role("link", name="Programación del POA 2316", exact=True).click()
+    page.get_by_role("link", name="2316", exact=True).click()
     expect(page.get_by_role("heading", name="POA 2316", exact=True)).to_be_visible()
     page.get_by_label("Nombre del producto").fill("Capacitación operativa")
     page.get_by_role("button", name="Agregar producto", exact=True).click()

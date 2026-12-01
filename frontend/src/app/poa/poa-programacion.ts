@@ -151,10 +151,7 @@ export class PoaProgramacion {
   }
 
   editActivity(activity: Actividad) {
-    this.activity = {
-      ...activity,
-      responsableIndex: this.data()!.responsables.findIndex((r) => r.sujeto === activity.responsable.sujeto && r.emisor === activity.responsable.emisor),
-    };
+    this.activity = { ...activity, responsableKey: this.responsibleKey(activity.responsable) };
   }
 
   clearActivity() {
@@ -163,8 +160,8 @@ export class PoaProgramacion {
 
   saveActivity() {
     if (!this.editable() || this.busy()) return;
-    const { id, responsableIndex, ...values } = this.activity;
-    const responsable = this.data()?.responsables[responsableIndex];
+    const { id, responsableKey, ...values } = this.activity;
+    const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === responsableKey);
     if (!responsable) return;
     this.write(
       this.http.put(
@@ -190,8 +187,12 @@ export class PoaProgramacion {
     return { headers: { 'If-Match': this.etag() } };
   }
 
+  responsibleKey(responsible: Responsable) {
+    return JSON.stringify([responsible.emisor, responsible.sujeto]);
+  }
+
   private emptyActivity() {
-    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', inicio: '', fin: '', responsableIndex: -1 };
+    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', inicio: '', fin: '', responsableKey: '' };
   }
 
   private write(request: Observable<unknown>, message: string, done?: () => void) {

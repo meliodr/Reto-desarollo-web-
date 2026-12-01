@@ -56,8 +56,7 @@ def run(base, tokens, comprobar_poa=False):
     session, _ = api("04", "/sesion", 200)
     if comprobar_poa:
         assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": True}
-        comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
-        return
+        return comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
     assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": False}
     api("04", "/poas", 403)
 
@@ -357,6 +356,10 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     options, _ = api("03", path + "/transiciones", 200)
     assert options["acciones"] == ["publicar"] and options["indicadoresDigemapsPendientes"] == 0
     transition(path, "publicar", "03", tag)
+    return {
+        row["anio"]: f"/peis/{row['peiId']}/versiones/{row['peiVersionId']}"
+        for row in (original, after_publication)
+    }
 
 
 def main():
@@ -365,10 +368,15 @@ def main():
     parser.add_argument("--tokens", type=Path, required=True)
     parser.add_argument("--comprobar-poa", action="store_true",
                         help="Comprueba vínculos explícitos entre versiones con ambos módulos habilitados.")
+    parser.add_argument("--destinos-poa", type=Path, help="Guarda las rutas exactas de los POA verificados.")
     args = parser.parse_args()
     if not args.base.startswith(("http://127.0.0.1:", "http://localhost:")):
         parser.error("Usa la API de prueba en loopback.")
-    run(args.base.rstrip("/"), json.loads(args.tokens.read_text()), args.comprobar_poa)
+    if args.destinos_poa and not args.comprobar_poa:
+        parser.error("--destinos-poa requiere --comprobar-poa.")
+    destinos = run(args.base.rstrip("/"), json.loads(args.tokens.read_text()), args.comprobar_poa)
+    if args.destinos_poa:
+        args.destinos_poa.write_text(json.dumps(destinos), encoding="utf-8")
 
 
 if __name__ == "__main__":

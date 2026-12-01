@@ -128,15 +128,12 @@ if [[ "$(sql sisplan -Atc 'SELECT count(*) FROM sisplan.poa')" != "$poas_antes" 
 fi
 echo 'F1.4: las publicaciones no generaron POA en PostgreSQL.'
 python3 tests/f1_interfaz.py --capturas "$capturas"
-python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo pei
-python3 tests/f2_f3_interfaz.py --modulo pei --capturas "$capturas"
 sql sisplan -c "UPDATE sisplan.institucion SET pei_habilitado=false, poa_habilitado=true WHERE id='00000000-0000-4000-8000-000000000001'"
 python3 tests/f0_smoke.py --tokens "$tokens" --modo solo-poa
 python3 tests/f0_interfaz.py --modo solo-poa --capturas "$capturas"
-python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo poa
-python3 tests/f2_f3_interfaz.py --modulo poa --capturas "$capturas"
 sql sisplan -c "UPDATE sisplan.institucion SET pei_habilitado=true WHERE id='00000000-0000-4000-8000-000000000001'"
-python3 tests/f1_publicacion.py --tokens "$tokens" --comprobar-poa
+destinos="$temporal/destinos-poa.json"
+python3 tests/f1_publicacion.py --tokens "$tokens" --comprobar-poa --destinos-poa "$destinos"
 
 python3 - "$tokens" <<'PY'
 import json
@@ -152,4 +149,12 @@ for name, key in {"ANALISTA": "04", "DIRECTOR": "03", "COMITE": "09", "AUTORIDAD
 for test in ["pei", "ejes", "objetivos", "indicadores", "flujo"]:
     subprocess.run([sys.executable, f"tests/{test}_smoke.py"], env=env, check=True)
 PY
-python3 tests/f1_interfaz.py --vinculos-poa --capturas "$capturas"
+python3 tests/f1_interfaz.py --vinculos-poa --destinos-poa "$destinos" --capturas "$capturas"
+
+# Ejecutar los nuevos recorridos autónomos tras cerrar la regresión F0/F1.
+sql sisplan -c "UPDATE sisplan.institucion SET poa_habilitado=false WHERE id='00000000-0000-4000-8000-000000000001'"
+python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo pei
+python3 tests/f2_f3_interfaz.py --modulo pei --capturas "$capturas"
+sql sisplan -c "UPDATE sisplan.institucion SET pei_habilitado=false, poa_habilitado=true WHERE id='00000000-0000-4000-8000-000000000001'"
+python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo poa
+python3 tests/f2_f3_interfaz.py --modulo poa --capturas "$capturas"

@@ -92,8 +92,10 @@ def medir(page, directory):
         expect(result.get_by_role("link", name="Abrir evidencia")).to_have_attribute("href", "https://example.org/acta-marzo")
     with etapa_chromium("comprobar la unidad y el valor de la variación"):
         variation = page.get_by_role("article").filter(has=page.get_by_role("heading", name="Variación", exact=True))
-        expect(variation.get_by_text(re.compile(r"Variación\s+25 % · Meta 20 %"))).to_be_visible()
-        expect(variation.get_by_text("Valor registrado 50 unidad", exact=True)).to_be_visible()
+        expect(variation.get_by_role("heading", name="Variación", exact=True)).to_be_visible()
+        result_text = variation.locator(".measurement-result").inner_text()
+        assert re.search(r"Variación\s*25\s*%\s*·\s*Meta\s*20\s*%", result_text), repr(result_text)
+        expect(variation.locator(".measurement-recorded")).to_have_text("Valor registrado 50 unidad")
     with etapa_chromium("consultar el historial de intentos de un período"):
         period = page.get_by_role("article").filter(has_text="2320-02-15 a 2320-02-29")
         expect(period).to_have_count(1)

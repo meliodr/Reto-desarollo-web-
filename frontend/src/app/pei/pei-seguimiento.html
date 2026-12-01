@@ -8,21 +8,19 @@
 }
 @if (message()) { <p role="status">{{ message() }}</p> }
 <ng-template #measurementResult let-row>
-  <p>
+  <p class="measurement-result">
     @if (row.valorCalculado !== null) {
-      {{ row.metodo === 'variacion_porcentual' || row.metodo === 'variacion_absoluta' ? 'Variación' : 'Valor' }}
-      {{ row.valorCalculado }} {{ resultUnit(row) }}
+      {{ row.metodo === 'variacion_porcentual' || row.metodo === 'variacion_absoluta' ? 'Variación' : 'Valor' }} {{ row.valorCalculado }} {{ resultUnit(row) }} · Meta {{ row.meta }} {{ resultUnit(row) }}
     } @else {
-      Sin cálculo
+      Sin cálculo · Meta {{ row.meta }} {{ resultUnit(row) }}
     }
-    · Meta {{ row.meta }} {{ resultUnit(row) }}
     @if (row.cumple !== null) { · {{ row.cumple ? 'Cumple la meta' : 'No cumple la meta' }} }
     @if (row.cumplimientoPorcentual !== null) { · {{ row.cumplimientoPorcentual }} % de cumplimiento }
   </p>
   @if (row.denominador !== null) {
     <p>Valor registrado {{ row.valor }} de {{ row.denominador }}</p>
   } @else if (row.metodo !== 'valor_directo') {
-    <p>Valor registrado {{ row.valor }} {{ row.unidad }}</p>
+    <p class="measurement-recorded">Valor registrado {{ row.valor }} {{ row.unidad }}</p>
   }
   @if (row.motivoCalculo) { <p>{{ row.motivoCalculo }}</p> }
   @if (row.motivoRevision) { <p>{{ row.motivoRevision }}</p> }

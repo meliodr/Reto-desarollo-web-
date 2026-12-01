@@ -52,7 +52,7 @@ def programar(page, directory):
     page.get_by_label("Responsable de área").select_option(index=1)
     page.get_by_label("Inicio", exact=True).fill("2316-01-01")
     page.get_by_label("Fin", exact=True).fill("2316-12-31")
-    permanecer_en_formulario(page, page.get_by_role("link", name="← Planes operativos", exact=True))
+    permanecer_en_formulario(page, page.locator("main .back-link"))
     expect(page.get_by_label("Nombre de la actividad")).to_have_value("Formar al equipo")
     expect(page.get_by_label("Meta física")).to_have_value("3,25")
     with page.expect_response(lambda r: "/actividades/" in r.url and r.request.method == "PUT") as saved:
@@ -68,34 +68,39 @@ def programar(page, directory):
 
 
 def medir(page, directory):
-    page.goto(WEB + "/peis")
-    page.get_by_role("link", name="PEI de seguimiento F3", exact=True).click()
-    page.get_by_role("link", name="Consultar seguimiento", exact=True).click()
-    draft = page.get_by_role("region", name="Registrar medición", exact=True)
-    draft.get_by_label("Indicador", exact=True).select_option(label="OE-F3 · Cantidad · Mensual")
-    draft.get_by_label("Fecha del período").fill("2320-03-08")
-    draft.get_by_label(re.compile("^Valor")).fill("76,25")
-    draft.get_by_label("URL HTTPS de la evidencia").fill("https://example.org/acta-marzo")
-    permanecer_en_formulario(page, page.get_by_role("link", name="← Versión del PEI", exact=True))
-    expect(draft.get_by_label(re.compile("^Valor"))).to_have_value("76,25")
-    expect(draft.get_by_label("URL HTTPS de la evidencia")).to_have_value("https://example.org/acta-marzo")
-    with page.expect_response(lambda r: r.url.endswith("/seguimiento/mediciones") and r.request.method == "POST") as saved:
-        draft.get_by_role("button", name="Registrar medición", exact=True).click()
-    assert saved.value.status == 201
-    expect(page.get_by_text("Medición registrada para revisión.", exact=True)).to_be_visible()
-    page.reload()
-    result = page.get_by_role("article").filter(has_text="2320-03-01 a 2320-03-31")
-    expect(result.get_by_text("76.25 % de cumplimiento", exact=False)).to_be_visible()
-    expect(result.get_by_role("link", name="Abrir evidencia")).to_have_attribute("href", "https://example.org/acta-marzo")
-    variation = page.get_by_role("article").filter(has=page.get_by_role("heading", name="Variación", exact=True))
-    expect(variation.get_by_text(re.compile(r"Variación\s+25 % · Meta 20 %"))).to_be_visible()
-    expect(variation.get_by_text("Valor registrado 50 unidad", exact=True)).to_be_visible()
-    period = page.get_by_role("article").filter(has_text="2320-02-15 a 2320-02-29")
-    expect(period).to_have_count(1)
-    expect(period.get_by_text("Validada", exact=True)).to_be_visible()
-    expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_hidden()
-    period.get_by_text("Historial de intentos (1)", exact=True).click()
-    expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_visible()
+    with etapa_chromium("abrir y llenar el formulario de medición"):
+        page.goto(WEB + "/peis")
+        page.get_by_role("link", name="PEI de seguimiento F3", exact=True).click()
+        page.get_by_role("link", name="Consultar seguimiento", exact=True).click()
+        draft = page.get_by_role("region", name="Registrar medición", exact=True)
+        draft.get_by_label("Indicador", exact=True).select_option(label="OE-F3 · Cantidad · Mensual")
+        draft.get_by_label("Fecha del período").fill("2320-03-08")
+        draft.get_by_label(re.compile("^Valor")).fill("76,25")
+        draft.get_by_label("URL HTTPS de la evidencia").fill("https://example.org/acta-marzo")
+    with etapa_chromium("cancelar la salida del formulario de medición"):
+        permanecer_en_formulario(page, page.locator("main .back-link"))
+        expect(draft.get_by_label(re.compile("^Valor"))).to_have_value("76,25")
+        expect(draft.get_by_label("URL HTTPS de la evidencia")).to_have_value("https://example.org/acta-marzo")
+    with etapa_chromium("guardar y recargar la medición con su evidencia"):
+        with page.expect_response(lambda r: r.url.endswith("/seguimiento/mediciones") and r.request.method == "POST") as saved:
+            draft.get_by_role("button", name="Registrar medición", exact=True).click()
+        assert saved.value.status == 201
+        expect(page.get_by_text("Medición registrada para revisión.", exact=True)).to_be_visible()
+        page.reload()
+        result = page.get_by_role("article").filter(has_text="2320-03-01 a 2320-03-31")
+        expect(result.get_by_text("76.25 % de cumplimiento", exact=False)).to_be_visible()
+        expect(result.get_by_role("link", name="Abrir evidencia")).to_have_attribute("href", "https://example.org/acta-marzo")
+    with etapa_chromium("comprobar la unidad y el valor de la variación"):
+        variation = page.get_by_role("article").filter(has=page.get_by_role("heading", name="Variación", exact=True))
+        expect(variation.get_by_text(re.compile(r"Variación\s+25 % · Meta 20 %"))).to_be_visible()
+        expect(variation.get_by_text("Valor registrado 50 unidad", exact=True)).to_be_visible()
+    with etapa_chromium("consultar el historial de intentos de un período"):
+        period = page.get_by_role("article").filter(has_text="2320-02-15 a 2320-02-29")
+        expect(period).to_have_count(1)
+        expect(period.get_by_text("Validada", exact=True)).to_be_visible()
+        expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_hidden()
+        period.get_by_text("Historial de intentos (1)", exact=True).click()
+        expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_visible()
     comprobar_ancho(page)
     captura(page, directory, "f3-seguimiento-390.png")
 

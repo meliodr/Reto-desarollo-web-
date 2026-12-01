@@ -35,7 +35,7 @@ const historyLabels: Record<PeiAction, string> = {
             <div class="history-heading">
               <strong>{{ actionLabels[entry.accion] }}</strong>
               <time [attr.datetime]="entry.registradaEn">
-                {{ entry.registradaEn | date: 'dd/MM/yyyy, HH:mm' }}
+                {{ entry.registradaEn | date: 'dd/MM/yyyy, HH:mm' : '-0400' }} (UTC−4)
               </time>
             </div>
             <p>

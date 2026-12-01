@@ -30,3 +30,25 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.poa-next-step {
+  margin-block: 0 1rem;
+  color: var(--muted);
+}
+
+.measurement-history {
+  margin-block-start: 0.75rem;
+}
+
+.measurement-history summary {
+  cursor: pointer;
+}
+
+.measurement-history ol {
+  margin-block-start: 0.5rem;
+  padding-inline-start: 1.5rem;
+}
+
+.measurement-history li + li {
+  margin-block-start: 0.75rem;
+}

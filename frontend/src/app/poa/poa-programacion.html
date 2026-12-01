@@ -14,6 +14,9 @@
     </div>
     <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
   </section>
+  @if (nextSteps[detail.plan.estado]; as nextStep) {
+    <p class="poa-next-step">{{ nextStep }}</p>
+  }
   <p><strong>Presupuesto de referencia</strong>
     @if (detail.plan.presupuestoReferencia !== null) {
       RD$ {{ detail.plan.presupuestoReferencia }}
@@ -21,7 +24,7 @@
   </p>
 
   @if (canAssignArea()) {
-    <form class="detail-fields" (ngSubmit)="assignArea()">
+    <form class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="assignArea()">
       <div class="field"><label for="poa-dependencia">Dependencia del POA</label>
         <select id="poa-dependencia" name="dependencia" [(ngModel)]="areaId">
           <option value="">Seleccionar dependencia</option>
@@ -46,7 +49,7 @@
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
               @if (editable()) {
-                <button type="button" class="button button-secondary" (click)="editActivity(activity)"
+                <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
               }
             }
@@ -54,7 +57,7 @@
         </div>
       }
       @if (editable()) {
-        <form #producto="ngForm" class="detail-fields" (ngSubmit)="saveProduct()">
+        <form #producto="ngForm" class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveProduct()">
           <div class="field"><label for="producto-nombre">Nombre del producto</label>
             <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
           </div>
@@ -67,7 +70,7 @@
   @if (editable() && detail.productos.length > 0 && detail.responsables.length > 0) {
     <section class="panel form-section" aria-labelledby="actividad">
       <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>
-      <form #actividad="ngForm" class="form-section-body detail-fields" (ngSubmit)="saveActivity()">
+      <form #actividad="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
         <div class="field"><label for="act-producto">Producto</label>
           <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" required>
             <option value="">Seleccionar producto</option>
@@ -115,7 +118,7 @@
     <div class="form-section-body detail-stack">
       @if (allowedActions().includes('devolver') || allowedActions().includes('rechazar')) {
         <div class="field"><label for="poa-motivo">Motivo de devolución o rechazo</label>
-          <textarea id="poa-motivo" [(ngModel)]="reason" maxlength="1000"></textarea>
+          <textarea id="poa-motivo" [disabled]="busy()" [(ngModel)]="reason" maxlength="1000"></textarea>
         </div>
       }
       <div class="detail-actions">

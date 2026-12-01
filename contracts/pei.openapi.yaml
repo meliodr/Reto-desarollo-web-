@@ -975,13 +975,16 @@ components:
         evidenciaUrl: { type: string, format: uri, maxLength: 2048, pattern: '^https://' }
     MedicionPei:
       type: object
-      required: [id, indicadorId, inicio, fin, valor, estado, evidenciaUrl, meta, unidad]
+      required: [id, indicadorId, inicio, fin, valor, denominador, estado, evidenciaUrl, meta, unidad, metodo, registradaEn]
       properties:
         id: { type: string, format: uuid }
         indicadorId: { type: string, format: uuid }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
         valor: { type: string }
+        denominador: { type: [string, 'null'] }
+        metodo: { type: string, enum: [valor_directo, variacion_absoluta, variacion_porcentual] }
+        registradaEn: { type: string, format: date-time }
         valorCalculado: { type: [string, 'null'] }
         cumplimientoPorcentual: { type: [string, 'null'] }
         cumple: { type: [boolean, 'null'] }

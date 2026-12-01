@@ -1,3 +1,4 @@
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -9,6 +10,7 @@ import { PeiMapaApi } from './pei-mapa-api';
 
 interface Medicion {
   id: string;
+  indicadorId: string;
   objetivoCodigo: string;
   objetivo: string;
   eje: string;
@@ -16,6 +18,9 @@ interface Medicion {
   inicio: string;
   fin: string;
   valor: string;
+  denominador: string | null;
+  metodo: 'valor_directo' | 'variacion_absoluta' | 'variacion_porcentual';
+  registradaEn: string;
   unidad: string;
   meta: string;
   valorCalculado: string | null;
@@ -27,10 +32,16 @@ interface Medicion {
   motivoRevision: string | null;
 }
 
+interface SeguimientoPeriodo {
+  actual: Medicion;
+  anteriores: Medicion[];
+}
+
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, NgTemplateOutlet, RouterLink],
   templateUrl: './pei-seguimiento.html',
   styleUrl: '../plan-detail.css',
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class PeiSeguimiento {
   private readonly http = inject(HttpClient);
@@ -56,23 +67,43 @@ export class PeiSeguimiento {
   readonly yearFilter = signal('');
   readonly axes = computed(() => [...new Set(this.measurements().map((row) => row.eje))].sort());
   readonly years = computed(() => [...new Set(this.measurements().map((row) => row.inicio.slice(0, 4)))].sort().reverse());
-  readonly visibleMeasurements = computed(() =>
-    this.measurements().filter((row) =>
-      (!this.axisFilter() || row.eje === this.axisFilter()) && row.inicio.startsWith(this.yearFilter()),
-    ),
-  );
-  readonly validated = computed(() => this.visibleMeasurements().filter((row) => row.estado === 'validada').length);
+  readonly periods = computed(() => {
+    const groups = new Map<string, Medicion[]>();
+    for (const row of this.measurements()) {
+      if ((this.axisFilter() && row.eje !== this.axisFilter()) || !row.inicio.startsWith(this.yearFilter())) continue;
+      const key = `${row.indicadorId}:${row.inicio}:${row.fin}`;
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+    return [...groups.values()].map((group): SeguimientoPeriodo => {
+      const actual = group.find((row) => row.estado !== 'observada') ?? group[0];
+      return { actual, anteriores: group.filter((row) => row.id !== actual.id) };
+    });
+  });
+  readonly validated = computed(() => this.periods().filter(({ actual }) => actual.estado === 'validada').length);
   readonly labels = { pendiente: 'Pendiente', validada: 'Validada', observada: 'Observada' };
 
   form = this.emptyForm();
   reviewReasons: Record<string, string> = {};
 
   constructor() {
+    let previousPage = '';
     effect((cleanup) => {
       const pei = this.peiId();
       const version = this.versionId();
       const url = this.url();
       this.refresh();
+      const page = `${pei}:${version}`;
+      if (page !== previousPage) {
+        previousPage = page;
+        this.form = this.emptyForm();
+        this.reviewReasons = {};
+        this.axisFilter.set('');
+        this.yearFilter.set('');
+        this.error.set('');
+        this.message.set('');
+      }
       this.loading.set(true);
       const request = forkJoin({
         map: this.mapa.consultar(pei, version),
@@ -98,6 +129,29 @@ export class PeiSeguimiento {
       });
       cleanup(() => request.unsubscribe());
     });
+  }
+
+  canLeave() {
+    if (this.busy()) return false;
+    return !this.hasPendingChanges() || window.confirm('¿Salir y descartar los cambios del seguimiento?');
+  }
+
+  beforeUnload(event: BeforeUnloadEvent) {
+    if (this.busy() || this.hasPendingChanges()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  }
+
+  private hasPendingChanges() {
+    return Object.values(this.form).some((value) => value !== '') ||
+      Object.values(this.reviewReasons).some((value) => value !== '');
+  }
+
+  resultUnit(row: Medicion) {
+    return row.metodo === 'variacion_porcentual' || row.unidad.trim().toLowerCase() === 'porcentaje'
+      ? '%'
+      : row.unidad;
   }
 
   reload() {

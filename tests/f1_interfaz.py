@@ -94,7 +94,12 @@ def consultar_pei_oficial(pagina: Page, password: str, semilla: str, carpeta: Pa
         expect(pagina.get_by_role("heading", name=ORIGINAL, exact=True)).to_be_visible()
         expect(pagina.get_by_text("Publicación histórica", exact=True)).to_be_visible()
         expect(pagina.get_by_text(MOTIVO)).to_be_visible()
-        expect(pagina.get_by_text("Publicación oficial", exact=True)).to_be_visible()
+        publication = pagina.get_by_role("listitem").filter(
+            has=pagina.get_by_text("Publicación oficial", exact=True)
+        )
+        history_time = publication.locator("time")
+        expect(history_time).to_contain_text("(UTC−4)")
+        expect(pagina.get_by_text("Publicada el", exact=False)).to_contain_text(history_time.inner_text())
         pagina.get_by_role("button", name="Consultar mapa", exact=True).click()
         pagina.get_by_label("Buscar en el mapa").fill("F1-SIN-INDICADOR")
         expect(pagina.get_by_text("Objetivo para validar", exact=True)).to_be_visible()

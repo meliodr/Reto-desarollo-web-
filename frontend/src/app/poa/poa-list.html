@@ -4,14 +4,19 @@
     <button
       class="button button-primary"
       type="button"
-      (click)="showForm.set(true); notice.set('')"
+      (click)="showForm.set(true); notice.set(''); createdPoaId.set(null)"
     >
       Crear POA
     </button>
   }
 </div>
 @if (notice()) {
-  <p class="notice notice-success" role="status">{{ notice() }}</p>
+  <div class="notice notice-success poa-created">
+    <span role="status">{{ notice() }}</span>
+    @if (createdPoaId(); as id) {
+      <a class="button button-primary" [routerLink]="['/poas', id]">Programar este POA</a>
+    }
+  </div>
 }
 @if (showForm()) {
   <form class="panel form-section-body poa-form" #form="ngForm" (ngSubmit)="save()">
@@ -135,31 +140,33 @@
 } @else if (!plans().length) {
   <p>Aún no hay planes operativos registrados.</p>
 } @else {
-  <div class="panel table-scroll">
-    <table aria-label="Planes operativos registrados">
-      <thead>
-        <tr>
-          <th scope="col">Año</th>
-          <th scope="col">Período</th>
-          <th scope="col">Estado</th>
-          <th scope="col">Dependencia</th>
+  <div class="panel table-scroll poa-table">
+    <table role="table" aria-label="Planes operativos registrados">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Año</th>
+          <th scope="col" role="columnheader">Período</th>
+          <th scope="col" role="columnheader">Estado</th>
+          <th scope="col" role="columnheader">Dependencia</th>
           @if (session.pei()) {
-            <th scope="col">Plan estratégico</th>
+            <th scope="col" role="columnheader">Plan estratégico</th>
           }
-          <th scope="col">Presupuesto de referencia</th>
+          <th scope="col" role="columnheader">Presupuesto de referencia</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         @for (poa of plans(); track poa.id) {
-          <tr>
-            <td><a [routerLink]="['/poas', poa.id]" title="Consultar programación">{{ poa.anio }}</a></td>
-            <td>
+          <tr role="row">
+            <td role="cell" class="poa-year"><a [routerLink]="['/poas', poa.id]" title="Consultar programación">{{ poa.anio }}</a></td>
+            <td role="cell" class="poa-period">
+              <span class="poa-mobile-label" aria-hidden="true">Período</span>
               {{ poa.fechaInicio | date: 'dd/MM/yyyy' }} – {{ poa.fechaFin | date: 'dd/MM/yyyy' }}
             </td>
-            <td>
+            <td role="cell" class="poa-state">
               {{ stateLabels[poa.estado] ?? poa.estado }}
             </td>
-            <td>
+            <td role="cell" class="poa-area">
+              <span class="poa-mobile-label" aria-hidden="true">Dependencia</span>
               {{
                 poa.dependenciaId
                   ? (nombresDependencias().get(poa.dependenciaId) ?? poa.dependenciaId)
@@ -167,7 +174,8 @@
               }}
             </td>
             @if (session.pei()) {
-              <td>
+              <td role="cell" class="poa-strategic">
+                <span class="poa-mobile-label" aria-hidden="true">Plan estratégico</span>
                 @if (poa.peiId && poa.peiVersionId) {
                   <a [routerLink]="['/peis', poa.peiId, 'versiones', poa.peiVersionId]">
                     {{ poa.peiNombre }}
@@ -177,7 +185,8 @@
                 }
               </td>
             }
-            <td>
+            <td role="cell" class="poa-budget">
+              <span class="poa-mobile-label" aria-hidden="true">Presupuesto de referencia</span>
               @if (poa.presupuestoReferencia; as budget) {
                 RD$ {{ budget }}
               } @else {

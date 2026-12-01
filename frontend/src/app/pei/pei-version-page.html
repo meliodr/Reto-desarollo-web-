@@ -34,7 +34,7 @@
         <p>
           <strong>Versión {{ detail.numero }}</strong>
           @if (detail.publicadoEn; as date) {
-            · Publicada el {{ date | date: 'dd/MM/yyyy, HH:mm' : '-0400' }}
+            · Publicada el {{ date | date: 'dd/MM/yyyy, HH:mm' : '-0400' }} (UTC−4)
           }
         </p>
         @if (detail.motivoRevision; as reason) {

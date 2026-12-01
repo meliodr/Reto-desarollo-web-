@@ -44,6 +44,16 @@ interface Organizacion {
   dependencias: { id: string; nombre: string; activa: boolean }[];
 }
 
+const nextSteps: Record<string, string> = {
+  borrador: 'Programa las actividades y envía el POA a revisión de área.',
+  formulacion: 'Programa las actividades y envía el POA a revisión de área.',
+  observado: 'Revisa el motivo de la devolución, corrige la programación y vuelve a enviarla.',
+  en_revision: 'Pendiente de aprobación del Director de Área.',
+  aprobado_area: 'Pendiente de consolidación del Director de Planificación.',
+  consolidado: 'Pendiente de aprobación de la Máxima Autoridad.',
+  aprobado: 'Pendiente de publicación por el Director de Planificación.',
+};
+
 const actions = {
   enviar: 'Enviar a revisión de área',
   aprobar_area: 'Aprobar en el área',
@@ -60,6 +70,7 @@ type Action = keyof typeof actions;
   imports: [FormsModule, RouterLink],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class PoaProgramacion {
   private readonly http = inject(HttpClient);
@@ -77,6 +88,7 @@ export class PoaProgramacion {
   readonly message = signal('');
   readonly labels = poaStateLabels;
   readonly actionLabels = actions;
+  readonly nextSteps = nextSteps;
   readonly editable = computed(() =>
     this.session.canFormulatePoa() && ['borrador', 'formulacion', 'observado'].includes(this.data()?.plan.estado ?? ''),
   );
@@ -97,15 +109,27 @@ export class PoaProgramacion {
     this.session.active()?.rol !== 'ResponsableArea' &&
     this.data()?.actividades.length === 0,
   );
+  private savedAreaId = '';
+  private savedActivity = this.emptyActivity();
   areaId = '';
   productName = '';
   reason = '';
-  activity = this.emptyActivity();
+  activity = { ...this.savedActivity };
 
   constructor() {
+    let previousUrl = '';
     effect((cleanup) => {
       const url = this.url();
       this.refresh();
+      if (url !== previousUrl) {
+        previousUrl = url;
+        this.data.set(null);
+        this.error.set('');
+        this.message.set('');
+        this.savedAreaId = this.areaId = '';
+        this.productName = this.reason = '';
+        this.clearActivity();
+      }
       this.loading.set(true);
       const request = forkJoin({
         detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
@@ -113,7 +137,9 @@ export class PoaProgramacion {
       }).subscribe({
         next: ({ detail, organization }) => {
           this.data.set(detail.body);
-          this.areaId = detail.body?.plan.dependenciaId ?? '';
+          const areaChanged = this.areaId !== this.savedAreaId;
+          this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
+          if (!areaChanged) this.areaId = this.savedAreaId;
           this.organization.set(organization);
           this.etag.set(detail.headers.get('ETag') ?? '');
           this.loading.set(false);
@@ -133,11 +159,30 @@ export class PoaProgramacion {
     this.refresh.update((counter) => counter + 1);
   }
 
+  canLeave() {
+    if (this.busy()) return false;
+    return !this.hasPendingChanges() || window.confirm('¿Salir y descartar los cambios de este POA?');
+  }
+
+  beforeUnload(event: BeforeUnloadEvent) {
+    if (this.busy() || this.hasPendingChanges()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  }
+
+  private hasPendingChanges() {
+    return this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+      JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
+  }
+
   assignArea() {
     if (!this.canAssignArea() || this.busy() || !this.areaId) return;
+    const dependenciaId = this.areaId;
     this.write(
-      this.http.put(`${this.url()}/dependencia`, { dependenciaId: this.areaId }, this.headers()),
+      this.http.put(`${this.url()}/dependencia`, { dependenciaId }, this.headers()),
       'Dependencia asignada.',
+      () => { this.savedAreaId = dependenciaId; },
     );
   }
 
@@ -150,12 +195,16 @@ export class PoaProgramacion {
     );
   }
 
-  editActivity(activity: Actividad) {
-    this.activity = { ...activity, responsableKey: this.responsibleKey(activity.responsable) };
+  editActivity({ responsable, ...activity }: Actividad) {
+    if (JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity) &&
+        !window.confirm('¿Descartar los cambios de la actividad y abrir otra?')) return;
+    this.savedActivity = { ...activity, responsableKey: this.responsibleKey(responsable) };
+    this.activity = { ...this.savedActivity };
   }
 
   clearActivity() {
-    this.activity = this.emptyActivity();
+    this.savedActivity = this.emptyActivity();
+    this.activity = { ...this.savedActivity };
   }
 
   saveActivity() {

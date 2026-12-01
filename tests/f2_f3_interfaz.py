@@ -15,13 +15,33 @@ def comprobar_ancho(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
 
 
+def permanecer_en_formulario(page, back):
+    current_url = page.url
+    messages = []
+
+    def dismiss(dialog):
+        messages.append(dialog.message)
+        dialog.dismiss()
+
+    page.once("dialog", dismiss)
+    back.click()
+    assert messages and "descartar" in messages[0]
+    expect(page).to_have_url(current_url)
+
+
 def programar(page, directory):
     page.goto(WEB + "/poas")
     page.get_by_role("button", name="Crear POA", exact=True).click()
     page.get_by_label("Año del POA").fill("2316")
     page.get_by_label("Dependencia", exact=True).select_option(AREA_1)
     page.get_by_role("button", name="Guardar POA", exact=True).click()
-    page.get_by_role("link", name="2316", exact=True).click()
+    row = page.get_by_role("row").filter(has=page.get_by_role("link", name="2316", exact=True))
+    for name in ("2316", "Planificación", "Borrador"):
+        cell = row.get_by_role("cell", name=name, exact=True)
+        expect(cell).to_be_visible()
+        rect = cell.bounding_box()
+        assert rect and rect["x"] >= 0 and rect["x"] + rect["width"] <= 391
+    page.get_by_role("link", name="Programar este POA", exact=True).click()
     expect(page.get_by_role("heading", name="POA 2316", exact=True)).to_be_visible()
     page.get_by_label("Nombre del producto").fill("Capacitación operativa")
     page.get_by_role("button", name="Agregar producto", exact=True).click()
@@ -32,11 +52,15 @@ def programar(page, directory):
     page.get_by_label("Responsable de área").select_option(index=1)
     page.get_by_label("Inicio", exact=True).fill("2316-01-01")
     page.get_by_label("Fin", exact=True).fill("2316-12-31")
+    permanecer_en_formulario(page, page.get_by_role("link", name="← Planes operativos", exact=True))
+    expect(page.get_by_label("Nombre de la actividad")).to_have_value("Formar al equipo")
+    expect(page.get_by_label("Meta física")).to_have_value("3,25")
     with page.expect_response(lambda r: "/actividades/" in r.url and r.request.method == "PUT") as saved:
         page.get_by_role("button", name="Guardar actividad", exact=True).click()
     assert saved.value.ok and saved.value.request.headers.get("if-match")
     page.get_by_role("button", name="Enviar a revisión de área", exact=True).click()
     expect(page.get_by_text("En revisión de área", exact=True).first).to_be_visible()
+    expect(page.get_by_text("Pendiente de aprobación del Director de Área.", exact=True)).to_be_visible()
     page.reload()
     expect(page.get_by_text(re.compile(r"Formar al equipo · 3\.2500"))).to_be_visible()
     comprobar_ancho(page)
@@ -52,13 +76,26 @@ def medir(page, directory):
     draft.get_by_label("Fecha del período").fill("2320-03-08")
     draft.get_by_label(re.compile("^Valor")).fill("76,25")
     draft.get_by_label("URL HTTPS de la evidencia").fill("https://example.org/acta-marzo")
+    permanecer_en_formulario(page, page.get_by_role("link", name="← Versión del PEI", exact=True))
+    expect(draft.get_by_label(re.compile("^Valor"))).to_have_value("76,25")
+    expect(draft.get_by_label("URL HTTPS de la evidencia")).to_have_value("https://example.org/acta-marzo")
     with page.expect_response(lambda r: r.url.endswith("/seguimiento/mediciones") and r.request.method == "POST") as saved:
         draft.get_by_role("button", name="Registrar medición", exact=True).click()
     assert saved.value.status == 201
+    expect(page.get_by_text("Medición registrada para revisión.", exact=True)).to_be_visible()
     page.reload()
     result = page.get_by_role("article").filter(has_text="2320-03-01 a 2320-03-31")
     expect(result.get_by_text("76.25 % de cumplimiento", exact=False)).to_be_visible()
     expect(result.get_by_role("link", name="Abrir evidencia")).to_have_attribute("href", "https://example.org/acta-marzo")
+    variation = page.get_by_role("article").filter(has=page.get_by_role("heading", name="Variación", exact=True))
+    expect(variation.get_by_text(re.compile(r"Variación\s+25 % · Meta 20 %"))).to_be_visible()
+    expect(variation.get_by_text("Valor registrado 50 unidad", exact=True)).to_be_visible()
+    period = page.get_by_role("article").filter(has_text="2320-02-15 a 2320-02-29")
+    expect(period).to_have_count(1)
+    expect(period.get_by_text("Validada", exact=True)).to_be_visible()
+    expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_hidden()
+    period.get_by_text("Historial de intentos (1)", exact=True).click()
+    expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_visible()
     comprobar_ancho(page)
     captura(page, directory, "f3-seguimiento-390.png")
 

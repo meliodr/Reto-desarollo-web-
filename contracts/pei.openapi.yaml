@@ -830,7 +830,8 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Actividad inexistente o fuera del ámbito }
-        '409': { description: POA fuera de ejecución, corrección inválida o identificador en uso }
+        '409':
+          description: POA fuera de ejecución, corrección inválida o identificador en uso
         '422': { $ref: '#/components/responses/Validacion' }
   /poas/{id}/actividades/{activityId}/avances/{avanceId}/revision:
     parameters:

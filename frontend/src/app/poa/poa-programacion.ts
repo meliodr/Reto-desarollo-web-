@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -47,6 +47,7 @@ interface Avance {
   cantidad: string;
   evidenciaUrl: string | null;
   estado: 'pendiente' | 'observado' | 'validado';
+  corrigeAvanceId: string | null;
   motivo: string | null;
 }
 
@@ -146,13 +147,36 @@ export class PoaProgramacion {
     this.data()?.actividades.length === 0,
   );
   avance = { actividadId: '', fecha: '', cantidad: '', evidenciaUrl: '' };
+  correccion: Avance | null = null;
+  private readonly fechaAvance = viewChild<ElementRef<HTMLInputElement>>('fechaAvance');
+  readonly avancesCorregidos = computed(() => new Set(this.avances()
+    .filter((entry) => entry.corrigeAvanceId)
+    .map((entry) => entry.actividadId + '/' + entry.corrigeAvanceId)));
+  readonly asignadas = computed(() => new Set(this.data()?.actividadesAsignadas ?? []));
   private avanceId = '';
   readonly misActividades = computed(() => {
     const detail = this.data();
-    return detail?.actividades.filter((a) => detail.actividadesAsignadas.includes(a.id)) ?? [];
+    return detail?.actividades.filter((a) => this.asignadas().has(a.id)) ?? [];
   });
 
-  private clearAvance() {
+  corregirAvance(entry: Avance) {
+    if (this.correccion?.id === entry.id && this.correccion.actividadId === entry.actividadId) {
+      this.fechaAvance()?.nativeElement.focus();
+      return;
+    }
+    if (this.avance.actividadId &&
+        !window.confirm('¿Descartar los datos del avance que estás editando?')) return;
+    this.clearAvance();
+    this.correccion = entry;
+    this.avance = {
+      actividadId: entry.actividadId, fecha: entry.fecha, cantidad: entry.cantidad,
+      evidenciaUrl: entry.evidenciaUrl ?? '',
+    };
+    this.fechaAvance()?.nativeElement.focus();
+  }
+
+  clearAvance() {
+    this.correccion = null;
     this.avance = { actividadId: '', fecha: '', cantidad: '', evidenciaUrl: '' };
     this.avanceId = '';
   }
@@ -163,9 +187,10 @@ export class PoaProgramacion {
     this.avanceId ||= crypto.randomUUID();
     this.write(
       this.http.put(`${this.url()}/actividades/${actividadId}/avances/${this.avanceId}`, {
-        fecha, evidenciaUrl: this.avance.evidenciaUrl.trim() || null, cantidad: cantidad.trim().replace(',', '.'),
+        fecha, cantidad: cantidad.trim().replace(',', '.'),
+        evidenciaUrl: this.avance.evidenciaUrl.trim() || null, corrigeAvanceId: this.correccion?.id ?? null,
       }),
-      'Avance registrado.',
+      this.correccion ? 'Corrección enviada a revisión.' : 'Avance registrado.',
       () => this.clearAvance(),
     );
   }

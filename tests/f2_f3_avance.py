@@ -124,6 +124,10 @@ def test_poa(api, base, tokens):
         assert own["actividadesAsignadas"] == [first["actividadId"]]
         assert api("05", path + "/avances", 200)[0] == [first] and first["cantidad"] == "1.2500"
         assert api("07", path + "/avances", 200)[0] == [first]
+        correction_path = activity_path + f"/avances/{uuid4()}"
+        correction = dict(avance, corrigeAvanceId=first["id"], cantidad="1.75",
+                          evidenciaUrl="https://example.org/acta-corregida")
+        api("05", correction_path, 409, "PUT", correction)
         review = avance_path + "/revision"
         api("05", review, 403, "PUT", {"estado": "validado"})
         api("06", review, 422, "PUT", {"estado": "observado"})
@@ -134,6 +138,18 @@ def test_poa(api, base, tokens):
         revised = api("07", path + "/avances", 200)[0]
         assert revised == [dict(first, estado=decision["estado"], motivo=decision.get("motivo"))]
         assert api("05", avance_path, 200, "PUT", avance)[0] == revised[0]
+
+        if decision["estado"] == "observado":
+            corrected, _ = api("05", correction_path, 201, "PUT", correction)
+            assert corrected["estado"] == "pendiente" and corrected["corrigeAvanceId"] == first["id"]
+            assert api("05", correction_path, 200, "PUT", correction)[0] == corrected
+            api("05", activity_path + f"/avances/{uuid4()}", 409, "PUT", correction)
+            api("06", correction_path + "/revision", 200, "PUT", {"estado": "validado"})
+            history = {row["id"]: row for row in api("07", path + "/avances", 200)[0]}
+            assert history[first["id"]] == revised[0]
+            assert history[corrected["id"]] == dict(corrected, estado="validado")
+        else:
+            api("05", correction_path, 409, "PUT", correction)
         assert saved["plan"]["estado"] == "publicado"
         assert saved["actividades"][0]["nombre"] == "Actividad corregida"
         assert [e["accion"] for e in saved["historial"]] == [

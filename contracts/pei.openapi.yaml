@@ -802,7 +802,7 @@ paths:
       - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: avanceId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
-      summary: Registrar una cantidad ejecutada por el responsable de la actividad
+      summary: Registrar o corregir un avance de la actividad asignada
       requestBody:
         required: true
         content:
@@ -813,6 +813,7 @@ paths:
               properties:
                 fecha: { type: string, format: date }
                 cantidad: { type: string, pattern: '^[0-9]{1,12}([.][0-9]{1,4})?$' }
+                corrigeAvanceId: { type: [string, 'null'], format: uuid }
                 evidenciaUrl: { type: [string, 'null'], format: uri, pattern: '^https://', maxLength: 2048 }
       responses:
         '201':
@@ -829,7 +830,7 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Actividad inexistente o fuera del ámbito }
-        '409': { description: POA fuera de ejecución o identificador usado con datos distintos }
+        '409': { description: POA fuera de ejecución, corrección inválida o identificador en uso }
         '422': { $ref: '#/components/responses/Validacion' }
   /poas/{id}/actividades/{activityId}/avances/{avanceId}/revision:
     parameters:
@@ -997,8 +998,9 @@ components:
         fin: { type: string, format: date }
     AvancePoa:
       type: object
-      required: [id, actividadId, fecha, cantidad, estado, motivo]
+      required: [id, actividadId, fecha, cantidad, estado, motivo, corrigeAvanceId]
       properties:
+        corrigeAvanceId: { type: [string, 'null'], format: uuid }
         id: { type: string, format: uuid }
         actividadId: { type: string, format: uuid }
         fecha: { type: string, format: date }

@@ -45,6 +45,7 @@ interface Avance {
   actividadId: string;
   fecha: string;
   cantidad: string;
+  evidenciaUrl: string | null;
 }
 
 interface Organizacion {
@@ -118,7 +119,7 @@ export class PoaProgramacion {
     this.session.active()?.rol !== 'ResponsableArea' &&
     this.data()?.actividades.length === 0,
   );
-  avance = { actividadId: '', fecha: '', cantidad: '' };
+  avance = { actividadId: '', fecha: '', cantidad: '', evidenciaUrl: '' };
   private avanceId = '';
   readonly misActividades = computed(() => {
     const detail = this.data();
@@ -126,7 +127,7 @@ export class PoaProgramacion {
   });
 
   private clearAvance() {
-    this.avance = { actividadId: '', fecha: '', cantidad: '' };
+    this.avance = { actividadId: '', fecha: '', cantidad: '', evidenciaUrl: '' };
     this.avanceId = '';
   }
 
@@ -136,7 +137,7 @@ export class PoaProgramacion {
     this.avanceId ||= crypto.randomUUID();
     this.write(
       this.http.put(`${this.url()}/actividades/${actividadId}/avances/${this.avanceId}`, {
-        fecha, cantidad: cantidad.trim().replace(',', '.'),
+        fecha, evidenciaUrl: this.avance.evidenciaUrl.trim() || null, cantidad: cantidad.trim().replace(',', '.'),
       }),
       'Avance registrado.',
       () => this.clearAvance(),
@@ -209,7 +210,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return !!this.avance.actividadId || !!this.avance.cantidad || !!this.avance.fecha || this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+    return !!this.avance.evidenciaUrl || !!this.avance.actividadId || !!this.avance.cantidad || !!this.avance.fecha || this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 

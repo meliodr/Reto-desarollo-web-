@@ -50,7 +50,11 @@
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
               @for (entry of avances(); track entry.id) {
                 @if (entry.actividadId === activity.id) {
-                  <p>Avance registrado · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }}</p>
+                  <p>Avance registrado · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }}
+                    @if (entry.evidenciaUrl) {
+                      · <a [href]="entry.evidenciaUrl" target="_blank" rel="noopener noreferrer">Abrir evidencia</a>
+                    }
+                  </p>
                 }
               }
               @if (editable()) {
@@ -134,6 +138,9 @@
         <div class="field"><label for="avance-cantidad">Cantidad ejecutada en este registro</label>
           <input id="avance-cantidad" name="cantidad" inputmode="decimal" pattern="[0-9]{1,12}([.,][0-9]{1,4})?"
             [(ngModel)]="avance.cantidad" required />
+        </div>
+        <div class="field"><label for="avance-evidencia">Enlace de evidencia (opcional)</label>
+          <input id="avance-evidencia" type="url" name="evidencia" [(ngModel)]="avance.evidenciaUrl" maxlength="2048" />
         </div>
         <button type="submit" class="button button-primary" [disabled]="busy() || avanceForm.invalid">Registrar avance</button>
       </form>

@@ -813,6 +813,7 @@ paths:
               properties:
                 fecha: { type: string, format: date }
                 cantidad: { type: string, pattern: '^[0-9]{1,12}([.][0-9]{1,4})?$' }
+                evidenciaUrl: { type: [string, 'null'], format: uri, pattern: '^https://', maxLength: 2048 }
       responses:
         '201':
           description: Avance registrado
@@ -974,6 +975,7 @@ components:
         actividadId: { type: string, format: uuid }
         fecha: { type: string, format: date }
         cantidad: { type: string }
+        evidenciaUrl: { type: [string, 'null'], format: uri }
     ProgramacionPoa:
       type: object
       required: [plan, productos, actividades, historial, responsables, actividadesAsignadas]

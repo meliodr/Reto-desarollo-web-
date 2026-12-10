@@ -52,6 +52,7 @@ internal static partial class PoaProgramacionEndpoints
         plans.MapPut("/actividades/{activityId:guid}", SaveActivityAsync).RequireAuthorization("FormularPoa");
         plans.MapGet("/avances", ListarAvancesAsync);
         plans.MapPut("/actividades/{activityId:guid}/avances/{avanceId:guid}", RegistrarAvanceAsync);
+        plans.MapPut("/actividades/{activityId:guid}/avances/{avanceId:guid}/revision", RevisarAvanceAsync);
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
     }
 

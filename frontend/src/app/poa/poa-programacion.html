@@ -48,14 +48,25 @@
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
-              @for (entry of avances(); track entry.id) {
-                @if (entry.actividadId === activity.id) {
-                  <p>Avance registrado · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }}
+              @for (entry of avancesPorActividad().get(activity.id) ?? []; track entry.id) {
+                  <p>Avance registrado · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }} · {{ entry.estado }}
                     @if (entry.evidenciaUrl) {
                       · <a [href]="entry.evidenciaUrl" target="_blank" rel="noopener noreferrer">Abrir evidencia</a>
                     }
                   </p>
-                }
+                  @if (entry.motivo) { <p>Motivo de la decisión: {{ entry.motivo }}</p> }
+                  @if (puedeRevisar() && entry.estado === 'pendiente') {
+                    <div class="field">
+                      <label>Motivo de la revisión
+                        <textarea maxlength="1000" [disabled]="busy()" [(ngModel)]="motivos[activity.id + '/' + entry.id]"></textarea>
+                      </label>
+                    </div>
+                    <div class="detail-actions">
+                      <button type="button" class="button button-primary" [disabled]="busy()" (click)="revisarAvance(entry, 'validado')">Validar avance</button>
+                      <button type="button" class="button button-secondary" [disabled]="busy() || !motivos[activity.id + '/' + entry.id]?.trim()"
+                        (click)="revisarAvance(entry, 'observado')">Devolver con observación</button>
+                    </div>
+                  }
               }
               @if (editable()) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"

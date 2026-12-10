@@ -124,6 +124,16 @@ def test_poa(api, base, tokens):
         assert own["actividadesAsignadas"] == [first["actividadId"]]
         assert api("05", path + "/avances", 200)[0] == [first] and first["cantidad"] == "1.2500"
         assert api("07", path + "/avances", 200)[0] == [first]
+        review = avance_path + "/revision"
+        api("05", review, 403, "PUT", {"estado": "validado"})
+        api("06", review, 422, "PUT", {"estado": "observado"})
+        decision = {"estado": "validado"} if year == 2312 else {"estado": "observado", "motivo": "Revisar la cantidad."}
+        api("06", review, 200, "PUT", decision)
+        api("06", review, 200, "PUT", decision)
+        api("06", review, 409, "PUT", {"estado": "observado", "motivo": "Decisión distinta."})
+        revised = api("07", path + "/avances", 200)[0]
+        assert revised == [dict(first, estado=decision["estado"], motivo=decision.get("motivo"))]
+        assert api("05", avance_path, 200, "PUT", avance)[0] == revised[0]
         assert saved["plan"]["estado"] == "publicado"
         assert saved["actividades"][0]["nombre"] == "Actividad corregida"
         assert [e["accion"] for e in saved["historial"]] == [

@@ -7,13 +7,18 @@ namespace Sisplan.Api;
 internal static partial class PoaProgramacionEndpoints
 {
     private sealed record AvanceInput(DateOnly? Fecha, string? Cantidad, string? EvidenciaUrl);
-    private sealed record Avance(Guid Id, Guid ActividadId, DateOnly Fecha, string Cantidad, string? EvidenciaUrl);
+    private sealed record RevisionAvanceInput(string? Estado, string? Motivo);
+    private sealed record Avance(Guid Id, Guid ActividadId, DateOnly Fecha, string Cantidad, string? EvidenciaUrl,
+        string Estado, string? Motivo);
 
     private static async Task<IResult> ListarAvancesAsync(Guid id, SesionInstitucional source, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            SELECT v.id, v.actividad_id, v.fecha, v.cantidad, v.evidencia_url FROM sisplan.poa p
+            SELECT v.id, v.actividad_id, v.fecha, v.cantidad, v.evidencia_url,
+                   coalesce(r.estado, 'pendiente'), r.motivo FROM sisplan.poa p
             LEFT JOIN sisplan.poa_avance v ON v.poa_id=p.id
+            LEFT JOIN sisplan.poa_avance_revision r ON (r.institucion_id,r.poa_id,r.actividad_id,r.id)
+                = (v.institucion_id,v.poa_id,v.actividad_id,v.id)
             WHERE p.id=@poa ORDER BY v.fecha DESC, v.registrado_en DESC, v.id
             """, source.Conexion);
         cmd.Parameters.AddWithValue("poa", id);
@@ -26,7 +31,8 @@ internal static partial class PoaProgramacionEndpoints
             {
                 avances.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetFieldValue<DateOnly>(2),
                     reader.GetDecimal(3).ToString("0.0000", CultureInfo.InvariantCulture),
-                    reader.IsDBNull(4) ? null : reader.GetString(4)));
+                    reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6)));
             } while (await reader.ReadAsync(ct));
         }
         return Results.Ok(avances);
@@ -87,8 +93,69 @@ internal static partial class PoaProgramacionEndpoints
             if (await cmd.ExecuteScalarAsync(ct) is not true)
                 return Conflict("Ese identificador ya corresponde a otro avance.");
         }
+        cmd.CommandText = """
+            SELECT estado, motivo FROM sisplan.poa_avance_revision WHERE poa_id=@poa AND actividad_id=@actividad AND id=@avance
+            """;
+        var estado = "pendiente";
+        string? motivo = null;
+        if (!created)
+        {
+            await using var revision = await cmd.ExecuteReaderAsync(ct);
+            if (await revision.ReadAsync(ct))
+            {
+                estado = revision.GetString(0);
+                motivo = revision.IsDBNull(1) ? null : revision.GetString(1);
+            }
+        }
         await tx.CommitAsync(ct);
-        return Results.Json(new Avance(avanceId, activityId, fecha, cantidad.ToString("0.0000", CultureInfo.InvariantCulture), evidencia),
+        return Results.Json(new Avance(avanceId, activityId, fecha, cantidad.ToString("0.0000", CultureInfo.InvariantCulture), evidencia, estado, motivo),
             statusCode: created ? 201 : 200);
+    }
+
+    private static async Task<IResult> RevisarAvanceAsync(Guid id, Guid activityId, Guid avanceId, RevisionAvanceInput input,
+        SesionInstitucional source, CancellationToken ct)
+    {
+        if (source.Activa!.Rol != "DirectorArea") return Results.Forbid();
+        if (input.Estado is not ("validado" or "observado"))
+            return FieldError("estado", "Elige validar o devolver el avance.");
+        var motivo = input.Motivo?.Trim();
+        if (string.IsNullOrEmpty(motivo)) motivo = null;
+        if ((input.Estado == "observado" && motivo is null) || motivo is { Length: > 1000 } || motivo?.Contains('\0') == true)
+            return FieldError("motivo", "Para devolver el avance indica un motivo de hasta 1.000 caracteres.");
+
+        await using var tx = await source.Conexion.BeginTransactionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT p.estado, v.emisor, v.sujeto FROM sisplan.poa p JOIN sisplan.poa_avance v ON v.poa_id=p.id
+            WHERE p.id=@poa AND v.actividad_id=@actividad AND v.id=@avance FOR SHARE OF p
+            """, source.Conexion, tx);
+        cmd.Parameters.AddWithValue("poa", id);
+        cmd.Parameters.AddWithValue("actividad", activityId);
+        cmd.Parameters.AddWithValue("avance", avanceId);
+        await using (var reader = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (!await reader.ReadAsync(ct)) return Results.NotFound();
+            if (reader.GetString(1) == source.Emisor && reader.GetString(2) == source.Sujeto)
+                return Results.Forbid();
+            if (reader.GetString(0) is not ("publicado" or "en_ejecucion"))
+                return Conflict("Se requiere un POA publicado o en ejecución.");
+        }
+        cmd.CommandText = """
+            INSERT INTO sisplan.poa_avance_revision(poa_id,actividad_id,id,estado,motivo)
+            VALUES (@poa,@actividad,@avance,@estado,@motivo) ON CONFLICT DO NOTHING
+            """;
+        cmd.Parameters.AddWithValue("estado", input.Estado);
+        cmd.Parameters.AddWithValue("motivo", NpgsqlDbType.Text, (object?)motivo ?? DBNull.Value);
+        if (await cmd.ExecuteNonQueryAsync(ct) == 0)
+        {
+            cmd.CommandText = """
+                SELECT EXISTS(SELECT FROM sisplan.poa_avance_revision WHERE poa_id=@poa AND actividad_id=@actividad
+                    AND id=@avance AND estado=@estado AND motivo IS NOT DISTINCT FROM @motivo
+                    AND emisor=current_setting('sisplan.emisor') AND sujeto=current_setting('sisplan.sujeto'))
+                """;
+            if (await cmd.ExecuteScalarAsync(ct) is not true)
+                return Conflict("El avance ya tiene otra decisión registrada.");
+        }
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { estado = input.Estado, motivo });
     }
 }

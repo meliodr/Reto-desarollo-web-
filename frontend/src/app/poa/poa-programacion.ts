@@ -46,6 +46,8 @@ interface Avance {
   fecha: string;
   cantidad: string;
   evidenciaUrl: string | null;
+  estado: 'pendiente' | 'observado' | 'validado';
+  motivo: string | null;
 }
 
 interface Organizacion {
@@ -91,6 +93,30 @@ export class PoaProgramacion {
   private readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
   readonly avances = signal<Avance[]>([]);
+  readonly avancesPorActividad = computed(() => {
+    const grouped = new Map<string, Avance[]>();
+    for (const entry of this.avances()) {
+      const rows = grouped.get(entry.actividadId) ?? [];
+      rows.push(entry);
+      grouped.set(entry.actividadId, rows);
+    }
+    return grouped;
+  });
+  readonly puedeRevisar = computed(() => this.session.active()?.rol === 'DirectorArea' &&
+    ['publicado', 'en_ejecucion'].includes(this.data()?.plan.estado ?? ''));
+  motivos: Record<string, string> = {};
+
+  revisarAvance(entry: Avance, estado: 'observado' | 'validado') {
+    const key = entry.actividadId + '/' + entry.id;
+    const motivo = this.motivos[key]?.trim() || null;
+    if (!this.puedeRevisar() || this.busy() || entry.estado !== 'pendiente' || (estado === 'observado' && !motivo)) return;
+    this.write(
+      this.http.put(`${this.url()}/actividades/${entry.actividadId}/avances/${entry.id}/revision`, { estado, motivo }),
+      estado === 'validado' ? 'Avance validado.' : 'Avance devuelto con observación.',
+      () => { delete this.motivos[key]; },
+    );
+  }
+
   readonly organization = signal<Organizacion | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
@@ -164,6 +190,7 @@ export class PoaProgramacion {
         this.savedAreaId = this.areaId = '';
         this.productName = this.reason = '';
         this.clearAvance();
+        this.motivos = {};
         this.clearActivity();
       }
       this.loading.set(true);
@@ -210,7 +237,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return !!this.avance.evidenciaUrl || !!this.avance.actividadId || !!this.avance.cantidad || !!this.avance.fecha || this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+    return Object.values(this.motivos).some((m) => !!m) || !!this.avance.evidenciaUrl || !!this.avance.actividadId || !!this.avance.cantidad || !!this.avance.fecha || this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 

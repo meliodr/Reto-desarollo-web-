@@ -36,7 +36,15 @@ interface Programacion {
   productos: { id: string; nombre: string }[];
   actividades: Actividad[];
   responsables: Responsable[];
+  actividadesAsignadas: string[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
+}
+
+interface Avance {
+  id: string;
+  actividadId: string;
+  fecha: string;
+  cantidad: string;
 }
 
 interface Organizacion {
@@ -81,6 +89,7 @@ export class PoaProgramacion {
   private readonly refresh = signal(0);
   private readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
+  readonly avances = signal<Avance[]>([]);
   readonly organization = signal<Organizacion | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
@@ -109,6 +118,31 @@ export class PoaProgramacion {
     this.session.active()?.rol !== 'ResponsableArea' &&
     this.data()?.actividades.length === 0,
   );
+  avance = { actividadId: '', fecha: '', cantidad: '' };
+  private avanceId = '';
+  readonly misActividades = computed(() => {
+    const detail = this.data();
+    return detail?.actividades.filter((a) => detail.actividadesAsignadas.includes(a.id)) ?? [];
+  });
+
+  private clearAvance() {
+    this.avance = { actividadId: '', fecha: '', cantidad: '' };
+    this.avanceId = '';
+  }
+
+  saveAvance() {
+    const { actividadId, fecha, cantidad } = this.avance;
+    if (this.busy() || !this.misActividades().some((a) => a.id === actividadId)) return;
+    this.avanceId ||= crypto.randomUUID();
+    this.write(
+      this.http.put(`${this.url()}/actividades/${actividadId}/avances/${this.avanceId}`, {
+        fecha, cantidad: cantidad.trim().replace(',', '.'),
+      }),
+      'Avance registrado.',
+      () => this.clearAvance(),
+    );
+  }
+
   private savedAreaId = '';
   private savedActivity = this.emptyActivity();
   areaId = '';
@@ -128,14 +162,17 @@ export class PoaProgramacion {
         this.message.set('');
         this.savedAreaId = this.areaId = '';
         this.productName = this.reason = '';
+        this.clearAvance();
         this.clearActivity();
       }
       this.loading.set(true);
       const request = forkJoin({
+        avances: this.http.get<Avance[]>(`${url}/avances`),
         detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
         organization: this.http.get<Organizacion>('/api/v1/organizacion'),
       }).subscribe({
-        next: ({ detail, organization }) => {
+        next: ({ detail, organization, avances }) => {
+          this.avances.set(avances);
           this.data.set(detail.body);
           const areaChanged = this.areaId !== this.savedAreaId;
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
@@ -172,7 +209,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+    return !!this.avance.actividadId || !!this.avance.cantidad || !!this.avance.fecha || this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 

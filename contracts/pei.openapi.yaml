@@ -778,6 +778,58 @@ paths:
         '422': { $ref: '#/components/responses/Validacion' }
         '412': { description: El ETag corresponde a una revisión anterior }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/avances:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar los avances registrados en un POA
+      responses:
+        '200':
+          description: Avances visibles ordenados por fecha descendente
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AvancePoa' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Plan inexistente o fuera del ámbito }
+  /poas/{id}/actividades/{activityId}/avances/{avanceId}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: avanceId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Registrar una cantidad ejecutada por el responsable de la actividad
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fecha, cantidad]
+              properties:
+                fecha: { type: string, format: date }
+                cantidad: { type: string, pattern: '^[0-9]{1,12}([.][0-9]{1,4})?$' }
+      responses:
+        '201':
+          description: Avance registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvancePoa' }
+        '200':
+          description: Reintento del mismo registro
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvancePoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Actividad inexistente o fuera del ámbito }
+        '409': { description: POA fuera de ejecución o identificador usado con datos distintos }
+        '422': { $ref: '#/components/responses/Validacion' }
   /poas/{id}/transiciones:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -914,9 +966,17 @@ components:
         responsable: { $ref: '#/components/schemas/ResponsablePoa' }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
+    AvancePoa:
+      type: object
+      required: [id, actividadId, fecha, cantidad]
+      properties:
+        id: { type: string, format: uuid }
+        actividadId: { type: string, format: uuid }
+        fecha: { type: string, format: date }
+        cantidad: { type: string }
     ProgramacionPoa:
       type: object
-      required: [plan, productos, actividades, historial, responsables]
+      required: [plan, productos, actividades, historial, responsables, actividadesAsignadas]
       properties:
         plan:
           type: object
@@ -960,6 +1020,9 @@ components:
               motivo: { type: [string, 'null'] }
               sujeto: { type: string }
               fecha: { type: string, format: date-time }
+        actividadesAsignadas:
+          type: array
+          items: { type: string, format: uuid }
         responsables:
           type: array
           items: { $ref: '#/components/schemas/ResponsablePoa' }

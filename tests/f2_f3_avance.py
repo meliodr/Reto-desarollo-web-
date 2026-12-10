@@ -69,6 +69,9 @@ def test_poa(api, base, tokens):
         invalid = dict(activity["responsable"], sujeto="30000000-0000-4000-8000-000000000012")
         api(actor, activity_path, 422, "PUT", dict(activity, responsable=invalid), tag)
         _, head = api(actor, activity_path, 200, "PUT", activity, tag)
+        avance_path = activity_path + f"/avances/{uuid4()}"
+        avance = {"fecha": f"{year}-03-01", "cantidad": "1.25"}
+        api("05", avance_path, 409, "PUT", avance)
         tag = head["ETag"]
         api("07", path + "/transiciones", 403, "POST", {"accion": "enviar"}, tag)
         found, _ = api("06", path + "/programacion", 200)
@@ -102,6 +105,20 @@ def test_poa(api, base, tokens):
         assert official["estado"] == "publicado"
         api(actor, activity_path, 409, "PUT", activity, tag)
         saved, _ = api("07", path + "/programacion", 200)
+        assert saved["actividadesAsignadas"] == []
+        assert api("07", path + "/avances", 200)[0] == []
+        api("10", path + "/avances", 404, institution=B)
+        api("07", avance_path, 403, "PUT", avance)
+        api("12", avance_path, 404, "PUT", avance)
+        api("05", avance_path, 422, "PUT", dict(avance, fecha=f"{year + 1}-01-01"))
+        api("05", avance_path, 422, "PUT", dict(avance, cantidad="-2"))
+        first, _ = api("05", avance_path, 201, "PUT", avance)
+        assert api("05", avance_path, 200, "PUT", avance)[0] == first
+        api("05", avance_path, 409, "PUT", dict(avance, cantidad="1.5"))
+        own, _ = api("05", path + "/programacion", 200)
+        assert own["actividadesAsignadas"] == [first["actividadId"]]
+        assert api("05", path + "/avances", 200)[0] == [first] and first["cantidad"] == "1.2500"
+        assert api("07", path + "/avances", 200)[0] == [first]
         assert saved["plan"]["estado"] == "publicado"
         assert saved["actividades"][0]["nombre"] == "Actividad corregida"
         assert [e["accion"] for e in saved["historial"]] == [

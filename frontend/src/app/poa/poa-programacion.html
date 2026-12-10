@@ -48,6 +48,11 @@
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
+              @for (entry of avances(); track entry.id) {
+                @if (entry.actividadId === activity.id) {
+                  <p>Avance registrado · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }}</p>
+                }
+              }
               @if (editable()) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
@@ -111,6 +116,28 @@
     </section>
   } @else if (editable() && detail.responsables.length === 0) {
     <p>Para programar actividades, el POA requiere una dependencia con un responsable activo.</p>
+  }
+
+  @if ((detail.plan.estado === 'publicado' || detail.plan.estado === 'en_ejecucion') && misActividades().length) {
+    <section class="panel form-section" aria-labelledby="avance-titulo">
+      <header class="form-section-heading"><h2 id="avance-titulo">Registrar avance</h2></header>
+      <form #avanceForm="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveAvance()">
+        <div class="field"><label for="avance-actividad">Actividad asignada</label>
+          <select id="avance-actividad" name="actividad" [(ngModel)]="avance.actividadId" required>
+            <option value="">Seleccionar actividad</option>
+            @for (item of misActividades(); track item.id) { <option [value]="item.id">{{ item.nombre }} · {{ item.unidad }}</option> }
+          </select>
+        </div>
+        <div class="field"><label for="avance-fecha">Fecha de ejecución</label>
+          <input id="avance-fecha" name="fecha" type="date" [(ngModel)]="avance.fecha" required />
+        </div>
+        <div class="field"><label for="avance-cantidad">Cantidad ejecutada en este registro</label>
+          <input id="avance-cantidad" name="cantidad" inputmode="decimal" pattern="[0-9]{1,12}([.,][0-9]{1,4})?"
+            [(ngModel)]="avance.cantidad" required />
+        </div>
+        <button type="submit" class="button button-primary" [disabled]="busy() || avanceForm.invalid">Registrar avance</button>
+      </form>
+    </section>
   }
 
   <section class="panel form-section" aria-labelledby="aprobacion">

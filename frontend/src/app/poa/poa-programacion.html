@@ -48,6 +48,19 @@
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
+              @if (seguimiento().get(activity.id); as resultado) {
+                <p><strong>Seguimiento acumulado</strong>
+                  @if (resultado.ejecutado !== null) {
+                    · {{ resultado.ejecutado.replace('.', ',') }} {{ activity.unidad }} (validado)
+                  }
+                  @switch (resultado.estado) {
+                    @case ('calculado') { · {{ resultado.cumplimiento?.replace('.', ',') }} % de cumplimiento }
+                    @case ('pendiente') { · Pendiente de avances validados }
+                    @case ('sin_base') { · Sin base de cálculo (meta 0) }
+                    @case ('metodo_pendiente') { · Método de cálculo pendiente para esta unidad }
+                  }
+                </p>
+              }
               @for (entry of avancesPorActividad().get(activity.id) ?? []; track entry.id) {
                   @let corregido = avancesCorregidos().has(activity.id + '/' + entry.id);
                   <p>{{ entry.corrigeAvanceId ? 'Corrección' : 'Avance registrado' }} · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }} · {{ entry.estado }}

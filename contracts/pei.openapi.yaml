@@ -778,6 +778,23 @@ paths:
         '422': { $ref: '#/components/responses/Validacion' }
         '412': { description: El ETag corresponde a una revisión anterior }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/seguimiento:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar el cumplimiento acumulado por actividad del POA
+      responses:
+        '200':
+          description: Resultados acumulados de un POA publicado o en ejecución o cerrado. El listado está vacío antes de publicar.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SeguimientoActividadPoa' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Plan inexistente o fuera del ámbito }
   /poas/{id}/avances:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -997,6 +1014,18 @@ components:
         responsable: { $ref: '#/components/schemas/ResponsablePoa' }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
+    SeguimientoActividadPoa:
+      type: object
+      required: [actividadId, ejecutado, cumplimiento, estado]
+      properties:
+        actividadId: { type: string, format: uuid }
+        ejecutado:
+          type: [string, 'null']
+          description: Suma de las cantidades validadas en una unidad acumulable.
+        cumplimiento:
+          type: [string, 'null']
+          description: Porcentaje acumulado con dos decimales truncados. Puede superar 100.
+        estado: { enum: [calculado, pendiente, sin_base, metodo_pendiente] }
     AvancePoa:
       type: object
       required: [id, actividadId, fecha, cantidad, estado, motivo, corrigeAvanceId]

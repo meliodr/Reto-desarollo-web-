@@ -51,6 +51,13 @@ interface Avance {
   motivo: string | null;
 }
 
+interface SeguimientoActividad {
+  actividadId: string;
+  ejecutado: string | null;
+  cumplimiento: string | null;
+  estado: 'calculado' | 'pendiente' | 'sin_base' | 'metodo_pendiente';
+}
+
 interface Organizacion {
   unidadesMedida: { codigo: string; nombre: string }[];
   dependencias: { id: string; nombre: string; activa: boolean }[];
@@ -94,6 +101,7 @@ export class PoaProgramacion {
   private readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
   readonly avances = signal<Avance[]>([]);
+  readonly seguimiento = signal(new Map<string, SeguimientoActividad>());
   readonly avancesPorActividad = computed(() => {
     const grouped = new Map<string, Avance[]>();
     for (const entry of this.avances()) {
@@ -221,10 +229,12 @@ export class PoaProgramacion {
       this.loading.set(true);
       const request = forkJoin({
         avances: this.http.get<Avance[]>(`${url}/avances`),
+        seguimiento: this.http.get<SeguimientoActividad[]>(`${url}/seguimiento`),
         detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
         organization: this.http.get<Organizacion>('/api/v1/organizacion'),
       }).subscribe({
-        next: ({ detail, organization, avances }) => {
+        next: ({ detail, organization, avances, seguimiento }) => {
+          this.seguimiento.set(new Map(seguimiento.map((item) => [item.actividadId, item])));
           this.avances.set(avances);
           this.data.set(detail.body);
           const areaChanged = this.areaId !== this.savedAreaId;

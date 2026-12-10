@@ -11,6 +11,45 @@ internal static partial class PoaProgramacionEndpoints
     private sealed record Avance(Guid Id, Guid ActividadId, DateOnly Fecha, string Cantidad, string? EvidenciaUrl,
         string Estado, string? Motivo, Guid? CorrigeAvanceId);
 
+    private sealed record SeguimientoActividad(Guid ActividadId, string? Ejecutado, string? Cumplimiento, string Estado);
+
+    private static async Task<IResult> ConsultarSeguimientoPoaAsync(Guid id, SesionInstitucional source, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT a.id AS actividad_id,
+                   CASE WHEN a.unidad <> 'porcentaje' THEN v.total::text END AS ejecutado,
+                   CASE WHEN a.unidad <> 'porcentaje'
+                       THEN (div(v.total * 10000, NULLIF(a.meta, 0)) * 0.01)::text END AS cumplimiento,
+                   CASE WHEN a.meta = 0 THEN 'sin_base'
+                        WHEN a.unidad = 'porcentaje' THEN 'metodo_pendiente'
+                        WHEN v.total IS NULL THEN 'pendiente'
+                        ELSE 'calculado' END AS estado
+            FROM sisplan.poa p
+            LEFT JOIN sisplan.poa_actividad a ON (a.institucion_id, a.poa_id) = (p.institucion_id, p.id)
+                AND p.estado IN ('publicado', 'en_ejecucion', 'cerrado')
+            LEFT JOIN (
+                SELECT v.institucion_id, v.actividad_id, sum(v.cantidad) AS total
+                FROM sisplan.poa_avance v
+                JOIN sisplan.poa_avance_revision r USING (institucion_id, poa_id, actividad_id, id)
+                WHERE v.poa_id=@poa AND r.estado='validado'
+                GROUP BY v.institucion_id, v.actividad_id
+            ) v ON (v.institucion_id, v.actividad_id) = (a.institucion_id, a.id)
+            WHERE p.id=@poa ORDER BY a.id
+            """, source.Conexion);
+        command.Parameters.AddWithValue("poa", id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return MissingPlan();
+
+        var resultados = new List<SeguimientoActividad>();
+        do
+        {
+            if (reader.IsDBNull(0)) break;
+            resultados.Add(new(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetString(3)));
+        } while (await reader.ReadAsync(ct));
+        return Results.Ok(resultados);
+    }
+
     private static async Task<IResult> ListarAvancesAsync(Guid id, SesionInstitucional source, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""

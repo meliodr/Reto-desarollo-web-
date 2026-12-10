@@ -66,6 +66,12 @@ def programar(page, directory):
     comprobar_ancho(page)
     captura(page, directory, "f2-programacion-390.png")
 
+    page.goto(WEB + "/poas")
+    page.get_by_role("link", name="2312", exact=True).click()
+    expect(page.get_by_text("125,00 % de cumplimiento", exact=False)).to_be_visible()
+    expect(page.get_by_text("Sin base de cálculo (meta 0)", exact=False)).to_be_visible()
+    comprobar_ancho(page)
+
 
 def medir(page, directory):
     with etapa_chromium("abrir y llenar el formulario de medición"):

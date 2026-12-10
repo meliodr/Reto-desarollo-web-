@@ -140,7 +140,10 @@ def test_poa(api, base, tokens):
         api("05", avance_path, 409, "PUT", dict(avance, evidenciaUrl="https://example.org/otra-acta"))
         assert first["evidenciaUrl"] == avance.get("evidenciaUrl")
         own, _ = api("05", path + "/programacion", 200)
-        assert own["actividadesAsignadas"] == [first["actividadId"]]
+        asignadas = {activity_id}
+        if year == 2312:
+            asignadas.update((zero_id, rate_id))
+        assert set(own["actividadesAsignadas"]) == asignadas
         assert api("05", path + "/avances", 200)[0] == [first] and first["cantidad"] == f"{Decimal(avance['cantidad']):.4f}"
         assert api("07", path + "/avances", 200)[0] == [first]
         correction_path = activity_path + f"/avances/{uuid4()}"

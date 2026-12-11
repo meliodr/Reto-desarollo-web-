@@ -76,7 +76,7 @@ def programar(page, directory):
         page.get_by_role("link", name="Ver informe de seguimiento", exact=True).click()
         expect(page.get_by_role("heading", name="Informe de seguimiento del POA 2312")).to_be_visible()
         table = page.get_by_role("table")
-        row = table.get_by_role("row").filter(has=table.get_by_role("rowheader", name="Actividad corregida", exact=True))
+        row = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Actividad corregida", exact=True))
         for value in ("100,0000", "125,0000", "125,00 %"):
             expect(row.get_by_role("cell", name=value, exact=True)).to_be_visible()
         expect(table.get_by_role("cell", name="Sin base de cálculo (meta 0)")).to_be_visible()

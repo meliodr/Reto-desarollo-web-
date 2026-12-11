@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
-import { poaStateLabels } from './poa-state';
+import { poaStateLabels, tieneSeguimientoPoa } from './poa-state';
 
 interface Responsable {
   emisor: string;
@@ -23,7 +23,7 @@ interface Actividad {
   responsable: Responsable;
 }
 
-interface Programacion {
+export interface Programacion {
   plan: {
     anio: number;
     estado: string;
@@ -51,7 +51,7 @@ interface Avance {
   motivo: string | null;
 }
 
-interface SeguimientoActividad {
+export interface SeguimientoActividad {
   actividadId: string;
   ejecutado: string | null;
   cumplimiento: string | null;
@@ -132,6 +132,7 @@ export class PoaProgramacion {
   readonly error = signal('');
   readonly message = signal('');
   readonly labels = poaStateLabels;
+  readonly tieneSeguimiento = tieneSeguimientoPoa;
   readonly actionLabels = actions;
   readonly nextSteps = nextSteps;
   readonly editable = computed(() =>

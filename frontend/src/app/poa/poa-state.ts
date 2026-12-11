@@ -11,3 +11,7 @@ export const poaStateLabels: Record<string, string> = {
   en_ejecucion: 'En ejecución',
   cerrado: 'Cerrado',
 };
+
+export function tieneSeguimientoPoa(estado: string) {
+  return estado === 'publicado' || estado === 'en_ejecucion' || estado === 'cerrado';
+}

@@ -12,7 +12,12 @@
       <h1>POA {{ detail.plan.anio }}</h1>
       <p>{{ area() || (detail.plan.dependenciaId ? 'Dependencia asignada' : 'Institucional') }} · Revisión {{ detail.plan.revision }}</p>
     </div>
-    <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
+    <div class="detail-actions">
+      <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
+      @if (tieneSeguimiento(detail.plan.estado)) {
+        <a class="button button-secondary" routerLink="informe">Ver informe de seguimiento</a>
+      }
+    </div>
   </section>
   @if (nextSteps[detail.plan.estado]; as nextStep) {
     <p class="poa-next-step">{{ nextStep }}</p>

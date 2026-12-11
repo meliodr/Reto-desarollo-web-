@@ -72,6 +72,30 @@ def programar(page, directory):
     expect(page.get_by_text("Sin base de cálculo (meta 0)", exact=False)).to_be_visible()
     comprobar_ancho(page)
 
+    with etapa_chromium("conciliar e imprimir el informe del POA"):
+        page.get_by_role("link", name="Ver informe de seguimiento", exact=True).click()
+        expect(page.get_by_role("heading", name="Informe de seguimiento del POA 2312")).to_be_visible()
+        table = page.get_by_role("table")
+        row = table.get_by_role("row").filter(has=table.get_by_role("rowheader", name="Actividad corregida", exact=True))
+        for value in ("100,0000", "125,0000", "125,00 %"):
+            expect(row.get_by_role("cell", name=value, exact=True)).to_be_visible()
+        expect(table.get_by_role("cell", name="Sin base de cálculo (meta 0)")).to_be_visible()
+        expect(table.get_by_role("cell", name="Método de cálculo pendiente")).to_be_visible()
+        comprobar_ancho(page)
+
+        print_button = page.get_by_role("button", name="Imprimir o guardar PDF", exact=True)
+        page.evaluate("window.print = () => { window.__informeImpreso = true; }")
+        print_button.click()
+        assert page.evaluate("window.__informeImpreso")
+        page.emulate_media(media="print")
+        expect(print_button).to_be_hidden()
+        expect(page.get_by_role("navigation", name="Navegación principal")).to_be_hidden()
+        expect(table).to_be_visible()
+        assert page.pdf().startswith(b"%PDF-")
+        page.emulate_media(media="screen")
+        page.get_by_role("link", name="Volver al POA", exact=False).click()
+        expect(page.get_by_role("heading", name="POA 2312", exact=True)).to_be_visible()
+
 
 def medir(page, directory):
     with etapa_chromium("abrir y llenar el formulario de medición"):

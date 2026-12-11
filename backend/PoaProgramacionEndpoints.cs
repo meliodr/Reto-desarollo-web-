@@ -50,6 +50,11 @@ internal static partial class PoaProgramacionEndpoints
         plans.MapPut("/dependencia", AssignAreaAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/productos", CreateProductAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/actividades/{activityId:guid}", SaveActivityAsync).RequireAuthorization("FormularPoa");
+        plans.MapGet("/avances", ListarAvancesAsync);
+        plans.MapGet("/seguimiento", ConsultarSeguimientoPoaAsync);
+        plans.MapGet("/informe.xlsx", DescargarInformePoaAsync);
+        plans.MapPut("/actividades/{activityId:guid}/avances/{avanceId:guid}", RegistrarAvanceAsync);
+        plans.MapPut("/actividades/{activityId:guid}/avances/{avanceId:guid}/revision", RevisarAvanceAsync);
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
     }
 
@@ -95,7 +100,9 @@ internal static partial class PoaProgramacionEndpoints
         }
         await transaction.CommitAsync(ct);
         response.Headers.ETag = plan.ETag;
-        return Results.Ok(new { plan, productos, actividades, historial, responsables });
+        var asignadas = actividades.Where(a => source.Activa!.Rol == "ResponsableArea"
+            && a.Responsable.Emisor == source.Emisor && a.Responsable.Sujeto == source.Sujeto).Select(a => a.Id);
+        return Results.Ok(new { plan, productos, actividades, historial, responsables, actividadesAsignadas = asignadas });
     }
 
     private static async Task<IResult> AssignAreaAsync(Guid id, AreaInput input, HttpRequest request,

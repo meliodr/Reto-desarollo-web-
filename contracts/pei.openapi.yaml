@@ -778,6 +778,122 @@ paths:
         '422': { $ref: '#/components/responses/Validacion' }
         '412': { description: El ETag corresponde a una revisión anterior }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/seguimiento:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar el cumplimiento acumulado por actividad del POA
+      responses:
+        '200':
+          description: Resultados acumulados de un POA publicado o en ejecución o cerrado. El listado está vacío antes de publicar.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SeguimientoActividadPoa' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Plan inexistente o fuera del ámbito }
+  /poas/{id}/informe.xlsx:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Descargar el informe de seguimiento del POA en Excel
+      responses:
+        '200':
+          description: Informe con las actividades y resultados de la revisión vigente del POA.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Plan inexistente o fuera del ámbito }
+        '409': { description: El informe aún no está disponible para este POA }
+  /poas/{id}/avances:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar los avances registrados en un POA
+      responses:
+        '200':
+          description: Avances visibles ordenados por fecha descendente
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AvancePoa' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Plan inexistente o fuera del ámbito }
+  /poas/{id}/actividades/{activityId}/avances/{avanceId}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: avanceId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Registrar o corregir un avance de la actividad asignada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fecha, cantidad]
+              properties:
+                fecha: { type: string, format: date }
+                cantidad: { type: string, pattern: '^[0-9]{1,12}([.][0-9]{1,4})?$' }
+                corrigeAvanceId: { type: [string, 'null'], format: uuid }
+                evidenciaUrl: { type: [string, 'null'], format: uri, pattern: '^https://', maxLength: 2048 }
+      responses:
+        '201':
+          description: Avance registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvancePoa' }
+        '200':
+          description: Reintento del mismo registro
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvancePoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Actividad inexistente o fuera del ámbito }
+        '409':
+          description: POA fuera de ejecución, corrección inválida o identificador en uso
+        '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/actividades/{activityId}/avances/{avanceId}/revision:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: avanceId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Validar o devolver un avance por el Director de Área
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { enum: [validado, observado] }
+                motivo: { type: [string, 'null'], maxLength: 1000 }
+              if: { properties: { estado: { const: observado } } }
+              then: { required: [motivo], properties: { motivo: { type: string, minLength: 1 } } }
+      responses:
+        '200': { description: Decisión de revisión guardada }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso inexistente o fuera del ámbito }
+        '409': { description: Plan cerrado o avance con otra decisión }
+        '422': { $ref: '#/components/responses/Validacion' }
   /poas/{id}/transiciones:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -914,9 +1030,33 @@ components:
         responsable: { $ref: '#/components/schemas/ResponsablePoa' }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
+    SeguimientoActividadPoa:
+      type: object
+      required: [actividadId, ejecutado, cumplimiento, estado]
+      properties:
+        actividadId: { type: string, format: uuid }
+        ejecutado:
+          type: [string, 'null']
+          description: Suma de las cantidades validadas en una unidad acumulable.
+        cumplimiento:
+          type: [string, 'null']
+          description: Porcentaje acumulado con dos decimales truncados. Puede superar 100.
+        estado: { enum: [calculado, pendiente, sin_base, metodo_pendiente] }
+    AvancePoa:
+      type: object
+      required: [id, actividadId, fecha, cantidad, estado, motivo, corrigeAvanceId]
+      properties:
+        corrigeAvanceId: { type: [string, 'null'], format: uuid }
+        id: { type: string, format: uuid }
+        actividadId: { type: string, format: uuid }
+        fecha: { type: string, format: date }
+        cantidad: { type: string }
+        evidenciaUrl: { type: [string, 'null'], format: uri }
+        estado: { enum: [pendiente, observado, validado] }
+        motivo: { type: [string, 'null'] }
     ProgramacionPoa:
       type: object
-      required: [plan, productos, actividades, historial, responsables]
+      required: [plan, productos, actividades, historial, responsables, actividadesAsignadas]
       properties:
         plan:
           type: object
@@ -960,6 +1100,9 @@ components:
               motivo: { type: [string, 'null'] }
               sujeto: { type: string }
               fecha: { type: string, format: date-time }
+        actividadesAsignadas:
+          type: array
+          items: { type: string, format: uuid }
         responsables:
           type: array
           items: { $ref: '#/components/schemas/ResponsablePoa' }

@@ -1,0 +1,70 @@
+<a class="back-link no-imprimir" routerLink="..">← Volver al POA</a>
+
+@let estado = informe();
+@if (estado.tipo === 'cargando') {
+  <p role="status">Consultando el informe…</p>
+} @else if (estado.tipo === 'error') {
+  <p role="alert">{{ estado.mensaje }}</p>
+} @else if (estado.tipo === 'listo') {
+  <header class="page-heading">
+    <div>
+      <h1>Informe de seguimiento del POA {{ estado.plan.anio }}</h1>
+      <p>{{ session.active()?.nombre }} · {{ labels[estado.plan.estado] }} · Revisión {{ estado.plan.revision }}<br />
+        {{ estado.plan.inicio | date:'dd/MM/yyyy' }} al {{ estado.plan.fin | date:'dd/MM/yyyy' }}
+      </p>
+    </div>
+    @if (tieneSeguimiento(estado.plan.estado) && estado.filas.length) {
+      <div class="acciones no-imprimir">
+        <button type="button" class="button button-secondary" (click)="imprimir()">Imprimir o guardar PDF</button>
+        <button type="button" class="button button-secondary" [disabled]="descargando()" (click)="descargarExcel(estado.plan.anio)">
+          {{ descargando() ? 'Descargando Excel…' : 'Descargar Excel' }}
+        </button>
+      </div>
+    }
+  </header>
+
+  @if (errorDescarga()) {
+    <p class="notice notice-error no-imprimir" role="alert">No se pudo descargar el Excel. Inténtalo de nuevo.</p>
+  }
+
+  @if (!tieneSeguimiento(estado.plan.estado)) {
+    <p>El informe está disponible después de publicar el POA.</p>
+  } @else if (!estado.filas.length) {
+    <p>No hay actividades programadas para este POA.</p>
+  } @else {
+    <p class="explicacion">El seguimiento acumulado usa las cantidades validadas de cada actividad.</p>
+    <div class="table-scroll panel" role="region" aria-label="Resultados por actividad" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Producto</th>
+            <th scope="col">Actividad</th>
+            <th scope="col">Unidad</th>
+            <th scope="col" class="cifra">Meta</th>
+            <th scope="col" class="cifra">Ejecución validada</th>
+            <th scope="col" class="cifra">Cumplimiento</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (fila of estado.filas; track fila.id) {
+            <tr>
+              <td>{{ fila.producto }}</td>
+              <th scope="row">{{ fila.nombre }}</th>
+              <td>{{ fila.unidad }}</td>
+              <td class="cifra">{{ fila.meta.replace('.', ',') }}</td>
+              <td class="cifra">{{ fila.resultado?.ejecutado?.replace('.', ',') ?? '—' }}</td>
+              <td class="cifra">
+                @switch (fila.resultado?.estado) {
+                  @case ('calculado') { {{ fila.resultado?.cumplimiento?.replace('.', ',') }} % }
+                  @case ('sin_base') { Sin base de cálculo (meta 0) }
+                  @case ('metodo_pendiente') { Método de cálculo pendiente }
+                  @default { Pendiente de avances validados }
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

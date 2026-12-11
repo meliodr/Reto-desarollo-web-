@@ -12,7 +12,12 @@
       <h1>POA {{ detail.plan.anio }}</h1>
       <p>{{ area() || (detail.plan.dependenciaId ? 'Dependencia asignada' : 'Institucional') }} · Revisión {{ detail.plan.revision }}</p>
     </div>
-    <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
+    <div class="detail-actions">
+      <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
+      @if (tieneSeguimiento(detail.plan.estado)) {
+        <a class="button button-secondary" routerLink="informe">Ver informe de seguimiento</a>
+      }
+    </div>
   </section>
   @if (nextSteps[detail.plan.estado]; as nextStep) {
     <p class="poa-next-step">{{ nextStep }}</p>
@@ -48,6 +53,47 @@
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
+              @if (seguimiento().get(activity.id); as resultado) {
+                <p><strong>Seguimiento acumulado</strong>
+                  @if (resultado.ejecutado !== null) {
+                    · {{ resultado.ejecutado.replace('.', ',') }} {{ activity.unidad }} (validado)
+                  }
+                  @switch (resultado.estado) {
+                    @case ('calculado') { · {{ resultado.cumplimiento?.replace('.', ',') }} % de cumplimiento }
+                    @case ('pendiente') { · Pendiente de avances validados }
+                    @case ('sin_base') { · Sin base de cálculo (meta 0) }
+                    @case ('metodo_pendiente') { · Método de cálculo pendiente para esta unidad }
+                  }
+                </p>
+              }
+              @for (entry of avancesPorActividad().get(activity.id) ?? []; track entry.id) {
+                  @let corregido = avancesCorregidos().has(activity.id + '/' + entry.id);
+                  <p>{{ entry.corrigeAvanceId ? 'Corrección' : 'Avance registrado' }} · {{ entry.fecha }} · {{ entry.cantidad }} {{ activity.unidad }} · {{ entry.estado }}
+                    @if (corregido) { · Corrección enviada }
+                    @if (entry.evidenciaUrl) {
+                      · <a [href]="entry.evidenciaUrl" target="_blank" rel="noopener noreferrer">Abrir evidencia</a>
+                    }
+                  </p>
+                  @if (entry.motivo) { <p>Motivo de la decisión: {{ entry.motivo }}</p> }
+                  @if (entry.estado === 'observado' && !corregido && asignadas().has(activity.id) &&
+                      (detail.plan.estado === 'publicado' || detail.plan.estado === 'en_ejecucion')) {
+                    <button type="button" class="button button-secondary" [disabled]="busy()" (click)="corregirAvance(entry)">
+                      Corregir avance
+                    </button>
+                  }
+                  @if (puedeRevisar() && entry.estado === 'pendiente') {
+                    <div class="field">
+                      <label>Motivo de la revisión
+                        <textarea maxlength="1000" [disabled]="busy()" [(ngModel)]="motivos[activity.id + '/' + entry.id]"></textarea>
+                      </label>
+                    </div>
+                    <div class="detail-actions">
+                      <button type="button" class="button button-primary" [disabled]="busy()" (click)="revisarAvance(entry, 'validado')">Validar avance</button>
+                      <button type="button" class="button button-secondary" [disabled]="busy() || !motivos[activity.id + '/' + entry.id]?.trim()"
+                        (click)="revisarAvance(entry, 'observado')">Devolver con observación</button>
+                    </div>
+                  }
+              }
               @if (editable()) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
@@ -111,6 +157,34 @@
     </section>
   } @else if (editable() && detail.responsables.length === 0) {
     <p>Para programar actividades, el POA requiere una dependencia con un responsable activo.</p>
+  }
+
+  @if ((detail.plan.estado === 'publicado' || detail.plan.estado === 'en_ejecucion') && misActividades().length) {
+    <section class="panel form-section" aria-labelledby="avance-titulo">
+      <header class="form-section-heading"><h2 id="avance-titulo">{{ correccion ? 'Corregir avance' : 'Registrar avance' }}</h2></header>
+      <form #avanceForm="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveAvance()">
+        <div class="field"><label for="avance-actividad">Actividad asignada</label>
+          <select id="avance-actividad" name="actividad" [(ngModel)]="avance.actividadId" [disabled]="!!correccion" required>
+            <option value="">Seleccionar actividad</option>
+            @for (item of misActividades(); track item.id) { <option [value]="item.id">{{ item.nombre }} · {{ item.unidad }}</option> }
+          </select>
+        </div>
+        <div class="field"><label for="avance-fecha">Fecha de ejecución</label>
+          <input #fechaAvance id="avance-fecha" name="fecha" type="date" [(ngModel)]="avance.fecha" required />
+        </div>
+        <div class="field"><label for="avance-cantidad">Cantidad ejecutada en este registro</label>
+          <input id="avance-cantidad" name="cantidad" inputmode="decimal" pattern="[0-9]{1,12}([.,][0-9]{1,4})?"
+            [(ngModel)]="avance.cantidad" required />
+        </div>
+        <div class="field"><label for="avance-evidencia">Enlace de evidencia (opcional)</label>
+          <input id="avance-evidencia" type="url" name="evidencia" [(ngModel)]="avance.evidenciaUrl" maxlength="2048" />
+        </div>
+        <button type="submit" class="button button-primary" [disabled]="busy() || avanceForm.invalid">{{ correccion ? 'Enviar corrección' : 'Registrar avance' }}</button>
+        @if (correccion) {
+          <button type="button" class="button button-secondary" (click)="clearAvance()">Cancelar corrección</button>
+        }
+      </form>
+    </section>
   }
 
   <section class="panel form-section" aria-labelledby="aprobacion">

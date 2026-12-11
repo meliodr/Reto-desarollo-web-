@@ -1,11 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
-import { poaStateLabels } from './poa-state';
+import { poaStateLabels, tieneSeguimientoPoa } from './poa-state';
 
 interface Responsable {
   emisor: string;
@@ -23,7 +23,7 @@ interface Actividad {
   responsable: Responsable;
 }
 
-interface Programacion {
+export interface Programacion {
   plan: {
     anio: number;
     estado: string;
@@ -36,7 +36,26 @@ interface Programacion {
   productos: { id: string; nombre: string }[];
   actividades: Actividad[];
   responsables: Responsable[];
+  actividadesAsignadas: string[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
+}
+
+interface Avance {
+  id: string;
+  actividadId: string;
+  fecha: string;
+  cantidad: string;
+  evidenciaUrl: string | null;
+  estado: 'pendiente' | 'observado' | 'validado';
+  corrigeAvanceId: string | null;
+  motivo: string | null;
+}
+
+export interface SeguimientoActividad {
+  actividadId: string;
+  ejecutado: string | null;
+  cumplimiento: string | null;
+  estado: 'calculado' | 'pendiente' | 'sin_base' | 'metodo_pendiente';
 }
 
 interface Organizacion {
@@ -81,12 +100,39 @@ export class PoaProgramacion {
   private readonly refresh = signal(0);
   private readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
+  readonly avances = signal<Avance[]>([]);
+  readonly seguimiento = signal(new Map<string, SeguimientoActividad>());
+  readonly avancesPorActividad = computed(() => {
+    const grouped = new Map<string, Avance[]>();
+    for (const entry of this.avances()) {
+      const rows = grouped.get(entry.actividadId) ?? [];
+      rows.push(entry);
+      grouped.set(entry.actividadId, rows);
+    }
+    return grouped;
+  });
+  readonly puedeRevisar = computed(() => this.session.active()?.rol === 'DirectorArea' &&
+    ['publicado', 'en_ejecucion'].includes(this.data()?.plan.estado ?? ''));
+  motivos: Record<string, string> = {};
+
+  revisarAvance(entry: Avance, estado: 'observado' | 'validado') {
+    const key = entry.actividadId + '/' + entry.id;
+    const motivo = this.motivos[key]?.trim() || null;
+    if (!this.puedeRevisar() || this.busy() || entry.estado !== 'pendiente' || (estado === 'observado' && !motivo)) return;
+    this.write(
+      this.http.put(`${this.url()}/actividades/${entry.actividadId}/avances/${entry.id}/revision`, { estado, motivo }),
+      estado === 'validado' ? 'Avance validado.' : 'Avance devuelto con observación.',
+      () => { delete this.motivos[key]; },
+    );
+  }
+
   readonly organization = signal<Organizacion | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
   readonly labels = poaStateLabels;
+  readonly tieneSeguimiento = tieneSeguimientoPoa;
   readonly actionLabels = actions;
   readonly nextSteps = nextSteps;
   readonly editable = computed(() =>
@@ -109,6 +155,55 @@ export class PoaProgramacion {
     this.session.active()?.rol !== 'ResponsableArea' &&
     this.data()?.actividades.length === 0,
   );
+  avance = { actividadId: '', fecha: '', cantidad: '', evidenciaUrl: '' };
+  correccion: Avance | null = null;
+  private readonly fechaAvance = viewChild<ElementRef<HTMLInputElement>>('fechaAvance');
+  readonly avancesCorregidos = computed(() => new Set(this.avances()
+    .filter((entry) => entry.corrigeAvanceId)
+    .map((entry) => entry.actividadId + '/' + entry.corrigeAvanceId)));
+  readonly asignadas = computed(() => new Set(this.data()?.actividadesAsignadas ?? []));
+  private avanceId = '';
+  readonly misActividades = computed(() => {
+    const detail = this.data();
+    return detail?.actividades.filter((a) => this.asignadas().has(a.id)) ?? [];
+  });
+
+  corregirAvance(entry: Avance) {
+    if (this.correccion?.id === entry.id && this.correccion.actividadId === entry.actividadId) {
+      this.fechaAvance()?.nativeElement.focus();
+      return;
+    }
+    if (this.avance.actividadId &&
+        !window.confirm('¿Descartar los datos del avance que estás editando?')) return;
+    this.clearAvance();
+    this.correccion = entry;
+    this.avance = {
+      actividadId: entry.actividadId, fecha: entry.fecha, cantidad: entry.cantidad,
+      evidenciaUrl: entry.evidenciaUrl ?? '',
+    };
+    this.fechaAvance()?.nativeElement.focus();
+  }
+
+  clearAvance() {
+    this.correccion = null;
+    this.avance = { actividadId: '', fecha: '', cantidad: '', evidenciaUrl: '' };
+    this.avanceId = '';
+  }
+
+  saveAvance() {
+    const { actividadId, fecha, cantidad } = this.avance;
+    if (this.busy() || !this.misActividades().some((a) => a.id === actividadId)) return;
+    this.avanceId ||= crypto.randomUUID();
+    this.write(
+      this.http.put(`${this.url()}/actividades/${actividadId}/avances/${this.avanceId}`, {
+        fecha, cantidad: cantidad.trim().replace(',', '.'),
+        evidenciaUrl: this.avance.evidenciaUrl.trim() || null, corrigeAvanceId: this.correccion?.id ?? null,
+      }),
+      this.correccion ? 'Corrección enviada a revisión.' : 'Avance registrado.',
+      () => this.clearAvance(),
+    );
+  }
+
   private savedAreaId = '';
   private savedActivity = this.emptyActivity();
   areaId = '';
@@ -128,14 +223,20 @@ export class PoaProgramacion {
         this.message.set('');
         this.savedAreaId = this.areaId = '';
         this.productName = this.reason = '';
+        this.clearAvance();
+        this.motivos = {};
         this.clearActivity();
       }
       this.loading.set(true);
       const request = forkJoin({
+        avances: this.http.get<Avance[]>(`${url}/avances`),
+        seguimiento: this.http.get<SeguimientoActividad[]>(`${url}/seguimiento`),
         detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
         organization: this.http.get<Organizacion>('/api/v1/organizacion'),
       }).subscribe({
-        next: ({ detail, organization }) => {
+        next: ({ detail, organization, avances, seguimiento }) => {
+          this.seguimiento.set(new Map(seguimiento.map((item) => [item.actividadId, item])));
+          this.avances.set(avances);
           this.data.set(detail.body);
           const areaChanged = this.areaId !== this.savedAreaId;
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
@@ -172,7 +273,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+    return Object.values(this.motivos).some((m) => !!m) || !!this.avance.evidenciaUrl || !!this.avance.actividadId || !!this.avance.cantidad || !!this.avance.fecha || this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 

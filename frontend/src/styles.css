@@ -1273,3 +1273,21 @@ tbody tr:hover {
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  :root:has(sisplan-poa-informe) {
+    background: white;
+    color: black;
+  }
+  body:has(sisplan-poa-informe) :is(.skip-link, .institutional-header, .institution-context, .global-notice, .footer) {
+    display: none;
+  }
+  body:has(sisplan-poa-informe) :is(.app-shell, .workspace, #main-content) {
+    display: block;
+    min-height: 0;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+  }
+}

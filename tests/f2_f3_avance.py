@@ -3,6 +3,7 @@
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -58,8 +59,10 @@ def test_poa(api, base, tokens):
         api(actor, path + "/productos", 412, "POST", {"nombre": "Producto obsoleto"}, tag)
         tag = head["ETag"]
         transition("enviar", actor, tag, 409)
-        activity_path = path + f"/actividades/{uuid4()}"
-        activity = {"productoId": product["id"], "nombre": "Actividad de prueba", "meta": "2.4500",
+        activity_id = str(uuid4())
+        activity_path = path + f"/actividades/{activity_id}"
+        meta = {2312: "100", 2313: "3", 2315: "2.4500"}[year]
+        activity = {"productoId": product["id"], "nombre": "Actividad de prueba", "meta": meta,
                     "unidad": "unidad", "responsable": data["responsables"][0],
                     "inicio": f"{year}-01-01", "fin": f"{year}-12-31"}
         api(actor, activity_path, 422, "PUT", dict(activity, fin=f"{year + 1}-01-01"), tag)
@@ -69,10 +72,27 @@ def test_poa(api, base, tokens):
         invalid = dict(activity["responsable"], sujeto="30000000-0000-4000-8000-000000000012")
         api(actor, activity_path, 422, "PUT", dict(activity, responsable=invalid), tag)
         _, head = api(actor, activity_path, 200, "PUT", activity, tag)
+        avance_path = activity_path + f"/avances/{uuid4()}"
+        avance = {"fecha": f"{year}-03-01", "cantidad": "75" if year == 2312 else "1.25"}
+        if year != 2312:
+            avance["evidenciaUrl"] = "https://example.org/acta-marzo"
+        api("05", avance_path, 409, "PUT", avance)
         tag = head["ETag"]
         api("07", path + "/transiciones", 403, "POST", {"accion": "enviar"}, tag)
         found, _ = api("06", path + "/programacion", 200)
-        assert found["actividades"][0]["meta"] == "2.4500"
+        assert found["actividades"][0]["meta"] == f"{Decimal(meta):.4f}"
+        seguimiento = path + "/seguimiento"
+        assert api("07", seguimiento, 200)[0] == []
+        api("07", path + "/informe.xlsx", 409)
+
+        def resultado(id=activity_id):
+            return next(row for row in api("07", seguimiento, 200)[0] if row["actividadId"] == id)
+
+        if year == 2312:
+            zero_id, rate_id = str(uuid4()), str(uuid4())
+            for id, fields in ((zero_id, {"meta": "0"}), (rate_id, {"unidad": "porcentaje"})):
+                _, head = api(actor, path + f"/actividades/{id}", 200, "PUT", dict(activity, **fields), tag)
+                tag = head["ETag"]
 
         if year == 2312:
             def concurrent():
@@ -102,8 +122,76 @@ def test_poa(api, base, tokens):
         assert official["estado"] == "publicado"
         api(actor, activity_path, 409, "PUT", activity, tag)
         saved, _ = api("07", path + "/programacion", 200)
+        assert saved["actividadesAsignadas"] == []
+        assert api("07", path + "/avances", 200)[0] == []
+        api("10", seguimiento, 404, institution=B)
+        api("10", path + "/informe.xlsx", 404, institution=B)
+        api("12", seguimiento, 404)
+        api("12", path + "/informe.xlsx", 404)
+        pendiente = {"actividadId": activity_id, "estado": "pendiente", "ejecutado": None, "cumplimiento": None}
+        assert resultado() == pendiente
+        api("10", path + "/avances", 404, institution=B)
+        api("07", avance_path, 403, "PUT", avance)
+        api("12", avance_path, 404, "PUT", avance)
+        api("05", avance_path, 422, "PUT", dict(avance, fecha=f"{year + 1}-01-01"))
+        api("05", avance_path, 422, "PUT", dict(avance, cantidad="-2"))
+        api("05", avance_path, 422, "PUT", dict(avance, evidenciaUrl="http://example.org/acta"))
+        first, _ = api("05", avance_path, 201, "PUT", avance)
+        assert api("05", avance_path, 200, "PUT", avance)[0] == first
+        assert resultado() == pendiente
+        api("05", avance_path, 409, "PUT", dict(avance, cantidad="1.5"))
+        api("05", avance_path, 409, "PUT", dict(avance, evidenciaUrl="https://example.org/otra-acta"))
+        assert first["evidenciaUrl"] == avance.get("evidenciaUrl")
+        own, _ = api("05", path + "/programacion", 200)
+        asignadas = {activity_id}
+        if year == 2312:
+            asignadas.update((zero_id, rate_id))
+        assert set(own["actividadesAsignadas"]) == asignadas
+        assert api("05", path + "/avances", 200)[0] == [first] and first["cantidad"] == f"{Decimal(avance['cantidad']):.4f}"
+        assert api("07", path + "/avances", 200)[0] == [first]
+        correction_path = activity_path + f"/avances/{uuid4()}"
+        correction = dict(avance, corrigeAvanceId=first["id"], cantidad="2" if year == 2313 else "0",
+                          evidenciaUrl="https://example.org/acta-corregida")
+        api("05", correction_path, 409, "PUT", correction)
+        review = avance_path + "/revision"
+        api("05", review, 403, "PUT", {"estado": "validado"})
+        api("06", review, 422, "PUT", {"estado": "observado"})
+        decision = {"estado": "validado"} if year == 2312 else {"estado": "observado", "motivo": "Revisar la cantidad."}
+        api("06", review, 200, "PUT", decision)
+        api("06", review, 200, "PUT", decision)
+        api("06", review, 409, "PUT", {"estado": "observado", "motivo": "Decisión distinta."})
+        revised = api("07", path + "/avances", 200)[0]
+        assert revised == [dict(first, estado=decision["estado"], motivo=decision.get("motivo"))]
+        assert api("05", avance_path, 200, "PUT", avance)[0] == revised[0]
+
+        if decision["estado"] == "observado":
+            assert resultado() == pendiente
+            corrected, _ = api("05", correction_path, 201, "PUT", correction)
+            assert corrected["estado"] == "pendiente" and corrected["corrigeAvanceId"] == first["id"]
+            assert resultado() == pendiente
+            assert api("05", correction_path, 200, "PUT", correction)[0] == corrected
+            api("05", activity_path + f"/avances/{uuid4()}", 409, "PUT", correction)
+            api("06", correction_path + "/revision", 200, "PUT", {"estado": "validado"})
+            history = {row["id"]: row for row in api("07", path + "/avances", 200)[0]}
+            assert history[first["id"]] == revised[0]
+            assert history[corrected["id"]] == dict(corrected, estado="validado")
+            expected = {"ejecutado": "2.0000", "cumplimiento": "66.66"} if year == 2313 else {
+                "ejecutado": "0.0000", "cumplimiento": "0.00"
+            }
+            assert resultado() == dict(pendiente, estado="calculado", **expected)
+        else:
+            api("05", correction_path, 409, "PUT", correction)
+            assert resultado() == dict(pendiente, estado="calculado", ejecutado="75.0000", cumplimiento="75.00")
+            assert resultado(zero_id) == dict(pendiente, actividadId=zero_id, estado="sin_base")
+            assert resultado(rate_id) == dict(pendiente, actividadId=rate_id, estado="metodo_pendiente")
+            for id, cantidad in ((activity_id, "50"), (rate_id, "45")):
+                extra = path + f"/actividades/{id}/avances/{uuid4()}"
+                api("05", extra, 201, "PUT", dict(avance, cantidad=cantidad))
+                api("06", extra + "/revision", 200, "PUT", {"estado": "validado"})
+            assert resultado() == dict(pendiente, estado="calculado", ejecutado="125.0000", cumplimiento="125.00")
+            assert resultado(rate_id) == dict(pendiente, actividadId=rate_id, estado="metodo_pendiente")
         assert saved["plan"]["estado"] == "publicado"
-        assert saved["actividades"][0]["nombre"] == "Actividad corregida"
+        assert any(a["id"] == activity_id and a["nombre"] == "Actividad corregida" for a in saved["actividades"])
         assert [e["accion"] for e in saved["historial"]] == [
             "publicar", "aprobar", "consolidar", "aprobar_area", "enviar", "devolver", "enviar",
         ]

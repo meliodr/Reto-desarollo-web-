@@ -83,6 +83,7 @@ def test_poa(api, base, tokens):
         assert found["actividades"][0]["meta"] == f"{Decimal(meta):.4f}"
         seguimiento = path + "/seguimiento"
         assert api("07", seguimiento, 200)[0] == []
+        api("07", path + "/informe.xlsx", 409)
 
         def resultado(id=activity_id):
             return next(row for row in api("07", seguimiento, 200)[0] if row["actividadId"] == id)
@@ -124,7 +125,9 @@ def test_poa(api, base, tokens):
         assert saved["actividadesAsignadas"] == []
         assert api("07", path + "/avances", 200)[0] == []
         api("10", seguimiento, 404, institution=B)
+        api("10", path + "/informe.xlsx", 404, institution=B)
         api("12", seguimiento, 404)
+        api("12", path + "/informe.xlsx", 404)
         pendiente = {"actividadId": activity_id, "estado": "pendiente", "ejecutado": None, "cumplimiento": None}
         assert resultado() == pendiente
         api("10", path + "/avances", 404, institution=B)

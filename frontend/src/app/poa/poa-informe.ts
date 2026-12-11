@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of, startWith, switchMap } from 'rxjs';
 import { Session } from '../auth/session';
@@ -14,6 +14,7 @@ import { poaStateLabels, tieneSeguimientoPoa } from './poa-state';
   templateUrl: './poa-informe.html',
   styles: `
     .explicacion { margin-bottom: 16px; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
     table { min-width: 42rem; }
     th, td { padding: 10px 12px; font-size: 13px; overflow-wrap: anywhere; }
     th { white-space: normal; letter-spacing: normal; }
@@ -33,6 +34,9 @@ import { poaStateLabels, tieneSeguimientoPoa } from './poa-state';
 export class PoaInforme {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly descargando = signal(false);
+  readonly errorDescarga = signal(false);
   readonly session = inject(Session);
   readonly labels = poaStateLabels;
   readonly tieneSeguimiento = tieneSeguimientoPoa;
@@ -62,6 +66,30 @@ export class PoaInforme {
       );
     }),
   ), { initialValue: { tipo: 'cargando' as const } });
+
+  descargarExcel(anio: number) {
+    if (this.descargando()) return;
+    const id = encodeURIComponent(this.route.snapshot.paramMap.get('id')!);
+    this.descargando.set(true);
+    this.errorDescarga.set(false);
+    this.http.get(`/api/v1/poas/${id}/informe.xlsx`, { responseType: 'blob' })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (archivo) => {
+          const url = URL.createObjectURL(archivo);
+          const enlace = document.createElement('a');
+          enlace.href = url;
+          enlace.download = `POA-${anio}-seguimiento.xlsx`;
+          enlace.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          this.descargando.set(false);
+        },
+        error: () => {
+          this.errorDescarga.set(true);
+          this.descargando.set(false);
+        },
+      });
+  }
 
   imprimir() {
     window.print();

@@ -13,7 +13,16 @@ internal static partial class PoaProgramacionEndpoints
 
     private sealed record SeguimientoActividad(Guid ActividadId, string? Ejecutado, string? Cumplimiento, string Estado);
 
+    private sealed record FilaInformePoa(string Producto, string Actividad, string Unidad, string Meta, SeguimientoActividad Resultado);
+
     private static async Task<IResult> ConsultarSeguimientoPoaAsync(Guid id, SesionInstitucional source, CancellationToken ct)
+    {
+        var filas = await LeerSeguimientoPoaAsync(id, source.Conexion, null, ct);
+        return filas is null ? MissingPlan() : Results.Ok(filas.Select(fila => fila.Resultado));
+    }
+
+    private static async Task<List<FilaInformePoa>?> LeerSeguimientoPoaAsync(Guid id, NpgsqlConnection connection,
+        NpgsqlTransaction? transaction, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand("""
             SELECT a.id AS actividad_id,
@@ -23,10 +32,12 @@ internal static partial class PoaProgramacionEndpoints
                    CASE WHEN a.meta = 0 THEN 'sin_base'
                         WHEN a.unidad = 'porcentaje' THEN 'metodo_pendiente'
                         WHEN v.total IS NULL THEN 'pendiente'
-                        ELSE 'calculado' END AS estado
+                        ELSE 'calculado' END AS estado, producto.nombre, a.nombre, a.unidad, a.meta::text
             FROM sisplan.poa p
             LEFT JOIN sisplan.poa_actividad a ON (a.institucion_id, a.poa_id) = (p.institucion_id, p.id)
                 AND p.estado IN ('publicado', 'en_ejecucion', 'cerrado')
+            LEFT JOIN sisplan.poa_producto producto ON (producto.institucion_id, producto.poa_id, producto.id)
+                = (a.institucion_id, a.poa_id, a.producto_id)
             LEFT JOIN (
                 SELECT v.institucion_id, v.actividad_id, sum(v.cantidad) AS total
                 FROM sisplan.poa_avance v
@@ -34,20 +45,21 @@ internal static partial class PoaProgramacionEndpoints
                 WHERE v.poa_id=@poa AND r.estado='validado'
                 GROUP BY v.institucion_id, v.actividad_id
             ) v ON (v.institucion_id, v.actividad_id) = (a.institucion_id, a.id)
-            WHERE p.id=@poa ORDER BY a.id
-            """, source.Conexion);
+            WHERE p.id=@poa ORDER BY a.fecha_inicio, a.nombre, a.id
+            """, connection, transaction);
         command.Parameters.AddWithValue("poa", id);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct)) return MissingPlan();
+        if (!await reader.ReadAsync(ct)) return null;
 
-        var resultados = new List<SeguimientoActividad>();
+        var filas = new List<FilaInformePoa>();
         do
         {
             if (reader.IsDBNull(0)) break;
-            resultados.Add(new(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1),
-                reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetString(3)));
+            var resultado = new SeguimientoActividad(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetString(3));
+            filas.Add(new(reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetString(7), resultado));
         } while (await reader.ReadAsync(ct));
-        return Results.Ok(resultados);
+        return filas;
     }
 
     private static async Task<IResult> ListarAvancesAsync(Guid id, SesionInstitucional source, CancellationToken ct)

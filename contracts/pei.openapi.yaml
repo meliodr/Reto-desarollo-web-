@@ -795,6 +795,22 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Plan inexistente o fuera del ámbito }
+  /poas/{id}/informe.xlsx:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Descargar el informe de seguimiento del POA en Excel
+      responses:
+        '200':
+          description: Informe con las actividades y resultados de la revisión vigente del POA.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Plan inexistente o fuera del ámbito }
+        '409': { description: El informe aún no está disponible para este POA }
   /poas/{id}/avances:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

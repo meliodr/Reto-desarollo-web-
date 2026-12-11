@@ -4,6 +4,8 @@ import argparse
 import os
 import re
 from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -83,12 +85,27 @@ def programar(page, directory):
         expect(table.get_by_role("cell", name="Método de cálculo pendiente")).to_be_visible()
         comprobar_ancho(page)
 
+        excel_button = page.get_by_role("button", name="Descargar Excel", exact=True)
+        with page.expect_download() as exportacion:
+            excel_button.click()
+        archivo = exportacion.value
+        assert archivo.suggested_filename == "POA-2312-seguimiento.xlsx"
+        with ZipFile(archivo.path()) as libro:
+            assert libro.testzip() is None
+            hoja = ElementTree.fromstring(libro.read("xl/worksheets/seguimiento.xml"))
+        filas = hoja.findall("./{*}sheetData/{*}row")
+        assert "2312" in filas[0].findtext("./{*}c/{*}is/{*}t")
+        celdas = next(fila.findall("{*}c") for fila in filas
+                      if any(celda.findtext("./{*}is/{*}t") == "Actividad corregida" for celda in fila))
+        assert [celdas[i].findtext("{*}v") for i in (3, 4, 5)] == ["100.0000", "125.0000", "125.00"]
+
         print_button = page.get_by_role("button", name="Imprimir o guardar PDF", exact=True)
         page.evaluate("window.print = () => { window.__informeImpreso = true; }")
         print_button.click()
         assert page.evaluate("window.__informeImpreso")
         page.emulate_media(media="print")
         expect(print_button).to_be_hidden()
+        expect(excel_button).to_be_hidden()
         expect(page.get_by_role("navigation", name="Navegación principal")).to_be_hidden()
         expect(table).to_be_visible()
         assert page.pdf().startswith(b"%PDF-")

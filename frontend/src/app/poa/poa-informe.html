@@ -14,11 +14,18 @@
       </p>
     </div>
     @if (tieneSeguimiento(estado.plan.estado) && estado.filas.length) {
-      <button type="button" class="button button-secondary no-imprimir" (click)="imprimir()">
-        Imprimir o guardar PDF
-      </button>
+      <div class="acciones no-imprimir">
+        <button type="button" class="button button-secondary" (click)="imprimir()">Imprimir o guardar PDF</button>
+        <button type="button" class="button button-secondary" [disabled]="descargando()" (click)="descargarExcel(estado.plan.anio)">
+          {{ descargando() ? 'Descargando Excel…' : 'Descargar Excel' }}
+        </button>
+      </div>
     }
   </header>
+
+  @if (errorDescarga()) {
+    <p class="notice notice-error no-imprimir" role="alert">No se pudo descargar el Excel. Inténtalo de nuevo.</p>
+  }
 
   @if (!tieneSeguimiento(estado.plan.estado)) {
     <p>El informe está disponible después de publicar el POA.</p>

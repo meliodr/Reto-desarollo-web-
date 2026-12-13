@@ -1,0 +1,49 @@
+using System.Globalization;
+using System.Text.Json;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Sisplan.Api;
+
+internal static partial class PoaProgramacionEndpoints
+{
+    private sealed record FilaRevisada(int FilaExcel,string? Codigo,string? Producto,string? Actividad,string? Unidad,string? Meta,string?[]? Meses,Responsable? Responsable,DateOnly? Inicio,DateOnly? Fin,string? Regla);
+    private sealed record Confirmacion(FilaRevisada[]? Filas);
+    private static async Task<IResult> ConfirmarExcel(Guid id,Guid importacion,Confirmacion input,HttpRequest request,HttpResponse response,SesionInstitucional source,CancellationToken ct){
+        await using var tx=await source.Conexion.BeginTransactionAsync(ct);
+        var (plan,error)=await LockedPlanAsync(id,request,source.Conexion,tx,ct);if(error is not null)return error;
+        if(!Editable(plan!.Estado)||plan.DependenciaId is null)return Conflict("El POA debe estar en formulación y tener dependencia.");
+        await using var cmd=new NpgsqlCommand("SELECT revision_excel::text,confirmada_en IS NOT NULL,p.pei_id FROM sisplan.poa_importacion i JOIN sisplan.poa p ON p.id=i.poa_id WHERE i.id=@carga AND i.poa_id=@id",source.Conexion,tx);
+        cmd.Parameters.AddWithValue("carga",importacion);cmd.Parameters.AddWithValue("id",id);
+        MatrizPoaExcel.Revision original;
+        await using(var rd=await cmd.ExecuteReaderAsync(ct)){
+            if(!await rd.ReadAsync(ct))return Results.NotFound();if(rd.GetBoolean(1))return Conflict("Esta matriz ya fue incorporada.");
+            if(!rd.IsDBNull(2))return Conflict("La matriz vinculada a un PEI requiere conciliación estratégica antes de incorporarla.");
+            original=JsonSerializer.Deserialize<MatrizPoaExcel.Revision>(rd.GetString(0),ExcelJson)!;
+        }
+        if(!original.Periodo.Contains(plan.Anio.ToString()))return FieldError("periodo","La matriz pertenece a otro año.");
+        if(input.Filas is not {Length:>0 and <=1000} filas||!filas.Select(f=>f.FilaExcel).Order().SequenceEqual(original.Filas.Select(f=>f.FilaExcel).Order()))return FieldError("filas","Deben revisarse exactamente todas las filas de origen, sin omitirlas ni duplicarlas.");
+        var codes=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var nombres=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var incorporadas=new List<object>();
+        foreach(var f in filas){
+            IResult Err(string campo,string msg)=>FieldError($"fila {f.FilaExcel}: {campo}",msg);
+            if(Name(f.Producto) is not string nombre||!nombres.Add(nombre))return Err("producto","Nombre vacío, repetido o demasiado largo.");
+            if(string.IsNullOrWhiteSpace(f.Codigo)||f.Codigo.Length>40||!codes.Add(f.Codigo.Trim()))return Err("código","Indica una numeración única.");
+            if(Name(f.Actividad) is not string act)return Err("actividad","Especifica la actividad, sin inventarla a partir del producto.");
+            if(f.Meta is null||f.Meta.Length>17||!Quantity().IsMatch(f.Meta)||f.Meses is not {Length:12} meses||meses.Any(v=>v!=null&&(v.Length>17||!Quantity().IsMatch(v))))return Err("metas","Indica una meta válida y doce meses, usando vacío para ausencia.");
+            var meta=decimal.Parse(f.Meta,CultureInfo.InvariantCulture);var montos=meses.Where(v=>v!=null).Select(v=>decimal.Parse(v!,CultureInfo.InvariantCulture)).ToArray();
+            if(f.Regla is not ("acumulativa" or "valor_final")||montos.Length==0||(f.Regla=="acumulativa"?montos.Sum():montos[^1])!=meta)return Err("programación","La meta anual debe coincidir con la suma de aportes o con el último valor según la regla revisada.");
+            if(f.Inicio is not DateOnly inicio||f.Fin is not DateOnly fin||inicio<plan.Inicio||fin>plan.Fin||fin<inicio)return Err("fechas","Indica un intervalo dentro del año del POA.");
+            if(f.Responsable is not {Emisor.Length:>0 and <=2048,Sujeto.Length:>0 and <=255} resp||string.IsNullOrWhiteSpace(f.Unidad))return Err("responsable/unidad","Selecciona una cuenta activa y unidad del catálogo.");
+            cmd.Parameters.Clear();cmd.Parameters.AddWithValue("area",plan.DependenciaId.Value);cmd.Parameters.AddWithValue("unidad",f.Unidad);cmd.Parameters.AddWithValue("emisor",resp.Emisor);cmd.Parameters.AddWithValue("sujeto",resp.Sujeto);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("nombre",nombre);
+            cmd.CommandText="SELECT EXISTS(SELECT FROM sisplan.responsables_poa(@area) WHERE emisor=@emisor AND sujeto=@sujeto) AND EXISTS(SELECT FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND codigo=@unidad) AND NOT EXISTS(SELECT FROM sisplan.poa_producto WHERE poa_id=@id AND lower(nombre)=lower(@nombre))";
+            if(await cmd.ExecuteScalarAsync(ct) is not true)return Err("correspondencia","Responsable o unidad sin correspondencia, o el producto ya existe en este POA.");
+            var prod=Guid.NewGuid();var actividad=Guid.NewGuid();cmd.Parameters.AddWithValue("prod",prod);cmd.Parameters.AddWithValue("act",actividad);cmd.Parameters.AddWithValue("titulo",act);cmd.Parameters.AddWithValue("meta",meta);cmd.Parameters.AddWithValue("ini",inicio);cmd.Parameters.AddWithValue("fin",fin);cmd.Parameters.AddWithValue("meses",JsonSerializer.Serialize(meses));
+            cmd.Parameters.AddWithValue("regla", f.Regla);
+            cmd.CommandText="INSERT INTO sisplan.poa_producto(id,poa_id,nombre) VALUES(@prod,@id,@nombre); INSERT INTO sisplan.poa_actividad(id,poa_id,producto_id,nombre,meta,unidad,responsable_emisor,responsable_sujeto,fecha_inicio,fecha_fin,meses,regla) VALUES(@act,@id,@prod,@titulo,@meta,@unidad,@emisor,@sujeto,@ini,@fin,@meses::jsonb,@regla)";
+            await cmd.ExecuteNonQueryAsync(ct);incorporadas.Add(new{fila=f,productoId=prod,actividadId=actividad});
+        }
+        cmd.Parameters.Clear();cmd.Parameters.AddWithValue("carga",importacion);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("datos",JsonSerializer.Serialize(incorporadas,ExcelJson));cmd.CommandText="UPDATE sisplan.poa_importacion SET confirmacion=@datos::jsonb,confirmada_en=clock_timestamp() WHERE id=@carga AND poa_id=@id AND confirmada_en IS NULL";
+        if(await cmd.ExecuteNonQueryAsync(ct)!=1)return Conflict("La revisión dejó de estar disponible.");var updated=await AdvanceAsync(plan,plan.Estado,tx,ct);await tx.CommitAsync(ct);response.Headers.ETag=updated.ETag;return Results.Ok(new{incorporadas=incorporadas.Count});
+    }
+}

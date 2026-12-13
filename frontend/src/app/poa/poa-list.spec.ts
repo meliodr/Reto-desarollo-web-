@@ -6,6 +6,32 @@ import { provideRouter } from '@angular/router';
 import { PoaList } from './poa-list';
 import { Session } from '../auth/session';
 
+it('recupera el alta del POA tras perder conexión, sin reenviar ni compartir entre instituciones', async () => {
+  TestBed.configureTestingModule({imports:[PoaList], providers:[provideRouter([]),provideHttpClient(),provideHttpClientTesting()]});
+  activateAnalyst();
+  const session=TestBed.inject(Session), http=TestBed.inject(HttpTestingController);
+  let institucion='norte';
+  session.draftScope=()=>['emisor','analista',institucion];
+  function abrir(){
+    const fixture=TestBed.createComponent(PoaList);
+    http.expectOne('/api/v1/organizacion').flush({dependencias:areas});
+    http.expectOne('/api/v1/poas').flush([]);
+    http.expectOne('/api/v1/peis?oficiales=true').flush([]);
+    fixture.detectChanges();return fixture;
+  }
+  const inicial=abrir();inicial.componentInstance.showForm.set(true);inicial.detectChanges();await inicial.whenStable();
+  const campo:HTMLInputElement=inicial.nativeElement.querySelector('#poa-year');
+  campo.value='2330';campo.dispatchEvent(new Event('input'));inicial.destroy();
+  institucion='sur';const ajeno=abrir();expect(ajeno.componentInstance.showForm()).toBe(false);ajeno.destroy();
+  institucion='norte';const recuperado=abrir();expect(recuperado.componentInstance.year()).toBe(2330);
+  expect(recuperado.nativeElement.textContent).toContain('Borrador local');
+  recuperado.componentInstance.save();http.expectOne({method:'POST',url:'/api/v1/poas'}).error(new ProgressEvent('error'));recuperado.destroy();
+  const incierto=abrir();expect(incierto.nativeElement.textContent).toContain('Sin confirmación');
+  http.expectNone({method:'POST',url:'/api/v1/poas'});
+  incierto.componentInstance.save();http.expectOne({method:'POST',url:'/api/v1/poas'}).flush({id:'x',anio:2330});incierto.destroy();
+  expect(abrir().componentInstance.showForm()).toBe(false);http.verify();
+});
+
 const areas = [
   { id: 'area-1', nombre: 'Planificación', activa: true },
   { id: 'area-2', nombre: 'Tecnología', activa: true },
@@ -54,7 +80,6 @@ it('creates an independent POA and shows a linked plan only for a covered year',
   expect(request.request.body).toEqual({
     anio: 2026,
     peiId: null,
-    presupuestoReferencia: null,
     dependenciaId: null,
   });
   request.flush({
@@ -70,12 +95,41 @@ it('creates an independent POA and shows a linked plan only for a covered year',
   });
   fixture.detectChanges();
   expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Independiente');
-  expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Sin registrar');
+  expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Por definir');
   expect(component.showForm()).toBe(false);
   http.verify();
 });
 
-it('validates the optional budget and saves cents exactly with a decimal comma', async () => {
+it('RF-034: vincula un POA existente solo al PEI oficial que cubre todo su período', async () => {
+  TestBed.configureTestingModule({ imports: [PoaList], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+  activateAnalyst();
+  const fixture = TestBed.createComponent(PoaList);
+  const http = TestBed.inject(HttpTestingController);
+  const poa = { id: 'poa-1', anio: 2026, estado: 'borrador', fechaInicio: '2026-01-01', fechaFin: '2026-12-31' };
+  const pei = { id: 'p', versionId: 'v', nombre: 'PEI 2026', estado: 'publicado', fechaInicio: '2026-01-01', fechaFin: '2026-12-31' };
+  http.expectOne('/api/v1/organizacion').flush({ dependencias: areas });
+  http.expectOne('/api/v1/poas').flush([poa]);
+  http.expectOne('/api/v1/peis?oficiales=true').flush([pei, { ...pei, id:'otro', versionId:'corto', fechaInicio:'2026-02-01' }]);
+  fixture.detectChanges();
+  const view: HTMLElement = fixture.nativeElement;
+  view.querySelector<HTMLButtonElement>('[data-vincular]')!.click();
+  http.expectOne('/api/v1/poas/poa-1/programacion').flush({}, { headers: { ETag: '"r1"' } });
+  fixture.detectChanges(); await fixture.whenStable();
+  const select = view.querySelector<HTMLSelectElement>('tbody select')!;
+  expect(Array.from(select.options, o => o.value)).toEqual(['', 'v']);
+  select.value = 'v'; select.dispatchEvent(new Event('change')); fixture.detectChanges();
+  view.querySelector<HTMLButtonElement>('[data-confirmar]')!.click();
+  const put = http.expectOne({ method:'PUT', url:'/api/v1/poas/poa-1/pei' });
+  expect(put.request.headers.get('If-Match')).toBe('"r1"');
+  expect(put.request.body).toEqual({peiVersionId:'v'});
+  put.flush({}); http.expectOne('/api/v1/poas').flush([{...poa, peiId:'p', peiVersionId:'v', peiNombre:'PEI 2026'}]);
+  http.expectOne('/api/v1/peis?oficiales=true').flush([pei]); fixture.detectChanges();
+  expect(view.querySelector('[data-vincular]')).toBeNull();
+  expect(view.querySelector('a[href="/peis/p/versiones/v"]')?.textContent).toContain('PEI 2026');
+  http.verify();
+});
+
+it('creates a POA without accepting or showing budget amounts', async () => {
   TestBed.configureTestingModule({
     imports: [PoaList],
     providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -90,22 +144,10 @@ it('validates the optional budget and saves cents exactly with a decimal comma',
   fixture.componentInstance.year.set(2027);
   fixture.detectChanges();
   await fixture.whenStable();
-  const input: HTMLInputElement = fixture.nativeElement.querySelector('#poa-budget');
-  const form: HTMLFormElement = fixture.nativeElement.querySelector('form');
-  input.value = '1200,123';
-  input.dispatchEvent(new Event('input'));
-  form.dispatchEvent(new Event('submit'));
-  fixture.detectChanges();
-  http.expectNone({ method: 'POST', url: '/api/v1/poas' });
-  expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
-    '2 decimales',
-  );
-
-  input.value = '999999999999,03';
-  input.dispatchEvent(new Event('input'));
-  form.dispatchEvent(new Event('submit'));
+  expect(fixture.nativeElement.querySelector('#poa-budget')).toBeNull();
+  fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
   const request = http.expectOne({ method: 'POST', url: '/api/v1/poas' });
-  expect(request.request.body.presupuestoReferencia).toBe('999999999999.03');
+  expect(request.request.body.presupuestoReferencia).toBeUndefined();
   request.flush({
     id: 'poa-2',
     anio: 2027,
@@ -118,7 +160,7 @@ it('validates the optional budget and saves cents exactly with a decimal comma',
     presupuestoReferencia: '999999999999.03',
   });
   fixture.detectChanges();
-  expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('RD$ 999999999999.03');
+  expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Por definir');
   http.verify();
 });
 
@@ -224,7 +266,6 @@ it('explica el año inválido, conserva el borrador y permite corregirlo antes d
   component.year.set(2027);
   component.peiId.set('pei-vigente');
   component.dependenciaElegida.set('area-2');
-  component.budget.set('125,50');
   component.showForm.set(true);
   fixture.detectChanges();
   await fixture.whenStable();
@@ -260,7 +301,6 @@ it('explica el año inválido, conserva el borrador y permite corregirlo antes d
     anio: 2028,
     peiId: 'pei-vigente',
     dependenciaId: 'area-2',
-    presupuestoReferencia: '125.50',
   });
   request.flush({ id: 'poa-prueba', anio: 2028 });
   expect(component.showForm()).toBe(false);

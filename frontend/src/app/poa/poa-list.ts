@@ -23,6 +23,7 @@ interface Poa {
   fechaFin: string;
   peiId: string | null;
   peiVersionId: string | null;
+  alineacionPorRevisar: boolean;
   peiNombre: string | null;
   presupuestoReferencia: string | null;
   dependenciaId: string | null;
@@ -57,7 +58,6 @@ export class PoaList {
     return '';
   });
   readonly peiId = signal('');
-  readonly budget = signal('');
   readonly dependenciaElegida = signal('');
   readonly dependencias = signal<Dependencia[]>([]);
   readonly dependenciasActivas = computed(() => this.dependencias().filter((area) => area.activa));
@@ -78,7 +78,32 @@ export class PoaList {
     );
   });
 
+  readonly estadoLocal = signal('');
+  private clave() {
+    const scope = this.session.draftScope();
+    return scope && this.session.canFormulatePoa()
+      ? JSON.stringify(['sisplan.poa.nuevo', ...scope, this.session.active()?.rol, this.dependenciaAsignada()]) : null;
+  }
+  private readonly claveInicial = this.clave();
+
+  recordar(incierto = false) {
+    if (!this.claveInicial || this.claveInicial !== this.clave()) return;
+    try {
+      sessionStorage.setItem(this.claveInicial, JSON.stringify({anio:this.year(), area:this.dependenciaElegida(), pei:this.peiId(), incierto}));
+      this.estadoLocal.set(incierto ? 'Sin confirmación del servidor. Comprueba el listado antes de reintentar.' : 'Borrador local en esta pestaña. Aún no se ha enviado.');
+    } catch { this.estadoLocal.set('No se pudo conservar el borrador en esta pestaña.'); }
+  }
+
   constructor() {
+    if (this.claveInicial) {
+      try {
+        const d = JSON.parse(sessionStorage.getItem(this.claveInicial) ?? 'null');
+        if (d && (d.anio === null || typeof d.anio === 'number') && typeof d.area === 'string' && typeof d.pei === 'string') {
+          this.year.set(d.anio); this.dependenciaElegida.set(d.area); this.peiId.set(d.pei);
+          this.showForm.set(true); this.recordar(d.incierto === true);
+        }
+      } catch { this.error.set('No se pudo recuperar el borrador.'); }
+    }
     this.load();
     this.cargarDependencias();
   }
@@ -99,9 +124,11 @@ export class PoaList {
   }
 
   cerrarFormulario() {
+    this.estadoLocal.set('');
+    try { if (this.claveInicial) sessionStorage.removeItem(this.claveInicial); }
+    catch { this.error.set('No se pudo quitar la copia local.'); }
     this.showForm.set(false);
     this.error.set('');
-    this.budget.set('');
     this.dependenciaElegida.set('');
     this.peiId.set('');
   }
@@ -131,6 +158,35 @@ export class PoaList {
       });
   }
 
+  readonly vinculo = signal<{id:string; etag:string} | null>(null);
+  readonly errorVinculo = signal('');
+
+  compatibles(poa: Poa) {
+    return this.strategic().filter(p => p.fechaInicio <= poa.fechaInicio && p.fechaFin >= poa.fechaFin);
+  }
+
+  abrirVinculo(poa: Poa) {
+    if (this.saving()) return;
+    this.vinculo.set(null); this.errorVinculo.set(''); this.saving.set(true);
+    this.http.get(`/api/v1/poas/${poa.id}/programacion`, { observe:'response' })
+      .pipe(takeUntilDestroyed(this.destroy), finalize(() => this.saving.set(false)))
+      .subscribe({ next: r => {
+        const etag = r.headers.get('ETag');
+        if (etag) this.vinculo.set({id:poa.id, etag});
+        else this.errorVinculo.set('No se pudo verificar la revisión del POA.');
+      }, error: () => this.errorVinculo.set('No se pudo consultar el POA.') });
+  }
+
+  confirmarVinculo(poa: Poa, peiVersionId: string) {
+    const v = this.vinculo();
+    if (this.saving() || v?.id !== poa.id || !this.compatibles(poa).some(p => p.versionId === peiVersionId)) return;
+    this.saving.set(true); this.errorVinculo.set('');
+    this.http.put(`/api/v1/poas/${poa.id}/pei`, {peiVersionId}, {headers:{'If-Match':v.etag}})
+      .pipe(takeUntilDestroyed(this.destroy), finalize(() => this.saving.set(false)))
+      .subscribe({ next: () => { this.vinculo.set(null); this.notice.set(`POA ${poa.anio} vinculado.`); this.createdPoaId.set(null); this.load(); },
+        error: (e: HttpErrorResponse) => { this.vinculo.set(null); this.errorVinculo.set(e.error?.title ?? 'No se pudo vincular el PEI. Consulta la revisión e inténtalo de nuevo.'); } });
+  }
+
   comprobarVigenciaPei() {
     const id = this.peiId();
     if (id && !this.yearError() && !this.candidates().some((plan) => plan.id === id)) {
@@ -140,7 +196,10 @@ export class PoaList {
 
   canLeave() {
     if (this.saving()) return false;
-    return !this.showForm() || window.confirm('¿Salir y descartar el formulario del POA?');
+    if (!this.showForm()) return true;
+    if (!window.confirm('¿Salir y descartar el formulario del POA?')) return false;
+    this.cerrarFormulario();
+    return true;
   }
 
   save() {
@@ -155,18 +214,19 @@ export class PoaList {
     this.error.set('');
     this.notice.set('');
     this.createdPoaId.set(null);
-    const budget = this.budget().trim().replace(',', '.');
-    if (budget && !/^[0-9]{1,12}(\.[0-9]{1,2})?$/.test(budget)) {
-      this.error.set('Indica un presupuesto con hasta 12 dígitos enteros y 2 decimales.');
-      return;
+    if (this.claveInicial !== this.clave()) return;
+    if (this.dependenciaElegida() && !this.dependenciasActivas().some(a => a.id === this.dependenciaElegida())) {
+      this.error.set('Selecciona una dependencia vigente antes de guardar.'); return;
     }
-    this.comprobarVigenciaPei();
+    if (this.peiId() && (!this.session.pei() || !this.candidates().some(p => p.id === this.peiId()))) {
+      this.error.set('El PEI elegido no está disponible. Revisa el vínculo antes de guardar.'); return;
+    }
+    this.recordar(true);
     this.saving.set(true);
     this.http
       .post<Poa>('/api/v1/poas', {
         anio,
         peiId: (this.session.pei() && this.peiId()) || null,
-        presupuestoReferencia: budget || null,
         dependenciaId: this.dependenciaAsignada() ?? (this.dependenciaElegida() || null),
       })
       .pipe(

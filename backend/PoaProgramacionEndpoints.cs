@@ -14,31 +14,31 @@ internal static partial class PoaProgramacionEndpoints
     }
 
     private sealed record Responsable(string Emisor, string Sujeto);
-    private sealed record Producto(Guid Id, string Nombre);
+    private sealed record Producto(Guid Id, string Nombre, string Estado = "borrador", Guid? VersionId = null);
     private sealed record Actividad(Guid Id, Guid ProductoId, string Nombre, string Meta, string Unidad,
-        Responsable Responsable, DateOnly Inicio, DateOnly Fin);
+        Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla);
     private sealed record Evento(string Accion, string EstadoAnterior, string EstadoNuevo, long Revision,
         string? Motivo, string Sujeto, DateTime Fecha);
     private sealed record AreaInput(Guid DependenciaId);
     private sealed record ProductInput(string? Nombre);
     private sealed record ActivityInput(Guid ProductoId, string? Nombre, string? Meta, string? Unidad,
-        Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin);
-    private sealed record TransitionInput(string? Accion, string? Motivo);
+        Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin, string?[]? Meses, string? Regla = "acumulativa");
+    private sealed record TransitionInput(string? Accion, string? Motivo, Guid[]? Versiones = null);
     private sealed record Transition(string Estado, string Rol, string Destino, bool Motivo = false);
 
     private static readonly Dictionary<string, Transition[]> Transitions = new(StringComparer.Ordinal)
     {
-        ["aprobar_area"] = [new("en_revision", "DirectorArea", "aprobado_area")],
+        ["aprobar_area"] = [new("en_revision", "MaximaAutoridad", "aprobado_area")],
         ["consolidar"] = [new("aprobado_area", "DirectorPlanificacion", "consolidado")],
         ["aprobar"] = [new("consolidado", "MaximaAutoridad", "aprobado")],
         ["publicar"] = [new("aprobado", "DirectorPlanificacion", "publicado")],
         ["devolver"] = [
-            new("en_revision", "DirectorArea", "observado", true),
+            new("en_revision", "MaximaAutoridad", "observado", true),
             new("aprobado_area", "DirectorPlanificacion", "observado", true),
             new("consolidado", "MaximaAutoridad", "observado", true),
         ],
         ["rechazar"] = [
-            new("en_revision", "DirectorArea", "rechazado", true),
+            new("en_revision", "MaximaAutoridad", "rechazado", true),
             new("consolidado", "MaximaAutoridad", "rechazado", true),
         ],
     };
@@ -47,9 +47,14 @@ internal static partial class PoaProgramacionEndpoints
     {
         var plans = api.MapGroup("/poas/{id:guid}");
         plans.MapGet("/programacion", ReadAsync);
+        plans.MapPost("/excel", PrepararExcel).RequireAuthorization("FormularPoa");
+        plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).RequireAuthorization("FormularPoa");
+        plans.MapGet("/excel", RevisionesExcel).RequireAuthorization("FormularPoa");
         plans.MapPut("/dependencia", AssignAreaAsync).RequireAuthorization("FormularPoa");
+        plans.MapPut("/pei", VincularPei).RequireAuthorization("FormularPoa");
         plans.MapPost("/productos", CreateProductAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/actividades/{activityId:guid}", SaveActivityAsync).RequireAuthorization("FormularPoa");
+        plans.MapPost("/productos/{producto:guid}/transiciones", ProductTransitionAsync).RequireAuthorization("TransitarPoa");
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
     }
 
@@ -61,30 +66,42 @@ internal static partial class PoaProgramacionEndpoints
             return MissingPlan();
 
         const string sql = """
-            SELECT id, nombre FROM sisplan.poa_producto WHERE poa_id=@id ORDER BY nombre, id;
-            SELECT id, producto_id, nombre, meta, unidad, responsable_emisor, responsable_sujeto, fecha_inicio, fecha_fin
-                FROM sisplan.poa_actividad WHERE poa_id=@id ORDER BY fecha_inicio, nombre, id;
+            SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1) FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
+            SELECT id, producto_id, nombre, meta, unidad, responsable_emisor, responsable_sujeto, fecha_inicio, fecha_fin, coalesce((
+                    SELECT actividad->'meses' FROM (SELECT composiciones FROM sisplan.poa_version_oficial WHERE poa_id=@id ORDER BY numero DESC LIMIT 1) o
+                    JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=ANY(o.composiciones) AND cp.producto_id=a.producto_id
+                    JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
+                    CROSS JOIN LATERAL jsonb_array_elements(v.contenido->'actividades') actividad WHERE actividad->>'id'=a.id::text
+                ),a.meses), regla
+                FROM sisplan.poa_actividad a WHERE poa_id=@id ORDER BY fecha_inicio, nombre, id;
             SELECT accion, estado_anterior, estado_nuevo, revision, motivo, sujeto, registrada_en
                 FROM sisplan.poa_transicion WHERE poa_id=@id ORDER BY revision DESC;
             SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
+            SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero FROM sisplan.poa_composicion_area c
+            JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
+            JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
+            LEFT JOIN sisplan.poa_version_oficial o ON o.poa_id=c.poa_id AND c.id=ANY(o.composiciones)
+            WHERE c.poa_id=@id ORDER BY c.creada_en DESC,v.contenido->>'nombre',v.id;
             """;
         await using var command = new NpgsqlCommand(sql, source.Conexion, transaction);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
         var productos = new List<Producto>();
         var actividades = new List<Actividad>();
+        var composiciones = new List<object>();
         var historial = new List<Evento>();
         var responsables = new List<Responsable>();
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
-                productos.Add(new(reader.GetGuid(0), reader.GetString(1)));
+                productos.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetGuid(3)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 actividades.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
                     reader.GetDecimal(3).ToString(CultureInfo.InvariantCulture), reader.GetString(4),
                     new(reader.GetString(5), reader.GetString(6)),
-                    reader.GetFieldValue<DateOnly>(7), reader.GetFieldValue<DateOnly>(8)));
+                    reader.GetFieldValue<DateOnly>(7), reader.GetFieldValue<DateOnly>(8),
+                    System.Text.Json.JsonSerializer.Deserialize<string?[]>(reader.GetString(9)) ?? new string?[12], reader.IsDBNull(10) ? null : reader.GetString(10)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 historial.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3),
@@ -92,10 +109,13 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 responsables.Add(new(reader.GetString(0), reader.GetString(1)));
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6) });
         }
         await transaction.CommitAsync(ct);
         response.Headers.ETag = plan.ETag;
-        return Results.Ok(new { plan, productos, actividades, historial, responsables });
+        return Results.Ok(new { plan, productos, actividades, historial, responsables, composiciones });
     }
 
     private static async Task<IResult> AssignAreaAsync(Guid id, AreaInput input, HttpRequest request,
@@ -179,6 +199,9 @@ internal static partial class PoaProgramacionEndpoints
             return FieldError("responsable", "Selecciona un responsable de la dependencia.");
         if (input.Inicio is not { } start || input.Fin is not { } end || end < start)
             return FieldError("fin", "Indica fechas ordenadas de inicio y fin.");
+        if (input.Meses is not { Length: 12 } months || months.Any(value => value is not null &&
+            (value.Length is not (> 0 and <= 17) || !Quantity().IsMatch(value))))
+            return FieldError("meses", "Indica doce valores mensuales; deja en blanco los meses sin programación.");
 
         await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
@@ -211,14 +234,26 @@ internal static partial class PoaProgramacionEndpoints
                 return FieldError("responsable", "Elige un responsable activo de la dependencia del POA.");
         }
 
+        command.CommandText = """
+            SELECT EXISTS (SELECT FROM sisplan.poa_producto_flujo f WHERE f.poa_id=@id AND f.estado NOT IN ('borrador','observado')
+                AND (f.producto_id=@producto OR f.producto_id=(SELECT producto_id FROM sisplan.poa_actividad WHERE id=@origen AND poa_id=@id)))
+            """;
+        command.Parameters.AddWithValue("origen", activityId);
+        if (await command.ExecuteScalarAsync(ct) is true) return Conflict("Solo se pueden editar productos en borrador u observados.");
         var meta = decimal.Parse(input.Meta, CultureInfo.InvariantCulture);
+        var values = months.OfType<string>().Select(v => decimal.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+        if (input.Regla is not ("acumulativa" or "valor_final") || values.Length == 0 ||
+            (input.Regla == "valor_final" ? values[^1] : values.Sum()) != meta)
+            return FieldError("meses", "La meta debe coincidir con la suma de aportes o el último valor programado, según la regla.");
+        command.Parameters.AddWithValue("regla", input.Regla);
         command.CommandText = """
             INSERT INTO sisplan.poa_actividad(id, poa_id, producto_id, nombre, meta, unidad, responsable_emisor,
-                responsable_sujeto, fecha_inicio, fecha_fin)
-            VALUES (@actividad, @id, @producto, @nombre, @meta, @unidad, @emisor, @sujeto, @inicio, @fin)
+                responsable_sujeto, fecha_inicio, fecha_fin, meses, regla)
+            VALUES (@actividad, @id, @producto, @nombre, @meta, @unidad, @emisor, @sujeto, @inicio, @fin, @meses::jsonb, @regla)
             ON CONFLICT (id) DO UPDATE SET producto_id=excluded.producto_id, nombre=excluded.nombre,
                 meta=excluded.meta, unidad=excluded.unidad, responsable_emisor=excluded.responsable_emisor,
-                responsable_sujeto=excluded.responsable_sujeto, fecha_inicio=excluded.fecha_inicio, fecha_fin=excluded.fecha_fin
+                responsable_sujeto=excluded.responsable_sujeto, fecha_inicio=excluded.fecha_inicio, fecha_fin=excluded.fecha_fin,
+                meses=excluded.meses, regla=excluded.regla
             WHERE poa_actividad.poa_id=excluded.poa_id AND poa_actividad.institucion_id=excluded.institucion_id
             """;
         command.Parameters.AddWithValue("actividad", activityId);
@@ -226,6 +261,7 @@ internal static partial class PoaProgramacionEndpoints
         command.Parameters.AddWithValue("meta", meta);
         command.Parameters.AddWithValue("inicio", start);
         command.Parameters.AddWithValue("fin", end);
+        command.Parameters.AddWithValue("meses", System.Text.Json.JsonSerializer.Serialize(months));
         try
         {
             if (await command.ExecuteNonQueryAsync(ct) == 0)
@@ -240,7 +276,7 @@ internal static partial class PoaProgramacionEndpoints
         await transaction.CommitAsync(ct);
         response.Headers.ETag = (plan with { Revision = plan.Revision + 1 }).ETag;
         return Results.Ok(new Actividad(activityId, input.ProductoId, name,
-            meta.ToString(CultureInfo.InvariantCulture), unit, responsible, start, end));
+            meta.ToString(CultureInfo.InvariantCulture), unit, responsible, start, end, months, input.Regla));
     }
 
     private static async Task<IResult> TransitionAsync(Guid id, TransitionInput input, HttpRequest request,
@@ -253,7 +289,7 @@ internal static partial class PoaProgramacionEndpoints
         var rules = action == "enviar"
             ? new[] { new Transition("borrador", role, "en_revision"), new("formulacion", role, "en_revision"), new("observado", role, "en_revision") }
             : Transitions[action];
-        if (action == "enviar" ? !Formulator(role) : !rules.Any(r => r.Rol == role))
+        if (action == "enviar" ? role != "DirectorPlanificacion" : !rules.Any(r => r.Rol == role))
             return Results.Problem(statusCode: 403, title: "El rol activo no puede realizar esta transición.");
 
         await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
@@ -267,27 +303,8 @@ internal static partial class PoaProgramacionEndpoints
         if ((rule.Motivo && string.IsNullOrEmpty(reason)) || reason is { Length: > 1000 } || reason?.Contains('\0') == true)
             return FieldError("motivo", "Indica un motivo de hasta 1.000 caracteres para la decisión.");
 
-        if (action == "enviar")
-        {
-            await using var check = new NpgsqlCommand("""
-                SELECT EXISTS(SELECT FROM sisplan.poa_producto WHERE poa_id=@id)
-                    AND NOT EXISTS (
-                        SELECT FROM sisplan.poa_producto p WHERE p.poa_id=@id AND NOT EXISTS (
-                            SELECT FROM sisplan.poa_actividad a WHERE a.poa_id=p.poa_id AND a.producto_id=p.id
-                        )
-                    )
-                    AND NOT EXISTS (
-                        SELECT FROM sisplan.poa_actividad a WHERE a.poa_id=@id AND NOT EXISTS (
-                            SELECT FROM sisplan.responsables_poa(@area) r
-                            WHERE r.emisor=a.responsable_emisor AND r.sujeto=a.responsable_sujeto
-                        )
-                    )
-                """, source.Conexion, transaction);
-            check.Parameters.AddWithValue("id", id);
-            check.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan!.DependenciaId ?? DBNull.Value);
-            if (await check.ExecuteScalarAsync(ct) is not true)
-                return Conflict("Asigna una dependencia y programa al menos una actividad por producto con un responsable activo.");
-        }
+        var compositionError = await ApplyCompositionAsync(plan!, action, input.Versiones, reason, transaction, ct);
+        if (compositionError is not null) return compositionError;
 
         var updated = await AdvanceAsync(plan!, rule.Destino, transaction, ct);
         await using var add = new NpgsqlCommand("""
@@ -325,7 +342,7 @@ internal static partial class PoaProgramacionEndpoints
         Guid id, bool write, CancellationToken ct)
     {
         const string sql = """
-            SELECT id, anio, estado, fecha_inicio, fecha_fin, dependencia_id, presupuesto_referencia, revision
+            SELECT id, anio, estado, fecha_inicio, fecha_fin, dependencia_id, revision
             FROM sisplan.poa WHERE id=@id
             """;
         await using var command = new NpgsqlCommand(write ? sql + " FOR UPDATE" : sql, connection, transaction);
@@ -334,7 +351,7 @@ internal static partial class PoaProgramacionEndpoints
         return await reader.ReadAsync(ct)
             ? new(reader.GetGuid(0), reader.GetInt32(1), reader.GetString(2), reader.GetFieldValue<DateOnly>(3),
                 reader.GetFieldValue<DateOnly>(4), reader.IsDBNull(5) ? null : reader.GetGuid(5),
-                reader.IsDBNull(6) ? null : reader.GetDecimal(6).ToString("0.00", CultureInfo.InvariantCulture), reader.GetInt64(7))
+                null, reader.GetInt64(6))
             : null;
     }
 

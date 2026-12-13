@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
+import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
 
 interface Responsable {
@@ -21,6 +22,8 @@ interface Actividad {
   inicio: string;
   fin: string;
   responsable: Responsable;
+  meses: (string | null)[];
+  regla: string;
 }
 
 interface Programacion {
@@ -33,9 +36,10 @@ interface Programacion {
     dependenciaId: string | null;
     presupuestoReferencia: string | null;
   };
-  productos: { id: string; nombre: string }[];
+  productos: { id: string; nombre: string; estado: string; versionId: string | null }[];
   actividades: Actividad[];
   responsables: Responsable[];
+  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
 }
 
@@ -48,15 +52,15 @@ const nextSteps: Record<string, string> = {
   borrador: 'Programa las actividades y envía el POA a revisión de área.',
   formulacion: 'Programa las actividades y envía el POA a revisión de área.',
   observado: 'Revisa el motivo de la devolución, corrige la programación y vuelve a enviarla.',
-  en_revision: 'Pendiente de aprobación del Director de Área.',
+  en_revision: 'La Máxima Autoridad debe decidir sobre las versiones seleccionadas.',
   aprobado_area: 'Pendiente de consolidación del Director de Planificación.',
   consolidado: 'Pendiente de aprobación de la Máxima Autoridad.',
   aprobado: 'Pendiente de publicación por el Director de Planificación.',
 };
 
 const actions = {
-  enviar: 'Enviar a revisión de área',
-  aprobar_area: 'Aprobar en el área',
+  enviar: 'Presentar selección a la Máxima Autoridad',
+  aprobar_area: 'Autorizar composición de área',
   devolver: 'Devolver con motivo',
   rechazar: 'Rechazar con motivo',
   consolidar: 'Consolidar',
@@ -67,7 +71,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, RevisionExcelPoa],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -77,15 +81,16 @@ export class PoaProgramacion {
   private readonly route = inject(ActivatedRoute);
   private readonly session = inject(Session);
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
-  private readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
+  readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
   private readonly refresh = signal(0);
-  private readonly etag = signal('');
+  readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
   readonly organization = signal<Organizacion | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
+  readonly trimestres = [['Enero','Febrero','Marzo'],['Abril','Mayo','Junio'],['Julio','Agosto','Septiembre'],['Octubre','Noviembre','Diciembre']];
   readonly labels = poaStateLabels;
   readonly actionLabels = actions;
   readonly nextSteps = nextSteps;
@@ -96,8 +101,8 @@ export class PoaProgramacion {
   readonly allowedActions = computed<Action[]>(() => {
     const role = this.session.active()?.rol;
     const state = this.data()?.plan.estado;
-    if (this.editable()) return ['enviar'];
-    if (role === 'DirectorArea' && state === 'en_revision') return ['aprobar_area', 'devolver', 'rechazar'];
+    if (this.editable() && role === 'DirectorPlanificacion') return ['enviar'];
+    if (role === 'MaximaAutoridad' && state === 'en_revision') return ['aprobar_area', 'devolver', 'rechazar'];
     if (role === 'DirectorPlanificacion' && state === 'aprobado_area') return ['consolidar', 'devolver'];
     if (role === 'MaximaAutoridad' && state === 'consolidado') return ['aprobar', 'devolver', 'rechazar'];
     if (role === 'DirectorPlanificacion' && state === 'aprobado') return ['publicar'];
@@ -114,7 +119,7 @@ export class PoaProgramacion {
   areaId = '';
   productName = '';
   reason = '';
-  activity = { ...this.savedActivity };
+  activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
 
   constructor() {
     let previousUrl = '';
@@ -199,12 +204,12 @@ export class PoaProgramacion {
     if (JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity) &&
         !window.confirm('¿Descartar los cambios de la actividad y abrir otra?')) return;
     this.savedActivity = { ...activity, responsableKey: this.responsibleKey(responsable) };
-    this.activity = { ...this.savedActivity };
+    this.activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
   }
 
   clearActivity() {
     this.savedActivity = this.emptyActivity();
-    this.activity = { ...this.savedActivity };
+    this.activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
   }
 
   saveActivity() {
@@ -215,7 +220,7 @@ export class PoaProgramacion {
     this.write(
       this.http.put(
         `${this.url()}/actividades/${id || crypto.randomUUID()}`,
-        { ...values, meta: values.meta.trim().replace(',', '.'), responsable },
+        { ...values, meses: values.meses.map(v => v?.trim().replace(',', '.') || null), meta: values.meta.trim().replace(',', '.'), responsable },
         this.headers(),
       ),
       'Actividad guardada.',
@@ -223,12 +228,27 @@ export class PoaProgramacion {
     );
   }
 
+  readonly seleccion = new Set<string>();
+  productActions(state: string): string[] {
+    if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];
+    const role = this.session.active()?.rol;
+    if ((state === 'borrador' || state === 'observado') && ['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(role ?? '')) return ['remitir'];
+    if (state === 'en_revision_area' && role === 'DirectorArea') return ['elevar','observar','rechazar'];
+    if (state === 'en_revision_tecnica' && role === 'DirectorPlanificacion') return ['aprobar_tecnico','observar','rechazar'];
+    return [];
+  }
+  readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente'};
+  productTransition(id:string, accion:string, motivo:string) {
+    if (this.busy()) return;
+    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), 'Decisión registrada.');
+  }
+
   transition(action: Action) {
     if (!this.allowedActions().includes(action) || this.busy()) return;
     this.write(
-      this.http.post(`${this.url()}/transiciones`, { accion: action, motivo: this.reason || null }, this.headers()),
+      this.http.post(`${this.url()}/transiciones`, { accion: action, motivo: this.reason || null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
       'Estado actualizado.',
-      () => (this.reason = ''),
+      () => {this.reason = ''; this.seleccion.clear();},
     );
   }
 
@@ -241,7 +261,7 @@ export class PoaProgramacion {
   }
 
   private emptyActivity() {
-    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', inicio: '', fin: '', responsableKey: '' };
+    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', meses: Array<string | null>(12).fill(null), responsableKey: '' };
   }
 
   private write(request: Observable<unknown>, message: string, done?: () => void) {

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.error import HTTPError
@@ -22,18 +23,16 @@ def test_poa(api, base, tokens):
     api("04", "/peis", 403)
     other, _ = api("12", "/poas", 201, "POST", {"anio": 2314})
     api("06", f"/poas/{other['id']}/programacion", 404)
-    for year, budget in ((2312, None), (2313, "0.00"), (2315, "12.50")):
+    for year in (2312, 2313, 2315):
         create = {"anio": year}
         if year != 2312:
             create["dependenciaId"] = AREA_1
-        if budget is not None:
-            create["presupuestoReferencia"] = budget
         if year == 2312:
             actor = "04"
         else:
             actor = "05"
         poa, _ = api(actor, "/poas", 201, "POST", create)
-        assert poa["peiId"] is None and poa["presupuestoReferencia"] == budget
+        assert poa["peiId"] is None and poa["presupuestoReferencia"] is None
         path = f"/poas/{poa['id']}"
         if year == 2312:
             # Un POA institucional existente puede recibir una dependencia antes de programar.
@@ -52,15 +51,15 @@ def test_poa(api, base, tokens):
         api("12", path + "/programacion", 404)
         api("10", path + "/programacion", 404, institution=B)
         transition("publicar", "03", tag, 409)
-        transition("enviar", actor, tag, 409)
+        transition("enviar", actor, tag, 403)
         api(actor, path + "/productos", 428, "POST", {"nombre": "Producto de prueba"})
         product, head = api(actor, path + "/productos", 201, "POST", {"nombre": "Producto de prueba"}, tag)
         api(actor, path + "/productos", 412, "POST", {"nombre": "Producto obsoleto"}, tag)
         tag = head["ETag"]
-        transition("enviar", actor, tag, 409)
+        transition("enviar", actor, tag, 403)
         activity_path = path + f"/actividades/{uuid4()}"
         activity = {"productoId": product["id"], "nombre": "Actividad de prueba", "meta": "2.4500",
-                    "unidad": "unidad", "responsable": data["responsables"][0],
+                    "unidad": "unidad", "meses": ["0", None, "2.45"] + [None] * 9, "responsable": data["responsables"][0],
                     "inicio": f"{year}-01-01", "fin": f"{year}-12-31"}
         api(actor, activity_path, 422, "PUT", dict(activity, fin=f"{year + 1}-01-01"), tag)
         api(actor, activity_path, 422, "PUT", dict(activity, meta="0.00001"), tag)
@@ -68,16 +67,34 @@ def test_poa(api, base, tokens):
         api(actor, activity_path, 404, "PUT", dict(activity, productoId=str(uuid4())), tag)
         invalid = dict(activity["responsable"], sujeto="30000000-0000-4000-8000-000000000012")
         api(actor, activity_path, 422, "PUT", dict(activity, responsable=invalid), tag)
+        cobertura = dict(activity, regla="valor_final", meta="80", meses=["70", None, "80"] + [None] * 9)
+        api(actor, activity_path, 422, "PUT", dict(cobertura, regla="acumulativa"), tag)
+        api(actor, activity_path, 422, "PUT", dict(cobertura, meta="150"), tag)
+        _, head = api(actor, activity_path, 200, "PUT", cobertura, tag)
+        leida, _ = api(actor, path + "/programacion", 200)
+        assert leida["actividades"][0]["regla"] == "valor_final"
+        tag = head["ETag"]
         _, head = api(actor, activity_path, 200, "PUT", activity, tag)
         tag = head["ETag"]
         api("07", path + "/transiciones", 403, "POST", {"accion": "enviar"}, tag)
         found, _ = api("06", path + "/programacion", 200)
         assert found["actividades"][0]["meta"] == "2.4500"
+        assert found["actividades"][0]["meses"] == ["0", None, "2.45"] + [None] * 9
 
+        flujo = path + '/productos/' + product['id'] + '/transiciones'
+        def decidir(accion, quien, revision, motivo=None, status=200):
+            return api(quien, flujo, status, 'POST', {'accion':accion,'motivo':motivo},revision)[1].get('ETag')
+        tag = decidir('remitir',actor,tag)
+        decidir('observar','06',tag,status=422)
+        tag = decidir('observar','06',tag,'Verificar el objetivo operativo.')
+        _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida'),tag)
+        tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
+        detalle,_ = api('03',path+'/programacion',200); version=detalle['productos'][0]['versionId']
+        seleccion={'accion':'enviar','versiones':[version]}
         if year == 2312:
             def concurrent():
-                req = Request(base + path + "/transiciones", method="POST", data=b'{"accion":"enviar"}',
-                              headers={"Authorization": f"Bearer {tokens[actor]}", "X-Institucion-Id": A,
+                req = Request(base + path + "/transiciones", method="POST", data=json.dumps(seleccion).encode(),
+                              headers={"Authorization": f"Bearer {tokens['03']}", "X-Institucion-Id": A,
                                        "Content-Type": "application/json", "If-Match": tag})
                 try:
                     response = urlopen(req, timeout=15)
@@ -89,13 +106,12 @@ def test_poa(api, base, tokens):
                 assert sorted(pool.map(lambda _: concurrent(), range(2))) == [200, 412]
             tag = api("06", path + "/programacion", 200)[1]["ETag"]
         else:
-            _, tag = transition("enviar", actor, tag)
-        transition("aprobar", "08", tag, 409)
-        transition("devolver", "06", tag, 422)
-        _, tag = transition("devolver", "06", tag, reason="Verificar el objetivo operativo.")
-        _, head = api(actor, activity_path, 200, "PUT", dict(activity, nombre="Actividad corregida"), tag)
-        _, tag = transition("enviar", actor, head["ETag"])
-        _, tag = transition("aprobar_area", "06", tag)
+            _, head = api('03',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
+        transition('aprobar','08',tag,409)
+        transition('devolver','08',tag,422)
+        _,tag=transition('devolver','08',tag,reason='Verificar el objetivo operativo.')
+        _,head=api('03',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
+        _,tag=transition('aprobar_area','08',tag)
         _, tag = transition("consolidar", "03", tag)
         _, tag = transition("aprobar", "08", tag)
         official, tag = transition("publicar", "03", tag)
@@ -109,7 +125,12 @@ def test_poa(api, base, tokens):
         ]
         assert saved["historial"][5]["motivo"] == "Verificar el objetivo operativo."
         listed = next(row for row in api("07", "/poas", 200)[0] if row["id"] == poa["id"])
-        assert listed["presupuestoReferencia"] == budget and listed["estado"] == "publicado"
+        assert listed["presupuestoReferencia"] is None and listed["estado"] == "publicado"
+        if year==2313 and os.environ.get('SISPLAN_CI_INTERNA')=='1':
+            from reprogramacion_srs import aplicar
+            aplicar(api,path,activity_path.rsplit('/',1)[1])
+            from evidencia_archivo_srs import comprobar_archivo
+            comprobar_archivo(api,path,activity_path.rsplit('/',1)[1],Path(os.environ['SISPLAN_MATRIZ_POA']))
 
     path = f"/poas/{other['id']}/programacion"
     assert api("12", path, 200)[0]["plan"]["estado"] == "borrador"
@@ -149,7 +170,7 @@ def test_pei(api):
         })
         ids[name] = indicator["id"]
     tag = headers["ETag"]
-    for action, actor in (("enviar", "04"), ("revisar", "03"), ("validar_comite", "09"),
+    for action, actor in (("enviar", "04"), ("revisar", "03"),
                           ("aprobar", "08"), ("publicar", "03")):
         _, headers = api(actor, version + "/transiciones", 200, "POST", {"accion": action}, tag)
         tag = headers["ETag"]
@@ -190,6 +211,8 @@ def test_pei(api):
     review(quantity, status=409)
     api("10", follow, 404, institution=B)
     rows = {row["id"]: row for row in api("07", follow, 200)[0]}
+    assert all(row['revisionFicha'] == 1 for row in rows.values())
+    assert rows[variation['id']]['indicadorId'] == ids['Variación']
     assert rows[first["id"]]["estado"] == "observada" and rows[first["id"]]["motivoRevision"] == "Actualiza la evidencia."
     assert rows[quantity["id"]]["cumplimientoPorcentual"] == "75"
     assert rows[proportion["id"]]["valorCalculado"] == "90" and rows[proportion["id"]]["cumple"]
@@ -209,7 +232,15 @@ def main():
     tokens = json.loads(args.tokens.read_text())
     api = requests(args.base, tokens)
     if args.modulo == "poa":
+        from producto_individual import comprobar
+        comprobar(api)
+        if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+            from semaforo_srs import comprobar_semaforo
+            comprobar_semaforo(api)
         test_poa(api, args.base, tokens)
+        if os.environ.get('SISPLAN_MATRIZ_POA'):
+            from poa_excel_confirmacion import probar_archivo
+            probar_archivo(api, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_POA']))
     else:
         test_pei(api)
 

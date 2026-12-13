@@ -4,9 +4,11 @@ set -euo pipefail
 umask 077
 temporal=$(mktemp -d)
 export COMPOSE_PROJECT_NAME="sisplan-f0-$(openssl rand -hex 6)"
+if [[ ${SISPLAN_CI_INTERNA:-} != 1 ]]; then
 export SISPLAN_DB_PASSWORD="$(openssl rand -hex 20)"
 export SISPLAN_APP_DB_PASSWORD="$(openssl rand -hex 20)"
 export SISPLAN_KEYCLOAK_PASSWORD="$(openssl rand -hex 20)"
+fi
 export SISPLAN_F0_PASSWORD="$(openssl rand -hex 20)"
 export SISPLAN_F0_TOTP_SEED="$(openssl rand -hex 32)"
 export SISPLAN_F0_TOTP_AUTORIDAD_ANTERIOR="$(openssl rand -hex 32)"
@@ -15,19 +17,23 @@ export Sisplan__Oidc__Url=http://127.0.0.1:8080
 api_pid=
 web_pid=
 limpiar() {
-  if [[ $? -ne 0 ]]; then
+  if [[ $? -ne 0 && ${SISPLAN_CI_INTERNA:-} != 1 ]]; then
     # Mostrar sólo la clase de error de Keycloak, sin datos del navegador ni credenciales.
     docker compose --profile institucional logs --no-color keycloak 2>/dev/null \
       | sed -nE 's/.*type="([A-Z_]+)".*error="([a-z_]+)".*/Keycloak: \1 (\2)/p' | tail -12 || true
   fi
   if [[ -n "$web_pid" ]]; then kill "$web_pid" 2>/dev/null || true; fi
   if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; fi
-  docker compose --profile institucional down --volumes >/dev/null
+  if [[ ${SISPLAN_CI_INTERNA:-} != 1 ]]; then docker compose --profile institucional down --volumes >/dev/null; fi
   rm -rf -- "$temporal"
 }
 trap limpiar EXIT
 
 sql() {
+  if [[ ${SISPLAN_CI_INTERNA:-} == 1 ]]; then
+    PGPASSWORD="$SISPLAN_DB_PASSWORD" psql -h 127.0.0.1 -p 55432 -X -v ON_ERROR_STOP=1 -U sisplan -d "$@"
+    return
+  fi
   docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sisplan -d "$@"
 }
 cadena_migracion() {
@@ -36,7 +42,7 @@ cadena_migracion() {
 export ConnectionStrings__SisplanMigraciones="$(cadena_migracion sisplan)"
 export ConnectionStrings__Sisplan="Host=127.0.0.1;Port=55432;Database=sisplan;Username=sisplan_app;Password=$SISPLAN_APP_DB_PASSWORD;Maximum Pool Size=1"
 
-docker compose --profile institucional up -d --wait --wait-timeout 180
+if [[ ${SISPLAN_CI_INTERNA:-} != 1 ]]; then docker compose --profile institucional up -d --wait --wait-timeout 180; fi
 dotnet build backend/Sisplan.Api.csproj -c Release
 api_dll=backend/bin/Release/net10.0/Sisplan.Api.dll
 dotnet "$api_dll" --migrate
@@ -92,6 +98,16 @@ if ! curl -fsS --retry 60 --retry-connrefused --retry-delay 1 http://127.0.0.1:4
   exit 1
 fi
 python3 infra/keycloak/f0.py tokens --salida "$tokens"
+if [[ ${SISPLAN_CI_INTERNA:-} == 1 && ${SISPLAN_CASO:-} == correcciones ]]; then
+  sql sisplan -c "UPDATE sisplan.institucion SET pei_habilitado=false, poa_habilitado=true WHERE id='00000000-0000-4000-8000-000000000001'"
+  python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo poa
+  python3 tests/f2_f3_interfaz.py --modulo poa
+  exit 0
+fi
+if [[ ${SISPLAN_CI_INTERNA:-} == 1 && ${SISPLAN_CASO:-} == alineacion ]]; then
+  python3 tests/f1_publicacion.py --tokens "$tokens" --comprobar-poa
+  exit 0
+fi
 python3 tests/f0_smoke.py --tokens "$tokens" --modo ambos
 capturas="${RUNNER_TEMP:-$temporal}/sisplan-f0-capturas"
 python3 tests/f0_interfaz.py --modo ambos --capturas "$capturas"
@@ -146,7 +162,7 @@ with open(sys.argv[1]) as source:
 env = os.environ.copy()
 for name, key in {"ANALISTA": "04", "DIRECTOR": "03", "COMITE": "09", "AUTORIDAD": "08", "AUDITOR": "07"}.items():
     env[f"SISPLAN_{name}_TOKEN"] = tokens[key]
-for test in ["pei", "ejes", "objetivos", "indicadores", "flujo"]:
+for test in ["pei", "pei_excel_import", "ejes", "objetivos", "indicadores", "flujo"]:
     subprocess.run([sys.executable, f"tests/{test}_smoke.py"], env=env, check=True)
 PY
 python3 tests/f1_interfaz.py --vinculos-poa --destinos-poa "$destinos" --capturas "$capturas"

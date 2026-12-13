@@ -1,0 +1,7 @@
+FROM node:24-bookworm-slim AS node
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS sdk
+FROM mcr.microsoft.com/playwright/python:v1.56.0-noble
+COPY --from=sdk /usr/share/dotnet /usr/share/dotnet
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -s /usr/share/dotnet/dotnet /usr/local/bin/dotnet && apt-get update && apt-get install -y --no-install-recommends postgresql-client git && python3 -m pip install --no-cache-dir playwright==1.56.0 PyYAML==6.0.3 jsonschema==4.25.1 openapi-spec-validator==0.7.2

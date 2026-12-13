@@ -1,7 +1,34 @@
-"""Prueba RF061-062 con matriz DIGEMAPS real y API/BD desechables."""
+"""Prueba RF061-062 con matriz DIGEMAPS original o de prueba y API/BD desechables."""
 import json, os, uuid
+from pathlib import Path
+from io import BytesIO
+from xml.sax.saxutils import escape
+from zipfile import ZipFile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+
+def matriz_catalogo():
+    """Partes de la hoja que consume el importador cuando CI no tiene el Excel original."""
+    catalogo = Path(__file__).resolve().parents[1] / 'backend/Catalogos/digemaps.json'
+    filas = [('Eje', 'Objetivo', 'Resultado', 'Indicador', 'Línea de Acción')]
+    for eje in json.loads(catalogo.read_text(encoding='utf-8')):
+        for o in eje['objetivos']:
+            filas.append((eje['nombre'], o['descripcion'], o['resultadoEsperado'], o['indicador'], o['lineaAccion']))
+    ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    rows = []
+    for n, fila in enumerate(filas, 3):
+        cells = ''.join(f'<c r="{col}{n}" t="inlineStr"><is><t>{escape(text)}</t></is></c>'
+                        for col, text in zip('ABCDE', fila, strict=True))
+        rows.append(f'<row r="{n}">{cells}</row>')
+    buf = BytesIO()
+    with ZipFile(buf, 'w') as z:
+        z.writestr('xl/workbook.xml', f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Hoja1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr('xl/_rels/workbook.xml.rels', f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr('xl/worksheets/sheet1.xml', f'<worksheet xmlns="{ns}"><sheetData>{"".join(rows)}</sheetData></worksheet>')
+    return buf.getvalue()
+
 base=os.getenv('SISPLAN_API_BASE','http://127.0.0.1:5080/api/v1').rstrip('/')
 headers={'Authorization':'Bearer '+os.environ['SISPLAN_ANALISTA_TOKEN'],'X-Institucion-Id':os.getenv('SISPLAN_INSTITUCION_ID','00000000-0000-4000-8000-000000000001'),'Accept':'application/json'}
 def call(path,status,method='GET',payload=None,extra=None):
@@ -13,7 +40,10 @@ def call(path,status,method='GET',payload=None,extra=None):
   data=r.read();assert r.status==status,(path,r.status,status,data[:500])
   return (json.loads(data) if data else None),r.headers
 pei,_=call('/peis',201,'POST',{'nombre':'PEI DIGEMAPS '+uuid.uuid4().hex[:8],'tipo':'ordinario','fechaInicio':'2026-01-01','fechaFin':'2029-12-31','mision':'','vision':'','valores':''})
-path=f"/peis/{pei['id']}/excel"; blob=open(os.environ['SISPLAN_MATRIZ_PEI'],'rb').read();assert len(blob)<3_000_000
+path=f"/peis/{pei['id']}/excel"
+archivo = os.environ.get('SISPLAN_MATRIZ_PEI')
+blob = Path(archivo).read_bytes() if archivo else matriz_catalogo()
+assert len(blob)<3_000_000
 try:r=urlopen(Request(base+path,data=blob,headers=headers|{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},method='POST'),timeout=30)
 except HTTPError as e:r=e
 with r:
@@ -26,4 +56,4 @@ assert len(mapa['ejes'])==6 and sum(len(e['objetivos']) for e in mapa['ejes'])==
 assert sum(len(o['indicadores']) for e in mapa['ejes'] for o in e['objetivos'])==20
 objetivos=[o for eje in mapa['ejes'] for o in eje['objetivos']]; assert all(any(o['descripcion']==fila['nombre'] for o in objetivos) for fila in items), 'Descripción original truncada'
 assert call(path,200)[0]['confirmada'];call(confirm,409,'POST',{'objetivos':items})
-print('RF061-062 PEI: matriz real (6 ejes, 20 objetivos/indicadores), omisión no persistió, confirmación e idempotencia verificadas.')
+print('RF061-062 PEI:', 'matriz original' if archivo else 'matriz de catálogo', ' (6 ejes, 20 objetivos/indicadores), omisión no persistió, confirmación e idempotencia verificadas.')

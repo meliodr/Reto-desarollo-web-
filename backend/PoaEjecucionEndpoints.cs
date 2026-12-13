@@ -166,9 +166,10 @@ internal static class PoaEjecucionEndpoints
         await using(var settings=new NpgsqlCommand("SET LOCAL jit=off",session.Conexion,tx))await settings.ExecuteNonQueryAsync(ct);
         const string select="""
             WITH oficiales AS (
-                SELECT (item->>'id')::uuid id,item->>'nombre' nombre,item->'meses' meses,item->>'regla' regla,item->>'unidad' unidad,ov.id poa_version,pv.id producto_version
+                SELECT (item->>'id')::uuid id,item->>'nombre' nombre,item->'meses' meses,item->>'regla' regla,item->>'unidad' unidad,ov.id poa_version,pv.id producto_version,ca.dependencia_id area,item->>'responsable_sujeto' responsable
                 FROM sisplan.poa p JOIN sisplan.poa_version_oficial ov ON ov.poa_id=p.id
                 CROSS JOIN LATERAL unnest(ov.composiciones) co(id)
+                JOIN sisplan.poa_composicion_area ca ON ca.id=co.id AND ca.poa_id=p.id
                 JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=co.id
                 JOIN sisplan.poa_producto_version pv ON pv.id=cp.version_id
                 CROSS JOIN LATERAL jsonb_array_elements(pv.contenido->'actividades') item
@@ -177,7 +178,7 @@ internal static class PoaEjecucionEndpoints
             ) SELECT a.id, objetivo.programado,a.unidad,sum(e.valor),coalesce(sum(e.valor) FILTER (WHERE respaldo.aceptado),0),
                      count(e.id) FILTER (WHERE respaldo.aceptado IS NOT TRUE),a.poa_version,a.producto_version,a.regla,
                      coalesce(jsonb_agg(jsonb_build_object('ejecucionId',e.id,'periodo',e.periodo,'valor',e.valor,'evidencias',respaldo.pendientes)) FILTER(WHERE e.id IS NOT NULL AND respaldo.aceptado IS NOT TRUE),'[]'::jsonb)::text
-                     ,a.nombre
+                     ,a.nombre,a.area,a.responsable
             FROM oficiales a CROSS JOIN LATERAL (
               SELECT CASE WHEN a.regla='valor_final' THEN (array_agg(m.valor::numeric ORDER BY mes DESC))[1] ELSE sum(m.valor::numeric) END programado,
                      max(mes) ultimo FROM jsonb_array_elements_text(a.meses) WITH ORDINALITY m(valor,mes)
@@ -185,7 +186,7 @@ internal static class PoaEjecucionEndpoints
             ) objetivo LEFT JOIN sisplan.poa_ejecucion e ON e.actividad_id=a.id AND e.periodo>=@start AND e.periodo<@end
               AND (a.regla IS DISTINCT FROM 'valor_final' OR EXTRACT(MONTH FROM e.periodo)=objetivo.ultimo)
             LEFT JOIN LATERAL (SELECT bool_and(v.estado='validada') aceptado,jsonb_agg(v.id ORDER BY v.version) FILTER(WHERE v.estado<>'validada') pendientes FROM (SELECT v.id,v.version,coalesce((SELECT r.estado FROM sisplan.poa_revision_efectiva r WHERE r.evidencia_id=v.id ORDER BY r.registrada_en DESC,r.id DESC LIMIT 1),v.estado) estado FROM sisplan.poa_evidencia v WHERE v.ejecucion_id=e.id) v) respaldo ON TRUE
-            GROUP BY a.id,a.nombre,objetivo.programado,a.unidad,a.poa_version,a.producto_version,a.regla ORDER BY a.id;
+            GROUP BY a.id,a.nombre,a.area,a.responsable,objetivo.programado,a.unidad,a.poa_version,a.producto_version,a.regla ORDER BY a.id;
             """;
         var rows = new List<object>();
         var rojos = new Dictionary<Guid,string>();
@@ -199,7 +200,7 @@ internal static class PoaEjecucionEndpoints
                 decimal? cumplimiento = programado > 0 ? verificado / programado * 100 : null;
                 var actividadId=reader.GetGuid(0);
                 if(cumplimiento is <70) rojos.Add(actividadId,reader.GetString(10));
-                rows.Add(new { actividadId, nombreActividad=reader.GetString(10), accionCorrectiva=acciones.GetValueOrDefault(actividadId)?.Trim(), programado, unidad=reader.GetString(2), declarado, verificado,
+                rows.Add(new { actividadId, nombreActividad=reader.GetString(10), areaId=reader.GetGuid(11), responsable=reader.IsDBNull(12)?null:reader.GetString(12), accionCorrectiva=acciones.GetValueOrDefault(actividadId)?.Trim(), programado, unidad=reader.GetString(2), declarado, verificado,
                     pendientes=reader.GetInt64(5), detallePendiente=JsonDocument.Parse(reader.GetString(9)).RootElement.Clone(), poaVersionId=reader.GetGuid(6), productoVersionId=reader.GetGuid(7),
                     regla=reader.IsDBNull(8)?null:reader.GetString(8), cumplimientoVerificado=cumplimiento,
                     cumplimientoDeclarado=programado>0 ? declarado/programado*100 : null,

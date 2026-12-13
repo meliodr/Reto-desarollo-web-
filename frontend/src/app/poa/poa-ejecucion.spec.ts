@@ -85,3 +85,19 @@ it('Planificación completa la acción pendiente sin perder la fecha del cierre 
   expect(form.textContent).toContain('Acción correctiva para Cobertura');expect(fecha.value).toBe('2002-01-01');
   form.querySelector('textarea')!.value='Cotejar el padrón';enviar();const reintento=http.expectOne(ruta);expect(reintento.request.body).toEqual({actividad:'Cotejar el padrón'});reintento.flush({});http.expectOne(url).flush(respuesta);f.detectChanges();expect(form.querySelector('textarea')).toBeNull();http.verify();
 });
+it('filtra por área y responsable sin atribuir cierres antiguos', () => {
+  TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
+    {provide:ActivatedRoute,useValue:{snapshot:{paramMap:convertToParamMap({id:'plan'})}}},
+    {provide:Session,useValue:{active:()=>({rol:'DirectorPlanificacion'})}}]});
+  const f=TestBed.createComponent(PoaEjecucion),http=TestBed.inject(HttpTestingController),url='/api/v1/poas/plan/ejecucion';
+  const actividades=[{actividadId:'a',areaId:'Norte',responsable:'Ana'},{actividadId:'b',areaId:'Sur',responsable:'Ana'},{actividadId:'c'}];
+  http.expectOne(url).flush({avances:[],regularizaciones:[],cierres:[{id:'1',periodo:'2002-01-01',resultado:{actividades}}]});
+  http.expectOne(url+'/cierre-anual').flush(null);f.detectChanges();
+  const elegir=(id:string,valor:string)=>{
+    const select=f.nativeElement.querySelector(id);select.value=valor;select.dispatchEvent(new Event('change'));f.detectChanges();
+  };
+  expect(f.componentInstance.totalFiltrado()).toBe(3);
+  elegir('#responsable-cierre','Ana');expect(f.componentInstance.totalFiltrado()).toBe(2);
+  elegir('#area-cierre','Sur');expect(f.componentInstance.cortesFiltrados()[0].actividades.map(a=>a.actividadId)).toEqual(['b']);
+  http.verify();
+});

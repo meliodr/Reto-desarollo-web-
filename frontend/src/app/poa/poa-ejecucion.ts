@@ -7,7 +7,7 @@ import { PoaCorrecciones } from './poa-correcciones';
 import { PoaReprogramaciones } from './poa-reprogramaciones';
 
 interface Anual { anio:number; actividadesAnuales?:{actividadId:string;unidad:string;regla:string|null;programado:number|null;verificado:number|null;cumplimientoVerificado:number|null}[]; trimestres:{id:string;resultado:{actividades:{actividadId:string;verificado:number;unidad:string;cumplimientoVerificado:number|null}[]}}[] }
-interface ActividadCerrada {actividadId:string; productoVersionId?:string; nombreActividad?:string; unidad:string; programado:number|null; declarado:number|null; verificado:number; cumplimientoDeclarado:number|null; cumplimientoVerificado:number|null; semaforo?:'rojo'|'amarillo'|'verde'|'no_aplica'; sinReporte?:boolean; accionCorrectiva?:string|null; detallePendiente?:{ejecucionId:string;valor:number;evidencias:string[]|null}[]}
+interface ActividadCerrada {areaId?:string; responsable?:string; actividadId:string; productoVersionId?:string; nombreActividad?:string; unidad:string; programado:number|null; declarado:number|null; verificado:number; cumplimientoDeclarado:number|null; cumplimientoVerificado:number|null; semaforo?:'rojo'|'amarillo'|'verde'|'no_aplica'; sinReporte?:boolean; accionCorrectiva?:string|null; detallePendiente?:{ejecucionId:string;valor:number;evidencias:string[]|null}[]}
 interface Cierre {id:string;periodo:string;resultado?:{actividades:ActividadCerrada[]}}
 interface Regularizacion {id:string;evidenciaId:string;decision:string;periodoResolucion:string;periodoOrigen:string;periodoCierre:string;diferenciaValor:number;motivo:string;sujeto:string;verificadoOriginal:number;verificadoRegularizado:number}
 interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|null; metaAlDeclarar:number|null; poaVersionId:string|null; productoVersionId:string|null; actividadId: string; periodo: string; valor: number; resultado: string; desviacion: string | null; evidencias: { id: string; version: number; tipo: string; referencia: string; tieneArchivo?:boolean; autorSujeto:string; registradaEn:string; estado: string; observacion: string | null; revisiones?:{estado:string;observacion:string|null;sujeto:string;registradaEn:string}[] }[] }
@@ -36,6 +36,8 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
     @if(puedeCerrar()){ @if(cierrePendiente(item.id);as c){<form aria-label="Regularizar evidencia" (submit)="accion($event,'/regularizaciones',{cierreId:c.id,evidenciaId:item.id})"><label>Decisión<select name="decision"><option value="validada">Validar</option><option value="rechazada">Rechazar</option></select></label><label>Período de resolución (primer día del mes)<input type="date" name="periodoResolucion" required></label><label>Motivo<textarea name="motivo" required maxlength="1000"></textarea></label><button [disabled]="busy()">Registrar sin modificar el cierre</button></form>} } }</li> }</ul> } @else { <p>Aún no hay avances registrados.</p> }</section>
     <section class="panel"><h2>Cierres</h2>@if(puedeCerrar()){<form aria-label="Cerrar trimestre" (submit)="cerrar($event,trimestre.value)"><label>Primer día del trimestre <input type="date" required #trimestre [readOnly]="busy()" (input)="rojos.set([])"></label>@for(r of rojos(); track r.id){<label>Acción correctiva para {{r.nombre}}<textarea [name]="r.id" required maxlength="2000"></textarea></label>}<button [disabled]="busy()">Cerrar trimestre</button></form>}@if (closures().length) {
       <fieldset><legend>Filtrar resultados históricos</legend><label>Trimestre del cierre<select #periodo (change)="fPeriodo.set(periodo.value)"><option value="">Todos</option>@for(c of closures();track c.id){<option [value]="c.periodo">{{c.periodo}}</option>}</select></label>
+      <label>Área del cierre<select id="area-cierre" #areaCierre (change)="fArea.set(areaCierre.value)"><option value="">Todas</option>@for(a of areas();track a){<option [value]="a">{{a}}</option>}</select></label>
+      <label>Responsable del cierre<select id="responsable-cierre" #respCierre (change)="fResponsable.set(respCierre.value)"><option value="">Todos</option>@for(r of responsables();track r){<option [value]="r">{{r}}</option>}</select></label>
       <label>Versión del producto<select #prod (change)="fProducto.set(prod.value)"><option value="">Todas</option>@for(p of productos();track p){<option [value]="p">{{p}}</option>}</select></label>
       <label for="nivel-cierre">Nivel de cumplimiento</label><select id="nivel-cierre" #nivel (change)="fNivel.set(nivel.value)"><option value="">Todos</option><option value="rojo">Rojo</option><option value="amarillo">Amarillo</option><option value="verde">Verde</option><option value="no_aplica">No aplica</option><option value="sin_dato">Sin clasificación histórica</option></select></fieldset>
       <p role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p><ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y' }} · resultado al cierre</summary>
@@ -70,8 +72,16 @@ export class PoaEjecucion {
   readonly url=this.planUrl+'/ejecucion';
   readonly rows=signal<Row[]>([]);readonly closures=signal<Cierre[]>([]);readonly regularizations=signal<Regularizacion[]>([]);
   readonly fPeriodo=signal(''); readonly fProducto=signal(''); readonly fNivel=signal('');
-  readonly productos=computed(()=>[...new Set(this.closures().flatMap(c=>(c.resultado?.actividades??[]).flatMap(a=>a.productoVersionId?[a.productoVersionId]:[])))]);
-  readonly cortesFiltrados=computed(()=>this.closures().filter(c=>!this.fPeriodo() || c.periodo===this.fPeriodo()).map(c=>({...c,actividades:(c.resultado?.actividades??[]).filter(a=>(!this.fProducto() || a.productoVersionId===this.fProducto()) && (!this.fNivel() || (a.semaforo??'sin_dato')===this.fNivel()))})).filter(c=>c.actividades.length || (!this.fNivel() && !this.fProducto())));
+  readonly fArea=signal(''); readonly fResponsable=signal('');
+  private opciones(campo:'areaId'|'responsable'|'productoVersionId') {
+    return computed(()=>[...new Set(this.closures().flatMap(c=>(c.resultado?.actividades??[]).flatMap(a=>a[campo]?[a[campo]]:[])))]);
+  }
+  readonly productos=this.opciones('productoVersionId');
+  readonly areas=this.opciones('areaId');
+  readonly responsables=this.opciones('responsable');
+  readonly cortesFiltrados=computed(()=>this.closures().filter(c=>!this.fPeriodo() || c.periodo===this.fPeriodo()).map(c=>({...c,actividades:(c.resultado?.actividades??[]).filter(a=>
+    (!this.fArea() || a.areaId===this.fArea()) && (!this.fResponsable() || a.responsable===this.fResponsable()) &&
+    (!this.fProducto() || a.productoVersionId===this.fProducto()) && (!this.fNivel() || (a.semaforo??'sin_dato')===this.fNivel()))})).filter(c=>c.actividades.length || (!this.fNivel() && !this.fProducto() && !this.fArea() && !this.fResponsable())));
   readonly totalFiltrado=computed(()=>this.cortesFiltrados().reduce((total,c)=>total+c.actividades.length,0));
   readonly error=signal('');readonly message=signal('');readonly busy=signal(false);
   readonly canWrite=()=>['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(this.session.active()?.rol??'');

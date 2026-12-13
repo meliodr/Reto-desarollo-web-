@@ -40,6 +40,7 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,regist
     cierre=api('03',corte,201,'POST',acciones)[0]; filas={a['actividadId']:a for a in cierre['resultado']['actividades']}
     for aid,(meta,valor,porcentaje,color) in zip(ids,casos):
         f=filas[aid];assert (f['programado'],f['declarado'],f['cumplimientoVerificado'],f['semaforo'])==(meta,valor,porcentaje,color),f
+        assert f['areaId']==str(AREA_1) and f['responsable']==responsable['sujeto']
         assert f['sinReporte']==(valor is None and meta==100) and f['accionCorrectiva']==acciones.get(aid)
     assert api('07',path+'/ejecucion',200)[0]['cierres'][0]['resultado']==cierre['resultado']
     print('RF045/046/048: 36/40, 110/100, umbrales 70/69, cero declarado, omisión, meta cero y ausente; acciones solo en rojo.')

@@ -11,6 +11,7 @@ import { PeiMapaApi } from './pei-mapa-api';
 interface Medicion {
   id: string;
   indicadorId: string;
+  revisionFicha: number | null;
   objetivoCodigo: string;
   objetivo: string;
   eje: string;
@@ -65,6 +66,7 @@ export class PeiSeguimiento {
   readonly indicators = signal<{ id: string; nombre: string; unidad: string | null; frecuencia: string | null }[]>([]);
   readonly axisFilter = signal('');
   readonly yearFilter = signal('');
+  readonly stateFilter = signal<Medicion['estado'] | ''>('');
   readonly axes = computed(() => [...new Set(this.measurements().map((row) => row.eje))].sort());
   readonly years = computed(() => [...new Set(this.measurements().map((row) => row.inicio.slice(0, 4)))].sort().reverse());
   readonly periods = computed(() => {
@@ -76,10 +78,11 @@ export class PeiSeguimiento {
       if (group) group.push(row);
       else groups.set(key, [row]);
     }
+    const state = this.stateFilter();
     return [...groups.values()].map((group): SeguimientoPeriodo => {
       const actual = group.find((row) => row.estado !== 'observada') ?? group[0];
       return { actual, anteriores: group.filter((row) => row.id !== actual.id) };
-    });
+    }).filter(({ actual }) => !state || actual.estado === state);
   });
   readonly validated = computed(() => this.periods().filter(({ actual }) => actual.estado === 'validada').length);
   readonly labels = { pendiente: 'Pendiente', validada: 'Validada', observada: 'Observada' };
@@ -101,6 +104,7 @@ export class PeiSeguimiento {
         this.reviewReasons = {};
         this.axisFilter.set('');
         this.yearFilter.set('');
+        this.stateFilter.set('');
         this.error.set('');
         this.message.set('');
       }

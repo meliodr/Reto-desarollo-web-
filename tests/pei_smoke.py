@@ -57,11 +57,13 @@ def main():
     }
     error, _ = request(base, "/peis", 422, "POST", dict(draft, fechaFin="2027-12-31"))
     assert error["errors"]
-    created, headers = request(base, "/peis", 201, "POST", draft)
+    basic = dict(draft, mision="", vision="", valores="")
+    created, headers = request(base, "/peis", 201, "POST", basic)
     assert headers["ETag"] and created["estado"] == "borrador"
     path = f"/peis/{created['id']}"
     detail, headers = request(base, path, 200)
-    assert all(detail[field] == value for field, value in draft.items())
+    assert all(detail[field] == value for field, value in basic.items())
+    assert all(detail[field] == "" for field in ("mision", "vision", "valores"))
     original_etag = headers["ETag"]
     assert original_etag
 

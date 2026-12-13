@@ -8,6 +8,7 @@
 }
 @if (message()) { <p role="status">{{ message() }}</p> }
 <ng-template #measurementResult let-row>
+  <p>{{ row.revisionFicha ? 'Ficha del indicador · revisión ' + row.revisionFicha : 'Revisión de la ficha no registrada' }}</p>
   <p class="measurement-result">
     @if (row.valorCalculado !== null) {
       {{ row.metodo === 'variacion_porcentual' || row.metodo === 'variacion_absoluta' ? 'Variación' : 'Valor' }} {{ row.valorCalculado }} {{ resultUnit(row) }} · Meta {{ row.meta }} {{ resultUnit(row) }}
@@ -77,6 +78,14 @@
             @for (year of years(); track year) { <option [value]="year">{{ year }}</option> }
           </select>
         </div>
+        <div class="field"><label for="med-estado">Estado vigente</label>
+          <select id="med-estado" [ngModel]="stateFilter()" (ngModelChange)="stateFilter.set($event)">
+            <option value="">Todos</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="validada">Validada</option>
+            <option value="observada">Observada</option>
+          </select>
+        </div>
       </div>
       <p>{{ validated() }} de {{ periods().length }} mediciones validadas</p>
       @for (period of periods(); track period.actual.id) {
@@ -117,7 +126,7 @@
             </div>
           }
         </article>
-      } @empty { <p>No hay mediciones en el período seleccionado.</p> }
+      } @empty { <p>No hay mediciones que coincidan con los filtros.</p> }
     </div>
   </section>
 }

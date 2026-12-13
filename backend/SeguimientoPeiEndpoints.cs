@@ -11,7 +11,7 @@ internal static class SeguimientoPeiEndpoints
         JsonElement? Denominador, string? Unidad, string? EvidenciaUrl);
     private sealed record RevisionInput(string? Estado, string? Motivo);
     private sealed record IndicadorPublicado(string Unidad, string Frecuencia, decimal Meta, decimal? Base,
-        string Sentido, string Metodo, bool Medible, DateOnly Inicio, DateOnly Fin);
+        string Sentido, string Metodo, bool Medible, DateOnly Inicio, DateOnly Fin, long Revision);
     private sealed record Resultado(decimal? Valor, decimal? Porcentaje, bool? Cumple, string? Motivo);
 
     public static void MapSeguimientoPei(this RouteGroupBuilder api)
@@ -32,7 +32,7 @@ internal static class SeguimientoPeiEndpoints
             SELECT m.id, m.indicador_id, i.nombre, o.codigo, o.nombre, e.id, eje.nombre, m.periodo_inicio, m.periodo_fin,
                 m.valor, m.denominador, m.valor_calculado, m.cumplimiento_porcentual, m.cumple, m.motivo_calculo,
                 m.unidad, m.frecuencia, m.metodo, m.meta, m.evidencia_url, m.estado, m.motivo_revision,
-                m.registrada_en, m.revisada_en
+                m.registrada_en, m.revisada_en, m.revision_ficha
             FROM sisplan.pei_medicion_oficial m JOIN sisplan.indicador i ON i.id=m.indicador_id
             JOIN sisplan.objetivo o ON o.id=i.objetivo_id
             JOIN sisplan.eje e ON e.id=o.eje_id
@@ -71,6 +71,7 @@ internal static class SeguimientoPeiEndpoints
                     MotivoRevision = reader.IsDBNull(21) ? null : reader.GetString(21),
                     RegistradaEn = reader.GetDateTime(22),
                     RevisadaEn = reader.IsDBNull(23) ? (DateTime?)null : reader.GetDateTime(23),
+                    RevisionFicha = reader.IsDBNull(24) ? (long?)null : reader.GetInt64(24),
                 });
         }
         await transaction.CommitAsync(ct);
@@ -112,9 +113,9 @@ internal static class SeguimientoPeiEndpoints
         await using var command = source.CreateCommand("""
             INSERT INTO sisplan.pei_medicion_oficial(id, pei_version_id, indicador_id, periodo_inicio, periodo_fin, valor,
                 denominador, valor_calculado, cumplimiento_porcentual, cumple, motivo_calculo, unidad, frecuencia, metodo,
-                meta, evidencia_url)
+                meta, evidencia_url, revision_ficha)
             VALUES (@id,@version,@indicador,@inicio,@fin,@valor,@denominador,@calculado,@porcentaje,@cumple,@motivo,
-                @unidad,@frecuencia,@metodo,@meta,@url)
+                @unidad,@frecuencia,@metodo,@meta,@url,@revision)
             ON CONFLICT (indicador_id, periodo_inicio) WHERE estado <> 'observada' DO NOTHING
             """);
         command.Parameters.AddWithValue("id", id);
@@ -132,6 +133,7 @@ internal static class SeguimientoPeiEndpoints
         command.Parameters.AddWithValue("frecuencia", indicator.Frecuencia);
         command.Parameters.AddWithValue("metodo", indicator.Metodo);
         command.Parameters.AddWithValue("meta", indicator.Meta);
+        command.Parameters.AddWithValue("revision", indicator.Revision);
         command.Parameters.AddWithValue("url", urlText!);
         if (await command.ExecuteNonQueryAsync(ct) == 0)
             return Results.Problem(statusCode: 409, title: "El indicador ya tiene una medición pendiente o validada para ese período.");
@@ -174,7 +176,7 @@ internal static class SeguimientoPeiEndpoints
     {
         await using var command = source.CreateCommand("""
             SELECT i.unidad, i.frecuencia, i.meta, i.linea_base, i.sentido, i.metodo_calculo,
-                i.listo_para_medir AND o.activo AND eje.activo, v.fecha_inicio, v.fecha_fin
+                i.listo_para_medir AND o.activo AND eje.activo, v.fecha_inicio, v.fecha_fin, i.revision
             FROM sisplan.indicador i JOIN sisplan.objetivo o ON o.id=i.objetivo_id
             JOIN sisplan.eje e ON e.id=o.eje_id JOIN sisplan.pei_version v ON v.id=e.pei_version_id
             JOIN LATERAL (SELECT activo FROM sisplan.eje_version WHERE eje_id=e.id ORDER BY revision DESC LIMIT 1) eje ON true
@@ -188,7 +190,7 @@ internal static class SeguimientoPeiEndpoints
         return new(reader.IsDBNull(0) ? "" : reader.GetString(0), reader.IsDBNull(1) ? "" : reader.GetString(1),
             reader.IsDBNull(2) ? 0 : reader.GetDecimal(2), reader.IsDBNull(3) ? null : reader.GetDecimal(3),
             reader.IsDBNull(4) ? "" : reader.GetString(4), reader.IsDBNull(5) ? "" : reader.GetString(5),
-            reader.GetBoolean(6), reader.GetFieldValue<DateOnly>(7), reader.GetFieldValue<DateOnly>(8));
+            reader.GetBoolean(6), reader.GetFieldValue<DateOnly>(7), reader.GetFieldValue<DateOnly>(8), reader.GetInt64(9));
     }
 
     private static async Task<bool> PublishedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, CancellationToken ct)

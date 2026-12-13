@@ -185,7 +185,7 @@ internal static class IndicadorEndpoints
         return text;
     }
 
-    private static decimal? RequiredDecimal(JsonElement? input, string field, Dictionary<string, string[]> errors)
+    internal static decimal? RequiredDecimal(JsonElement? input, string field, Dictionary<string, string[]> errors)
     {
         const decimal max = 999999999999.9999m;
         var raw = input?.ValueKind switch

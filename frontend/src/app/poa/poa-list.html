@@ -1,19 +1,30 @@
 <div class="page-heading">
-  <div><h1>Planes operativos anuales</h1></div>
+  <div><h1>Planes operativos anuales</h1>
+    @if (session.active()?.rol === 'DirectorPlanificacion') {
+      <a routerLink="/poas/pendientes-de-cierre">Evidencias pendientes de cierre</a>
+    }
+  </div>
   @if (session.canFormulatePoa() && !loading() && !loadError() && !showForm()) {
     <button
       class="button button-primary"
       type="button"
-      (click)="showForm.set(true); notice.set('')"
+      (click)="showForm.set(true); notice.set(''); createdPoaId.set(null)"
     >
       Crear POA
     </button>
   }
 </div>
 @if (notice()) {
-  <p class="notice notice-success" role="status">{{ notice() }}</p>
+  <div class="notice notice-success poa-created">
+    <span role="status">{{ notice() }}</span>
+    @if (createdPoaId(); as id) {
+      <a class="button button-primary" [routerLink]="['/poas', id]">Programar este POA</a>
+    }
+  </div>
 }
+@if (errorVinculo(); as mensaje) { <p role="alert" class="notice notice-error">{{ mensaje }}</p> }
 @if (showForm()) {
+  @if (estadoLocal() && !saving()) { <p role="status">{{estadoLocal()}}</p> }
   <form class="panel form-section-body poa-form" #form="ngForm" (ngSubmit)="save()">
     <div class="field">
       <label for="poa-year">Año del POA</label>
@@ -29,8 +40,7 @@
         [attr.aria-describedby]="yearError() ? 'poa-year-error' : null"
         [ngModel]="year()"
         [disabled]="saving()"
-        (ngModelChange)="year.set($event)"
-        (blur)="comprobarVigenciaPei()"
+        (ngModelChange)="year.set($event); recordar()"
       />
       @if (yearError(); as message) {
         <p id="poa-year-error" class="field-error" role="alert">{{ message }}</p>
@@ -47,7 +57,7 @@
           name="dependencia"
           [ngModel]="dependenciaElegida()"
           [disabled]="saving() || cargandoDependencias() || errorDependencias()"
-          (ngModelChange)="dependenciaElegida.set($event)"
+          (ngModelChange)="dependenciaElegida.set($event); recordar()"
         >
           <option value="">Institucional</option>
           @for (area of dependenciasActivas(); track area.id) {
@@ -77,7 +87,7 @@
           name="peiId"
           [ngModel]="peiId()"
           [disabled]="saving()"
-          (ngModelChange)="peiId.set($event)"
+          (ngModelChange)="peiId.set($event); recordar()"
         >
           <option value="">POA independiente</option>
           @for (pei of candidates(); track pei.id) {
@@ -91,22 +101,6 @@
         }
       </div>
     }
-    <div class="field">
-      <label for="poa-budget">Presupuesto de referencia (RD$, opcional)</label>
-      <input
-        id="poa-budget"
-        name="budget"
-        type="text"
-        inputmode="decimal"
-        aria-describedby="poa-budget-help"
-        [ngModel]="budget()"
-        [disabled]="saving()"
-        (ngModelChange)="budget.set($event)"
-      />
-      <p id="poa-budget-help">
-        Puedes dejarlo vacío o indicar un estimado con hasta dos decimales.
-      </p>
-    </div>
     @if (error()) {
       <p role="alert" class="notice notice-error">{{ error() }}</p>
     }
@@ -135,37 +129,34 @@
 } @else if (!plans().length) {
   <p>Aún no hay planes operativos registrados.</p>
 } @else {
-  <div class="panel table-scroll">
-    <table aria-label="Planes operativos registrados">
-      <thead>
-        <tr>
-          <th scope="col">Año</th>
-          <th scope="col">Período</th>
-          <th scope="col">Estado</th>
-          <th scope="col">Dependencia</th>
+  <div class="panel table-scroll poa-table">
+    <table role="table" aria-label="Planes operativos registrados">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Año</th>
+          <th scope="col" role="columnheader">Período</th>
+          <th scope="col" role="columnheader">Estado</th>
+          <th scope="col" role="columnheader">Dependencia</th>
           @if (session.pei()) {
-            <th scope="col">Plan estratégico</th>
+            <th scope="col" role="columnheader">Plan estratégico</th>
           }
-          <th scope="col">Presupuesto de referencia</th>
+          <th scope="col" role="columnheader">Presupuesto</th>
+          @if(session.canFormulatePoa()){<th scope="col" role="columnheader">Continuidad</th>}
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         @for (poa of plans(); track poa.id) {
-          <tr>
-            <td>{{ poa.anio }}</td>
-            <td>
+          <tr role="row">
+            <td role="cell" class="poa-year"><a [routerLink]="['/poas', poa.id]" title="Consultar programación">{{ poa.anio }}</a></td>
+            <td role="cell" class="poa-period">
+              <span class="poa-mobile-label" aria-hidden="true">Período</span>
               {{ poa.fechaInicio | date: 'dd/MM/yyyy' }} – {{ poa.fechaFin | date: 'dd/MM/yyyy' }}
             </td>
-            <td>
-              {{
-                poa.estado === 'borrador'
-                  ? 'Borrador'
-                  : poa.estado === 'formulacion'
-                    ? 'En formulación'
-                    : poa.estado
-              }}
+            <td role="cell" class="poa-state">
+              {{ stateLabels[poa.estado] ?? poa.estado }}
             </td>
-            <td>
+            <td role="cell" class="poa-area">
+              <span class="poa-mobile-label" aria-hidden="true">Dependencia</span>
               {{
                 poa.dependenciaId
                   ? (nombresDependencias().get(poa.dependenciaId) ?? poa.dependenciaId)
@@ -173,21 +164,40 @@
               }}
             </td>
             @if (session.pei()) {
-              <td>
-                @if (poa.peiId) {
-                  <a [routerLink]="['/peis', poa.peiId]">{{ poa.peiNombre }}</a>
+              <td role="cell" class="poa-strategic">
+                <span class="poa-mobile-label" aria-hidden="true">Plan estratégico</span>
+                @if (poa.peiId && poa.peiVersionId) {
+                  <a [routerLink]="['/peis', poa.peiId, 'versiones', poa.peiVersionId]">
+                    {{ poa.peiNombre }}
+                  </a>
+                  @if (poa.alineacionPorRevisar) {
+                    <p>Revisar alineación: se publicó una versión posterior del PEI.</p>
+                  }
                 } @else {
-                  Independiente
+                  {{ poa.peiNombre ?? 'Independiente' }}
+                  @if (session.canFormulatePoa() && !poa.peiId && ['borrador','formulacion','observado'].includes(poa.estado) && compatibles(poa).length) {
+                    @if (vinculo()?.id === poa.id) {
+                      <form (ngSubmit)="confirmarVinculo(poa,version.value)">
+                      <label [for]="'vinculo-' + poa.id">PEI oficial para el POA {{ poa.anio }}</label>
+                      <select #version="ngModel" ngModel name="version" required [id]="'vinculo-' + poa.id" [disabled]="saving()">
+                        <option value="">Seleccionar PEI</option>
+                        @for (p of compatibles(poa); track p.versionId) { <option [value]="p.versionId">{{ p.nombre }}</option> }
+                      </select>
+                      <button type="submit" class="button button-secondary" data-confirmar [disabled]="saving() || !version.valid">Confirmar vínculo</button>
+                      <button type="button" class="text-button" [disabled]="saving()" (click)="vinculo.set(null)">Cancelar</button>
+                      </form>
+                    } @else {
+                      <button type="button" class="text-button" data-vincular [disabled]="saving()" (click)="abrirVinculo(poa)">Vincular PEI</button>
+                    }
+                  }
                 }
               </td>
             }
-            <td>
-              @if (poa.presupuestoReferencia; as budget) {
-                RD$ {{ budget }}
-              } @else {
-                Sin registrar
-              }
+            <td role="cell" class="poa-budget">
+              <span class="poa-mobile-label" aria-hidden="true">Presupuesto</span>
+              Por definir
             </td>
+            @if(session.canFormulatePoa()){<td role="cell"><a [routerLink]="['/poas', poa.id, 'continuidad']">Continuidad entre años</a></td>}
           </tr>
         }
       </tbody>

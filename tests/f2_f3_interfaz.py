@@ -1,0 +1,203 @@
+"""Guardado y persistencia de programación y medición en Chromium con MFA."""
+
+import argparse
+import os
+import re
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from f0_interfaz import A, WEB, captura, entrar_como, entrar_como_multi, etapa_chromium
+from f0_smoke import AREA_1
+
+
+def comprobar_ancho(page):
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+
+def permanecer_en_formulario(page, back):
+    current_url = page.url
+    messages = []
+
+    def dismiss(dialog):
+        messages.append(dialog.message)
+        dialog.dismiss()
+
+    page.once("dialog", dismiss)
+    back.click()
+    assert messages and "descartar" in messages[0]
+    expect(page).to_have_url(current_url)
+
+
+def programar(page, directory):
+    page.goto(WEB + "/poas")
+    page.get_by_role("button", name="Crear POA", exact=True).click()
+    page.get_by_label("Año del POA").fill("2316")
+    page.get_by_label("Dependencia", exact=True).select_option(AREA_1)
+    page.get_by_role("button", name="Guardar POA", exact=True).click()
+    row = page.get_by_role("row").filter(has=page.get_by_role("link", name="2316", exact=True))
+    for name in ("2316", "Planificación", "Borrador"):
+        cell = row.get_by_role("cell", name=name, exact=True)
+        expect(cell).to_be_visible()
+        rect = cell.bounding_box()
+        assert rect and rect["x"] >= 0 and rect["x"] + rect["width"] <= 391
+    page.get_by_role("link", name="Programar este POA", exact=True).click()
+    expect(page.get_by_role("heading", name="POA 2316", exact=True)).to_be_visible()
+    page.get_by_label("Nombre del producto").fill("Capacitación operativa")
+    page.get_by_role("button", name="Agregar producto", exact=True).click()
+    page.get_by_label("Producto", exact=True).select_option(label="Capacitación operativa")
+    page.get_by_label("Nombre de la actividad").fill("Formar al equipo")
+    page.get_by_label("Meta física").fill("3,25")
+    page.get_by_label("Cómo se mide la meta").select_option("valor_final")
+    page.get_by_label("Enero", exact=True).fill("1")
+    page.get_by_label("Marzo", exact=True).fill("3,25")
+    page.get_by_label("Unidad de medida").select_option("unidad")
+    page.get_by_label("Responsable de área").select_option(index=1)
+    page.get_by_label("Inicio", exact=True).fill("2316-01-01")
+    page.get_by_label("Fin", exact=True).fill("2316-12-31")
+    permanecer_en_formulario(page, page.locator("main .back-link"))
+    expect(page.get_by_label("Nombre de la actividad")).to_have_value("Formar al equipo")
+    expect(page.get_by_label("Meta física")).to_have_value("3,25")
+    with page.expect_response(lambda r: "/actividades/" in r.url and r.request.method == "PUT") as saved:
+        page.get_by_role("button", name="Guardar actividad", exact=True).click()
+    assert saved.value.ok and saved.value.request.headers.get("if-match")
+    page.get_by_role("button", name="Remitir a Área", exact=True).click()
+    expect(page.get_by_text("Estado del producto: En revisión de Área", exact=True).first).to_be_visible()
+    expect(page.get_by_role("button", name="Remitir a Área", exact=True)).to_have_count(0)
+    page.reload()
+    expect(page.get_by_text(re.compile(r"Formar al equipo · 3\.2500"))).to_be_visible()
+    comprobar_ancho(page)
+    captura(page, directory, "f2-programacion-390.png")
+    if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+        page.goto(WEB+'/poas')
+        with etapa_chromium('abrir la programación histórica de 2002'):
+            page.get_by_role('link',name='2002',exact=True).click()
+        with etapa_chromium('abrir la ejecución desde la programación histórica'):
+            page.get_by_role('link',name='Consultar avances, evidencias y cierres').click()
+            expect(page.get_by_role('heading',name='Avances y evidencias')).to_be_visible()
+        for ancho in (390,1280):
+            page.set_viewport_size({'width':ancho,'height':844})
+            page.reload()
+            with etapa_chromium(f'consultar el rechazo de reprogramación a {ancho} px'):
+                panel=page.locator('app-poa-reprogramaciones');panel.locator('summary').click()
+                expect(panel.get_by_role('heading',name=re.compile('rechazada'))).to_be_visible()
+                expect(panel.get_by_text(re.compile('Resolución de prueba: remitir'))).to_be_visible()
+                expect(panel.get_by_text(re.compile('Resolución de prueba: rechazar'))).to_be_visible()
+                comprobar_ancho(page)
+            with etapa_chromium(f'abrir las dos referencias del cierre a {ancho} px'):
+                paneles=page.locator('app-poa-correcciones summary')
+                expect(paneles).to_have_count(2)
+                for panel in paneles.all(): panel.click()
+                expect(page.locator('app-poa-correcciones li').filter(has_text='Acta firmada 17')).to_be_visible()
+            with etapa_chromium(f'leer el corte original a {ancho} px'):
+                corte=page.locator('details').filter(has=page.locator('summary').filter(has_text='resultado al cierre')).first
+                corte.locator('summary').click()
+                expect(corte.get_by_text('Con evidencia sin aceptar al cierre',exact=False)).to_be_visible()
+                expect(corte.get_by_text('Omisión: venció la entrega sin reporte.',exact=True)).to_be_visible()
+                expect(corte.get_by_text('Semáforo oficial: rojo',exact=True)).to_have_count(2)
+                expect(corte.get_by_text('Acción correctiva al cierre: Verificar cobertura con la unidad responsable',exact=True)).to_be_visible()
+                nivel=page.get_by_role('combobox',name='Nivel de cumplimiento',exact=True)
+                nivel.select_option('rojo')
+                expect(corte.get_by_text('Semáforo oficial: rojo',exact=True)).to_have_count(2)
+                nivel.select_option('amarillo')
+                expect(page.get_by_text('Semáforo oficial: rojo',exact=True)).to_have_count(0)
+                nivel.select_option('')
+                expect(corte.get_by_text('Acción correctiva al cierre: Verificar cobertura con la unidad responsable',exact=True)).to_have_count(1)
+            comprobar_ancho(page)
+        for ancho in (390,1280):
+            page.set_viewport_size({'width':ancho,'height':844})
+            page.goto(WEB+'/poas')
+            with etapa_chromium(f'consultar la continuidad del POA sucesor a {ancho} px'):
+                fila=page.get_by_role('row').filter(has=page.get_by_role('link',name='2003',exact=True))
+                fila.get_by_role('link',name='Continuidad entre años').click()
+                expect(page.get_by_role('heading',name='Producto que avanza · vinculada')).to_be_visible()
+                expect(page.get_by_role('link',name='Origen: POA 2002')).to_be_visible()
+                expect(page.get_by_text('Metas pendientes: 0.45 unidades')).to_be_visible()
+                comprobar_ancho(page)
+        print('RF054: continuidad visible desde el sucesor a 390 y 1280 px con meta y origen.')
+        page.goto(WEB+'/poas');page.get_by_role('link',name='2313',exact=True).click()
+        page.get_by_role('link',name='Consultar avances, evidencias y cierres').click()
+        expect(page.get_by_role('heading',name='Avances y evidencias')).to_be_visible()
+        for ancho in (390,1280):
+            page.set_viewport_size({'width':ancho,'height':844});page.reload()
+            with etapa_chromium(f'descargar el adjunto del avance a {ancho} px'):
+                with page.expect_download() as descarga, page.expect_response(lambda r:r.url.endswith('/archivo')) as archivo:
+                    page.get_by_role('button',name='Descargar archivo de evidencia').click()
+                assert archivo.value.status==200
+                assert descarga.value.path().read_bytes()==Path(os.environ['SISPLAN_MATRIZ_POA']).read_bytes()
+                comprobar_ancho(page)
+        print('RF038: archivo original recuperado desde Chromium a 390 y 1280 px.')
+        with etapa_chromium('presentar otro adjunto como responsable en móvil'):
+            contexto=page.context.browser.new_context(viewport={'width':390,'height':844})
+            responsable=contexto.new_page();entrar_como(responsable,os.environ['SISPLAN_F0_PASSWORD'],os.environ['SISPLAN_F0_TOTP_SEED'],'responsable','ResponsableArea')
+            responsable.goto(page.url)
+            form=responsable.get_by_role('listitem').filter(has=responsable.get_by_text('Un caso atendido',exact=True)).get_by_role('form',name='Presentar evidencia')
+            form.get_by_label('Tipo de evidencia').select_option('excel');form.get_by_label('Referencia del soporte').fill('Adjunto móvil')
+            form.get_by_label('Archivo opcional',exact=False).set_input_files(os.environ['SISPLAN_MATRIZ_POA'])
+            with responsable.expect_response(lambda r:r.url.endswith('/evidencias') and r.request.method=='POST') as guardado:
+                form.get_by_role('button',name='Presentar evidencia').click()
+            assert guardado.value.status==201
+            responsable.reload();expect(responsable.get_by_text('Adjunto móvil',exact=False)).to_be_visible();contexto.close()
+        print('RF043/055: desde el POA oficial se consultaron el acta corregida y el pendiente original a 390 y 1280 px.')
+
+
+def medir(page, directory):
+    with etapa_chromium("abrir y llenar el formulario de medición"):
+        page.goto(WEB + "/peis")
+        page.get_by_role("link", name="PEI de seguimiento F3", exact=True).click()
+        page.get_by_role("link", name="Consultar seguimiento", exact=True).click()
+        draft = page.get_by_role("region", name="Registrar medición", exact=True)
+        draft.get_by_label("Indicador", exact=True).select_option(label="OE-F3 · Cantidad · Mensual")
+        draft.get_by_label("Fecha del período").fill("2320-03-08")
+        draft.get_by_label(re.compile("^Valor")).fill("76,25")
+        draft.get_by_label("URL HTTPS de la evidencia").fill("https://example.org/acta-marzo")
+    with etapa_chromium("cancelar la salida del formulario de medición"):
+        permanecer_en_formulario(page, page.locator("main .back-link"))
+        expect(draft.get_by_label(re.compile("^Valor"))).to_have_value("76,25")
+        expect(draft.get_by_label("URL HTTPS de la evidencia")).to_have_value("https://example.org/acta-marzo")
+    with etapa_chromium("guardar y recargar la medición con su evidencia"):
+        with page.expect_response(lambda r: r.url.endswith("/seguimiento/mediciones") and r.request.method == "POST") as saved:
+            draft.get_by_role("button", name="Registrar medición", exact=True).click()
+        assert saved.value.status == 201
+        expect(page.get_by_text("Medición registrada para revisión.", exact=True)).to_be_visible()
+        page.reload()
+        result = page.get_by_role("article").filter(has_text="2320-03-01 a 2320-03-31")
+        expect(result.get_by_text("76.25 % de cumplimiento", exact=False)).to_be_visible()
+        expect(result.get_by_role("link", name="Abrir evidencia")).to_have_attribute("href", "https://example.org/acta-marzo")
+        expect(result.get_by_text('Ficha del indicador · revisión 1', exact=True)).to_be_visible()
+    with etapa_chromium("comprobar la unidad y el valor de la variación"):
+        variation = page.get_by_role("article").filter(has=page.get_by_role("heading", name="Variación", exact=True))
+        expect(variation.get_by_role("heading", name="Variación", exact=True)).to_be_visible()
+        result_text = variation.locator(".measurement-result").inner_text()
+        assert re.search(r"Variación\s*25\s*%\s*·\s*Meta\s*20\s*%", result_text), repr(result_text)
+        expect(variation.locator(".measurement-recorded")).to_have_text("Valor registrado 50 unidad")
+    with etapa_chromium("consultar el historial de intentos de un período"):
+        period = page.get_by_role("article").filter(has_text="2320-02-15 a 2320-02-29")
+        expect(period).to_have_count(1)
+        expect(period.get_by_text("Validada", exact=True)).to_be_visible()
+        expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_hidden()
+        period.get_by_text("Historial de intentos (1)", exact=True).click()
+        expect(period.get_by_text("Actualiza la evidencia.", exact=True)).to_be_visible()
+    comprobar_ancho(page)
+    captura(page, directory, "f3-seguimiento-390.png")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--modulo", choices=("poa", "pei"), required=True)
+    parser.add_argument("--capturas", type=Path)
+    args = parser.parse_args()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        with etapa_chromium(f"guardar y recargar el avance de {args.modulo.upper()}"):
+            session = entrar_como_multi(page, os.environ["SISPLAN_F0_PASSWORD"], os.environ["SISPLAN_F0_TOTP_SEED"])
+            active = next(m for m in session["instituciones"] if m["id"] == A)
+            assert active["modulos"] == {"pei": args.modulo == "pei", "poa": args.modulo == "poa"}
+            (programar if args.modulo == "poa" else medir)(page, args.capturas)
+        browser.close()
+    print(f"Chromium: guardado, recarga y vista de 390 px en {args.modulo.upper()}.")
+
+
+if __name__ == "__main__":
+    main()

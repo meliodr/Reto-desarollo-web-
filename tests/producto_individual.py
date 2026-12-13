@@ -1,0 +1,122 @@
+"""RF018/023/025 y cronograma: ejecutar en BD de prueba con fixtures F0, nunca en demo."""
+from uuid import uuid4
+from f0_smoke import AREA_1
+
+
+def comprobar(api):
+    poa, _ = api('04','/poas',201,'POST',{'anio':2002,'dependenciaId':AREA_1})
+    path='/poas/'+poa['id']; data,h=api('04',path+'/programacion',200); tag=h['ETag']
+    for nombre in ('Producto que avanza','Otro producto en borrador'):
+        obj,h=api('04',path+'/productos',201,'POST',{'nombre':nombre},tag); tag=h['ETag']
+        if nombre.startswith('Producto'): principal=obj['id']
+        else: omitido=obj['id']
+    actividad=path+'/actividades/'+str(uuid4()); meses=['0',None,'2.45']+[None]*9
+    body={'productoId':principal,'nombre':'Atender casos','meta':'2.45','unidad':'unidad','responsable':next(r for r in data['responsables'] if r['sujeto']==api('05','/sesion',200)[0]['actor']['sujeto']), 'inicio':'2002-01-01','fin':'2002-12-31','meses':meses}
+    _,h=api('04',actividad,200,'PUT',body,tag); tag=h['ETag']; detalle,_=api('04',path+'/programacion',200)
+    assert detalle['actividades'][0]['meses']==meses
+    _,h=api('04',path+'/actividades/'+str(uuid4()),200,'PUT',dict(body,productoId=omitido,nombre='No publicada'),tag);tag=h['ETag']
+    cobertura_id=str(uuid4())
+    _,h=api('04',path+'/actividades/'+cobertura_id,200,'PUT',dict(body,nombre='Cobertura',meta='80',regla='valor_final',meses=['70',None,'80']+[None]*9),tag);tag=h['ETag']
+    flujo=path+'/productos/'+principal+'/transiciones'
+    for accion,actor,estado in [('remitir','05','en_revision_area'),('elevar','06','en_revision_tecnica'),('aprobar_tecnico','03','aprobado_tecnico')]:
+        previo=tag; result,h=api(actor,flujo,200,'POST',{'accion':accion},tag);tag=h['ETag'];assert result['estado']==estado
+        api(actor,flujo,412,'POST',{'accion':accion},previo)
+        api('04',actividad,409,'PUT',body,tag)
+    detalle,_=api('04',path+'/programacion',200); assert sorted(p['estado'] for p in detalle['productos'])==['aprobado_tecnico','borrador']; assert detalle['plan']['estado']=='borrador'
+    version=next(p['versionId'] for p in detalle['productos'] if p['id']==principal)
+    assert version and all(not p['versionId'] for p in detalle['productos'] if p['id']!=principal)
+    api('03',path+'/transiciones',422,'POST',{'accion':'enviar','versiones':[]},tag)
+    api('03',path+'/transiciones',409,'POST',{'accion':'enviar','versiones':[str(uuid4())]},tag)
+    for accion,actor,estado in [('enviar','03','en_revision'),('aprobar_area','08','aprobado_area'),('consolidar','03','consolidado'),('aprobar','08','aprobado'),('publicar','03','publicado')]:
+        if accion=='aprobar_area': api('06',path+'/transiciones',403,'POST',{'accion':accion},tag)
+        result,h=api(actor,path+'/transiciones',200,'POST',{'accion':accion,'versiones':[version] if accion=='enviar' else None},tag);tag=h['ETag'];assert result['estado']==estado
+    oficial,_=api('04',path+'/programacion',200)
+    assert len(oficial['composiciones'])==1
+    publicada=oficial['composiciones'][0]; assert (publicada['versionId'],publicada['poaVersion'],publicada['estado'])==(version,1,'publicada')
+    api('03',path+'/ejecucion/cierres?periodo=2001-01-01',422,'POST',{})
+    import os, subprocess
+    historico=os.environ.get('SISPLAN_CI_INTERNA')=='1'
+    if historico:
+        # Datos anteriores al cierre en PostgreSQL efímero; no falsear el reloj de producción.
+        eid,ev1,ev2=map(str,(uuid4(),uuid4(),uuid4()))
+        subprocess.run(['psql','-Xq','-h','127.0.0.1','-p','55432','-U','sisplan','-d','sisplan','-v','ON_ERROR_STOP=1','-v','plan='+poa['id'],'-v','actividad='+actividad.rsplit('/',1)[1],'-v','ejec='+eid,'-v','a='+ev1,'-v','b='+ev2],input="""BEGIN;
+SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';SET LOCAL sisplan.emisor='fixture';SET LOCAL sisplan.sujeto='fixture';
+SELECT set_config('sisplan.emisor',responsable_emisor,true),set_config('sisplan.sujeto',responsable_sujeto,true) FROM sisplan.poa_actividad WHERE id=:'actividad';
+INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2002-01-01','UTC','{}','2002-03-01','2002-03-22','2002-03-31',now()-interval '1 day',now()+interval '1 day');
+INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id FROM sisplan.calendario_trimestral WHERE periodo='2002-01-01';
+INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado) VALUES (:'ejec',:'plan',:'actividad','2002-03-01',2,'Dos casos');
+INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUES (:'a',:'ejec',1,'acta','Primera'),(:'b',:'ejec',2,'acta','Segunda');COMMIT;""",text=True,env={**os.environ,'PGPASSWORD':os.environ['SISPLAN_DB_PASSWORD']},check=True)
+    if historico:
+        from continuidad_srs import comprobar_continuidad
+        comprobar_continuidad(api,path,principal,omitido,body)
+        consulta_auditor=api('07',path+'/ejecucion',200)[0]
+        assert {e['id'] for a in consulta_auditor['avances'] for e in a['evidencias']}=={ev1,ev2}
+        api('07',path+'/ejecucion/evidencias',403,'POST',dict(ejecucionId=eid,tipo='acta',referencia='No se guarda'))
+        api('07',path+'/ejecucion/evidencias/'+ev1+'/revision',403,'POST',dict(estado='validada'))
+        assert api('07',path+'/ejecucion',200)[0]==consulta_auditor
+        print('RF003: el Auditor consultó ambos soportes y ninguna de sus dos escrituras alteró el expediente.')
+        from reprogramacion_srs import solicitar
+        saldo=solicitar(api,path,actividad.rsplit('/',1)[1])
+        ruta=path+'/ejecucion/evidencias/'+ev1+'/correcciones'
+        def paso(actor,accion,detalle,estado=201,exp=None,r=ruta):
+            return api(actor,r,estado,'POST',dict(accion=accion,detalle=detalle,expediente=exp))[0]
+        api('06',ruta.removesuffix('/correcciones')+'/revision',200,'POST',{'estado':'observada','observacion':'Firma ilegible'})
+        exp=paso('05','solicitar','Sustituir referencia ilegible por el acta firmada')['expediente']
+        paso('03','autorizar','Sin remisión',409,exp)
+        paso('06','remitir','Comprobada la incidencia',201,exp)
+    corte=path+'/ejecucion/cierres?periodo=2002-01-01'
+    acciones={actividad.rsplit('/',1)[1]:'Revisar los expedientes pendientes',cobertura_id:'Verificar cobertura con la unidad responsable'}
+    pendientes=api('03',corte,422,'POST',{})[0]['pendientes']
+    assert {p['id'] for p in pendientes}==set(acciones) and all(p['nombre'] for p in pendientes)
+    api('03',corte,422,'POST',{cobertura_id:acciones[cobertura_id]})
+    assert api('03',path+'/ejecucion',200)[0]['cierres']==[]
+    cierre,_=api('03',corte,201,'POST',acciones); filas=cierre['resultado']['actividades'];assert len(filas)==2 and all(f['productoVersionId']==version for f in filas)
+    assert {f['actividadId']:f['accionCorrectiva'] for f in filas}==acciones
+    por_id={f['actividadId']:f for f in filas}; assert por_id[actividad.rsplit('/',1)[1]]['programado']==2.45
+    cobertura=por_id[cobertura_id]; assert (cobertura['programado'],cobertura['regla'],cobertura['sinReporte'],cobertura['cumplimientoVerificado'])==(80,'valor_final',True,0)
+    api('03',path+'/ejecucion/cierres?periodo=2002-01-01',409,'POST',{})
+    anual=path+'/ejecucion/cierre-anual'
+    api('03',anual,409,'POST',{})
+    for mes in ('04','07','10'): api('03',path+'/ejecucion/cierres?periodo=2002-'+mes+'-01',201,'POST',{})
+    api('05',anual,403,'POST',{})
+    consolidado,_=api('03',anual,201,'POST',{}); consulta,_=api('04',anual,200)
+    assert consulta==consolidado and len(consulta['trimestres'])==4 and consulta['trimestres'][0]['id']==cierre['id']
+    assert consulta['trimestres'][0]['resultado']==cierre['resultado']
+    if historico:
+        decisiones={r['estado']:r for r in consulta['reprogramacionesAlConsolidar']}
+        assert decisiones['rechazada']['original']==2.45 and decisiones['rechazada']['cantidad']==0.45 and decisiones['retirada']['original']==80
+    resumen={x['actividadId']:x for x in consulta['actividadesAnuales']};assert resumen[cobertura_id]['programado']==80 and resumen[cobertura_id]['verificado']==0 and resumen[cobertura_id]['cumplimientoVerificado']==0
+    assert resumen[actividad.rsplit('/',1)[1]]['programado']==2.45 and len(resumen)==2
+    api('03',anual,409,'POST',{})
+    if historico:
+        # Sin expediente previo, el segundo soporte sigue pendiente: ni el cierre ni una
+        # autorización para el primer soporte habilitan al aportante para corregirlo.
+        paso('05','solicitar','Corregir segundo soporte tras el cierre',409,None,ruta.replace(ev1,ev2))
+        paso('05','solicitar','Solicitud tardía',409)
+        paso('04','autorizar','Solo sustituir la referencia del acta',201,exp)
+        paso('05','corregir','Acta ajena',409,exp,ruta.replace(ev1,ev2))
+        paso('05','corregir','Acta firmada 17',201,exp)
+        paso('05','corregir','Segundo intento',409,exp)
+        paso('06','validar','Firma cotejada',201,exp)
+        eventos,_=api('04',ruta,200)
+        assert [e['accion'] for e in eventos]==['solicitar','remitir','autorizar','corregir','validar'] and eventos[3]['detalle']=='Acta firmada 17'
+        print('RF043/044: expediente oportuno sobrevivió al cierre anual, solo el original admitió la corrección, con historia de cinco actos.')
+        reg=path+'/ejecucion/regularizaciones'; decision=dict(cierreId=cierre['id'],evidenciaId=ev1,periodoResolucion='2003-01-01',decision='validada',motivo='Acta cotejada')
+        bandeja='/poas/pendientes-de-cierre'
+        api('05',bandeja,403)
+        pendientes,_=api('03',bandeja,200)
+        propios={x['evidenciaId']:x for x in pendientes if x['poaId']==poa['id']}
+        assert set(propios)=={ev1,ev2} and propios[ev1]['periodoOrigen']=='2002-03-01'
+        assert propios[ev1]['estadoAlCierre']=='observada' and propios[ev1]['aportanteAlCierre']==api('05','/sesion',200)[0]['actor']['sujeto']
+        assert propios[ev1]['observacion']=='Firma ilegible' and propios[ev2]['estadoAlCierre']=='presentada' and propios[ev2]['aportanteAlCierre'] is None
+        assert propios[ev1]['producto']=='Producto que avanza' and propios[ev1]['actividad']=='Atender casos'
+        api('05',reg,403,'POST',decision);api('03',reg,201,'POST',decision);api('03',reg,409,'POST',decision)
+        pendientes,_=api('03',bandeja,200)
+        assert [x['evidenciaId'] for x in pendientes if x['poaId']==poa['id']]==[ev2]
+        api('03',reg,201,'POST',dict(decision,evidenciaId=ev2)); historial,_=api('04',path+'/ejecucion',200); eventos=historial['regularizaciones'];assert [(e['diferenciaValor'],e['verificadoRegularizado']) for e in eventos]==[(0,0),(2,2)]
+        assert api('05',saldo,200)[0]==dict(programado=2.45,reconocido=2,reservado=0,disponible=0.45)
+        assert all(e['periodoOrigen']=='2002-03-01' and e['verificadoOriginal']==0 and e['sujeto'] for e in eventos)
+        assert api('04',anual,200)[0]==consulta and historial['cierres'][0]['resultado']==cierre['resultado']; print('RF057: dos decisiones tras el cierre anual, una acreditación al origen, cierres originales intactos.')
+    print('Anual: cuatro cierres oficiales conservados, sin doble consolidación ni promedio global inventado.')
+    print('Composición: selección inválida rechazada; autorización de Área e institucional antes de publicar.')
+    print('RF018/023/025: producto aprobado sin arrastrar el otro; cronograma y bloqueo de edición verificados.')

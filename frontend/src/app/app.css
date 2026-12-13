@@ -1,8 +1,159 @@
+.app-shell {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  align-items: start;
+  min-height: 100dvh;
+}
+.institutional-header {
+  position: sticky;
+  top: 0;
+  min-height: 100dvh;
+  background: var(--navy);
+  border: 0;
+  color: #f5fbf6;
+}
+.institutional-header-inner {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  padding: 30px 17px;
+  gap: 35px;
+}
+.brand {
+  padding: 0 7px;
+  gap: 10px;
+}
+.sisplan-mark {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  color: #cce7bd;
+}
+.brand > span:last-child {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+}
+.brand small {
+  color: #d1e3da;
+  font-size: 11.5px;
+  margin-top: 2px;
+}
 .institutional-header nav {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.institutional-nav-link {
+  font-size: 14px;
+  border: 0;
+  border-radius: 10px;
+  gap: 10px;
+  padding: 10px 11px;
+  color: #e0eee7;
+}
+.institutional-nav-link svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.institutional-nav-link:hover {
+  background: #244e46;
+}
+.institutional-nav-link.selected {
+  background: #cce7bd;
+  color: #173936;
+  font-weight: 750;
+}
+.institutional-header :focus-visible {
+  outline-color: #f4e2ae;
+}
+.institutional-header nav button {
+  align-self: start;
+  margin: 22px 0 0 3px;
+  background: transparent;
+  border-color: #77938a;
+  color: #ecf5ee;
+}
+.institutional-header nav button:hover {
+  background: #244e46;
+}
+.workspace {
+  min-height: 100dvh;
+}
+main {
+  padding: clamp(25px, 4vw, 54px) clamp(23px, 4vw, 56px) 50px;
+}
+.footer {
+  font-size: 12px;
+  padding-inline: clamp(23px, 4vw, 56px);
+}
+@media (max-width: 840px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .institutional-header {
+    position: static;
+    min-height: 0;
+  }
+  .institutional-header-inner {
+    min-height: 0;
+    padding: 10px 15px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 17px;
+  }
+  .institutional-header nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+  }
+  .institutional-header nav button {
+    margin: 0;
+    align-self: auto;
+  }
+  .institutional-nav-link {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .institutional-nav-link svg {
+    display: none;
+  }
+  .brand {
+    padding: 0;
+  }
+  .sisplan-mark {
+    width: 31px;
+    height: 31px;
+  }
+  .brand > span:last-child {
+    font-size: 19px;
+  }
+  .workspace {
+    min-height: 0;
+  }
+}
+@media (max-width: 435px) {
+  main {
+    padding-inline: 15px;
+  }
+  .institutional-nav-link {
+    padding-inline: 6px;
+  }
+  .footer {
+    padding-inline: 15px;
+  }
 }
 
 .institution-context {

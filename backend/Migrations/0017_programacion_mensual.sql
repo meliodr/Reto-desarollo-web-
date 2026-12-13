@@ -1,0 +1,1 @@
+ALTER TABLE sisplan.poa_actividad ADD COLUMN meses jsonb NOT NULL DEFAULT '[null,null,null,null,null,null,null,null,null,null,null,null]'::jsonb CHECK (jsonb_typeof(meses) = 'array' AND jsonb_array_length(meses) = 12);

@@ -52,6 +52,12 @@ internal sealed record AccesoInstitucional(string Url, string Realm, string Clie
                     && http.RequestServices.GetRequiredService<SesionInstitucional>().Activa is not null))
             .AddPolicy("EditarPei", policy => Roles(policy, "AnalistaPlanificacion", "Planificador"))
             .AddPolicy("FormularPoa", policy => Roles(policy, "AnalistaPlanificacion", "Planificador", "DirectorPlanificacion", "ResponsableArea"))
+            .AddPolicy("TransitarPoa", policy => Roles(policy, "AnalistaPlanificacion", "Planificador", "DirectorPlanificacion",
+                "ResponsableArea", "DirectorArea", "MaximaAutoridad"))
+            .AddPolicy("RegistrarEjecucion", policy => Roles(policy, "ResponsableArea", "AnalistaPlanificacion", "Planificador"))
+            .AddPolicy("RevisarEvidencia", policy => Roles(policy, "DirectorArea", "DirectorPlanificacion"))
+            .AddPolicy("CerrarPoa", policy => Roles(policy, "DirectorPlanificacion"))
+            .AddPolicy("ValidarMedicionPei", policy => Roles(policy, "DirectorPlanificacion"))
             .AddPolicy("ConsultarAuditoria", policy => Roles(policy, "Auditor", "AdministradorInstitucional"))
             .AddPolicy("TransitarPei", policy => Roles(policy, "AnalistaPlanificacion", "Planificador", "DirectorPlanificacion", "ComiteEstrategico", "MaximaAutoridad"));
     }

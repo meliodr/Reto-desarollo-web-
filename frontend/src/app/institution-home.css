@@ -1,0 +1,168 @@
+:host {
+  display: block;
+}
+.overview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+  margin: 0 0 30px;
+}
+.overview-heading h1 {
+  font:
+    570 clamp(34px, 4vw, 58px)/1.02 'Newsreader',
+    Georgia,
+    serif;
+  letter-spacing: -0.05em;
+}
+.overview-heading p,
+.attention > p {
+  color: var(--muted);
+  margin-top: 7px;
+}
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.ledger {
+  padding: 26px clamp(20px, 3vw, 38px) 21px;
+  background: #e4ece2;
+  border-radius: 23px;
+  min-width: 0;
+}
+.ledger h2,
+.attention h2 {
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+.ledger header p {
+  margin-top: 4px;
+  color: #426057;
+}
+.ledger-row {
+  padding: 21px 0;
+  border-bottom: 1px solid #b7c9ba;
+}
+.ledger-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ledger-label a {
+  font-weight: 650;
+  text-decoration: none;
+}
+.ledger-label a:hover {
+  text-decoration: underline;
+}
+.module-code {
+  display: inline-block;
+  min-width: 38px;
+  font-weight: 750;
+  font-size: 12px;
+  color: #185247;
+}
+.ledger-count {
+  font-variant-numeric: tabular-nums;
+  color: #325249;
+  margin: 8px 0 9px;
+}
+.official-heading {
+  margin-top: 20px;
+  font-size: 15px;
+}
+.ledger-count strong {
+  margin-inline-end: .2em;
+  font-size: 25px;
+  letter-spacing: -0.04em;
+  color: #162e29;
+}
+.ledger-track {
+  height: 7px;
+  border-radius: 10px;
+  background: #bfcebf;
+  overflow: hidden;
+}
+.ledger-track i {
+  display: block;
+  background: #216759;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+.ledger footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: #415c52;
+}
+.ledger footer i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #216759;
+}
+.ledger footer span + span i {
+  background: #92a792;
+}
+.attention {
+  min-width: 0;
+  padding: 14px 0;
+}
+.attention-row {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: space-between;
+  text-decoration: none;
+  min-height: 57px;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.attention-row:first-of-type {
+  margin-top: 10px;
+}
+.attention-row:hover {
+  background: var(--soft);
+}
+.attention-row small {
+  display: block;
+  color: var(--muted);
+}
+.quiet,
+.overview-note {
+  padding: 15px 0;
+  color: var(--muted);
+}
+.overview-grid + .notice {
+  margin-top: 18px;
+}
+@media (max-width: 950px) {
+  .overview-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+@media (max-width: 520px) {
+  .overview-heading {
+    flex-wrap: wrap;
+    align-items: start;
+    margin-bottom: 20px;
+  }
+  .ledger {
+    border-radius: 17px;
+    padding-block: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ledger-track i {
+    transition: none;
+  }
+}

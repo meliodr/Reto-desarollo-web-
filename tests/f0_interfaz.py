@@ -30,7 +30,10 @@ def etapa_chromium(descripcion: str):
             else "tiempo de espera" if "timeout" in mensaje or "timed out" in mensaje
             else type(error).__name__
         )
-        raise SystemExit(f"Chromium falló al {descripcion} ({tipo}).") from None
+        import traceback
+        ubicacion=next((f for f in reversed(traceback.extract_tb(error.__traceback__)) if Path(f.filename).parent==Path(__file__).parent),None)
+        lugar=f' {Path(ubicacion.filename).name}:{ubicacion.lineno}' if ubicacion else ''
+        raise SystemExit(f"Chromium falló al {descripcion} ({tipo}{lugar}).") from None
 
 
 def sesion(response: Response) -> bool:
@@ -67,17 +70,21 @@ def cambiar_institucion(page: Page, institucion: str, rol: str):
 
 
 def entrar_como_multi(page: Page, password: str, semilla: str):
+    return entrar_como(page,password,semilla,'multi','AnalistaPlanificacion')
+
+
+def entrar_como(page: Page, password: str, semilla: str, cuenta: str, rol: str):
     page.goto(WEB + "/institucion")
     entrar = page.get_by_role("button", name="Iniciar sesión", exact=True)
     entrar.click()
     page.wait_for_url(KEYCLOAK + "/realms/sisplan/**")
-    page.locator('[name="username"]').fill("f0-multi")
+    page.locator('[name="username"]').fill('f0-'+cuenta)
     page.locator('[name="password"]').fill(password)
     page.locator('#kc-form-login [type="submit"]').click()
     # El proveedor puede exigir un paso TOTP nuevo si esta cuenta acaba de autenticarse.
     with page.expect_response(sesion, timeout=70_000) as inicio:
-        completar_otp(page, semilla_cuenta(semilla, "multi"))
-    comprobar_rol(inicio.value, A, "AnalistaPlanificacion")
+        completar_otp(page, semilla_cuenta(semilla, cuenta))
+    comprobar_rol(inicio.value, A, rol)
     return inicio.value.json()
 
 
@@ -140,7 +147,6 @@ def crear_poa_de_area(page: Page, directory: Path | None):
     expect(dependencia.locator("option", has_text="Operaciones")).to_have_count(0)
     dependencia.select_option(area)
     anio = page.get_by_label("Año del POA", exact=True)
-    monto = page.get_by_label("Presupuesto de referencia (RD$, opcional)", exact=True)
     guardar = page.get_by_role("button", name="Guardar POA", exact=True)
     envios = []
 
@@ -151,7 +157,6 @@ def crear_poa_de_area(page: Page, directory: Path | None):
     page.on("request", registrar)
     viewport = page.viewport_size
     page.set_viewport_size({"width": 320, "height": 900})
-    monto.fill("12,50")
     anio.fill("2243.5")
     expect(guardar).to_be_disabled()
     anio.press("Enter")
@@ -160,20 +165,18 @@ def crear_poa_de_area(page: Page, directory: Path | None):
     expect(anio).to_have_attribute("aria-invalid", "true")
     expect(anio).to_have_attribute("aria-describedby", "poa-year-error")
     assert not envios, "El POA con año decimal llegó a la API."
-    expect(monto).to_have_value("12,50")
     expect(dependencia).to_have_value(area)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     captura(page, directory, "F0-QA-01-anio-invalido-320.png")
 
     anio.fill("2243")
     expect(aviso).to_have_count(0)
-    expect(monto).to_have_value("12,50")
     expect(dependencia).to_have_value(area)
     with page.expect_response(lambda r: r.url == WEB + "/api/v1/poas" and r.request.method == "POST") as alta:
         guardar.click()
     assert alta.value.status == 201
     registro = alta.value.json()
-    assert (registro["anio"], registro["presupuestoReferencia"], registro["dependenciaId"]) == (2243, "12.50", area)
+    assert (registro["anio"], registro["presupuestoReferencia"], registro["dependenciaId"]) == (2243, None, area)
     assert [envio["anio"] for envio in envios] == [2243]
     page.remove_listener("request", registrar)
     if viewport:
@@ -265,7 +268,10 @@ def main():
                     verificar(context.new_page(), password, semilla, args.capturas, args.modo)
     except Error as exc:
         # Los errores de navegación de Keycloak pueden incluir un código OIDC en la URL.
-        raise SystemExit(f"El recorrido Angular se detuvo ({type(exc).__name__}).") from None
+        import traceback
+        tramo = next((f for f in reversed(traceback.extract_tb(exc.__traceback__)) if f.filename == __file__), None)
+        situacion = f" en {tramo.name}:{tramo.lineno}" if tramo else ""
+        raise SystemExit(f"El recorrido Angular se detuvo ({type(exc).__name__}){situacion}.") from None
 
 
 if __name__ == "__main__":

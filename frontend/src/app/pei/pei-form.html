@@ -34,6 +34,7 @@
   </div>
 } @else {
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (recoveryNotice()) { <p class="notice" role="status">{{ recoveryNotice() }}</p> }
     @if (saveError() || (submitted() && errors().length)) {
       <div #errorSummary class="notice notice-error error-summary" tabindex="-1" role="alert">
         <h2>{{ conflict() ? 'Hay una versión más reciente' : 'Revisa antes de guardar' }}</h2>
@@ -226,7 +227,7 @@
           <div class="form-section-body">
             @for (field of narrativeFields; track field) {
               <div class="field narrative-field">
-                <label [for]="field">{{ labels[field] }} <span aria-hidden="true">*</span></label>
+                <label [for]="field">{{ labels[field] }} (opcional)</label>
                 <p class="field-description" [id]="field + '-help'">
                   {{
                     field === 'mision'
@@ -239,7 +240,6 @@
                 <textarea
                   [id]="field"
                   [formControlName]="field"
-                  aria-required="true"
                   maxlength="4000"
                   rows="4"
                   [placeholder]="
@@ -284,7 +284,7 @@
                 class="button button-primary"
                 type="submit"
                 [disabled]="
-                  workflowPending() || saving() || requestUncertain() || (!!current() && !etag())
+                  workflowPending() || saving() || conflict() || requestUncertain() || (!!current() && !etag())
                 "
               >
                 {{ saving() ? 'Guardando…' : isNew() ? 'Crear borrador' : 'Guardar cambios' }}
@@ -325,7 +325,9 @@
     </div>
   </form>
   @if (current(); as pei) {
+      @if (!isReadOnly() && pei.estado === 'borrador') { <app-pei-excel [peiId]="pei.id" /> }
     @for (version of [pei]; track version.versionId) {
+      @if (!isReadOnly() && !version.versionOrigenId) { <app-pei-sucesion [id]="version.id" (cambio)="refreshStructure()" /> }
       @if (session.canRead() || session.canPlan()) {
         <app-pei-workflow
           [pei]="version"
@@ -342,6 +344,11 @@
           (refreshPlan)="refreshWorkflow()"
           (revisionCreated)="load()"
         />
+        @if (version.estado === 'publicado') {
+          <a class="button button-secondary" [routerLink]="['/peis', version.id, 'versiones', version.versionId, 'seguimiento']">
+            Consultar seguimiento
+          </a>
+        }
         @if (version.estado === 'publicado' && session.poa()) {
           <app-pei-poas [peiId]="version.id" />
         }

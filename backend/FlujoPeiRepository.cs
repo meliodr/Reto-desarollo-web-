@@ -242,8 +242,7 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
         return stage switch
         {
             "enviar" when actor.Director => ["revisar", "devolver"],
-            "revisar" when actor.Comite => ["validar_comite", "devolver"],
-            "validar_comite" when actor.Autoridad => ["aprobar", "devolver"],
+            "revisar" or "validar_comite" when actor.Autoridad => ["aprobar", "devolver"],
             _ => [],
         };
     }

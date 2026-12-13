@@ -1,4 +1,8 @@
-# Reto Web PEI-POA
+# SISPLAN · rama feat/sisplan-srs-v1
+
+El contrato de esta rama es el **SRS v1.0**. Empieza en la [guía del equipo](docs/EQUIPO-SRS-V1.md). Las referencias a v2 y al portal que siguen son históricas, no criterios de aceptación para esta rama.
+
+## Reto Web PEI-POA · referencia histórica
 
 Proyecto académico de INTEC para un equipo de **cinco integrantes**.
 

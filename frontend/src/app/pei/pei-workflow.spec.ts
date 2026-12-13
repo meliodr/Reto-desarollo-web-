@@ -57,6 +57,7 @@ describe('Flujo del PEI en Angular', () => {
       .expectOne('/api/v1/peis/pei-1')
       .flush({ ...pei, estado }, { headers: { ETag: '"rev-1"' } });
     fixture.detectChanges();
+    if (estado === 'borrador') http.expectOne('/api/v1/peis/pei-1/excel').flush(null);
     http.expectOne('/api/v1/peis/pei-1/ejes').flush([]);
     http
       .expectOne({ method: 'GET', url: workflowUrl })
@@ -257,6 +258,7 @@ describe('Flujo del PEI en Angular', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/peis/pei-1/ejes').flush([]);
     http.expectOne('/api/v1/pei-versiones/version-2/transiciones').flush({ acciones: ['enviar'] });
+    http.expectOne('/api/v1/peis/pei-1/excel').flush(null);
     const form = fixture.componentInstance.form.controls;
     expect(form.nombre.enabled).toBe(true);
     expect(form.fechaInicio.disabled).toBe(true);

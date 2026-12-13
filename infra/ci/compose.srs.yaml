@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: sisplan
+      POSTGRES_DB: sisplan
+      POSTGRES_PASSWORD: ${SISPLAN_DB_PASSWORD:?}
+      SISPLAN_APP_DB_PASSWORD: ${SISPLAN_APP_DB_PASSWORD:?}
+      PGPORT: 55432
+    tmpfs: [/var/lib/postgresql]
+    volumes:
+      - ../postgres/20-sisplan-app.sh:/docker-entrypoint-initdb.d/20-sisplan-app.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -p, '55432', -U, sisplan]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    network_mode: service:postgres
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${SISPLAN_KEYCLOAK_PASSWORD:?}
+    volumes:
+      - ../keycloak/sisplan-realm.json:/opt/keycloak/data/import/sisplan-realm.json:ro
+  runner:
+    build:
+      context: .
+      dockerfile: Dockerfile.srs
+    network_mode: service:postgres
+    environment:
+      SISPLAN_DB_PASSWORD: ${SISPLAN_DB_PASSWORD:?}
+      SISPLAN_APP_DB_PASSWORD: ${SISPLAN_APP_DB_PASSWORD:?}
+      SISPLAN_KEYCLOAK_PASSWORD: ${SISPLAN_KEYCLOAK_PASSWORD:?}
+      SISPLAN_CI_INTERNA: '1'
+      SISPLAN_CASO: ${SISPLAN_CASO:-integral}
+      SISPLAN_MATRIZ_POA: /matriz/poa.xlsx
+      SISPLAN_MATRIZ_PEI: /matriz/pei.xlsx
+    volumes:
+      - ../..:/fuente:ro
+      - ${SISPLAN_MATRIZ_PEI:?}:/matriz/pei.xlsx:ro
+      - type: bind
+        source: ${SISPLAN_MATRIZ_POA:?}
+        target: /matriz/poa.xlsx
+        read_only: true
+        bind: {create_host_path: false}
+    command: [bash, /fuente/infra/ci/runner-srs.sh]

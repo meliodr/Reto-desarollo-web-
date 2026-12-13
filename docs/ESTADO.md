@@ -1,4 +1,6 @@
-# Estado del proyecto
+# Estado histórico del plan v2
+
+Para `feat/sisplan-srs-v1`, consulta la [guía del equipo](EQUIPO-SRS-V1.md).
 
 La [adaptación al SRS v2](plan-sisplan/10-ADAPTACION-SRS-V2.md) recoge el alcance vigente. El [plan por fases](plan-sisplan/11-PLAN-POR-FASES-SRS-V2.md) organiza el trabajo, las dependencias y los criterios de aceptación. La información sobre el portal documenta su publicación anterior.
 

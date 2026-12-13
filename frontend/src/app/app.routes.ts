@@ -1,26 +1,10 @@
-import { Component, inject } from '@angular/core';
-import { CanActivateFn, CanDeactivateFn, Router, RouterLink, Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanActivateFn, CanDeactivateFn, Router, Routes } from '@angular/router';
 import { Session } from './auth/session';
+import { InstitutionHome } from './institution-home';
 
 export interface PendingChanges {
   canLeave(): boolean;
-}
-
-@Component({
-  imports: [RouterLink],
-  template: `
-    <section class="panel empty-state">
-      <h1>{{ session.active()?.nombre }}</h1>
-      @if (session.pei() || session.poa()) {
-        <a class="button button-primary" [routerLink]="session.home()">Ver planes</a>
-      } @else {
-        <p>Esta institución tiene los módulos de planificación deshabilitados.</p>
-      }
-    </section>
-  `,
-})
-class InstitutionHome {
-  readonly session = inject(Session);
 }
 
 const pendingChangesGuard: CanDeactivateFn<PendingChanges> = (component) =>
@@ -33,8 +17,9 @@ const allow =
   };
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: () => inject(Session).home() },
+  { path: '', pathMatch: 'full', redirectTo: 'institucion' },
   { path: 'institucion', title: 'Institución · SISPLAN', component: InstitutionHome },
+  { path: 'calendario', title: 'Calendario institucional · SISPLAN', canActivate: [allow(s => s.canRead())], loadComponent: () => import('./calendario').then(m => m.Calendario) },
   {
     path: 'peis',
     canActivate: [allow((session) => session.pei())],
@@ -46,6 +31,13 @@ export const routes: Routes = [
     canActivate: [allow((session) => session.canPlan())],
     title: 'Nuevo PEI · SISPLAN',
     loadComponent: () => import('./pei/pei-form').then((m) => m.PeiForm),
+    canDeactivate: [pendingChangesGuard],
+  },
+  {
+    path: 'peis/:id/versiones/:versionId/seguimiento',
+    canActivate: [allow((session) => session.pei())],
+    title: 'Seguimiento del PEI · SISPLAN',
+    loadComponent: () => import('./pei/pei-seguimiento').then((m) => m.PeiSeguimiento),
     canDeactivate: [pendingChangesGuard],
   },
   {
@@ -66,6 +58,31 @@ export const routes: Routes = [
     canActivate: [allow((session) => session.poa())],
     title: 'Planes operativos · SISPLAN',
     loadComponent: () => import('./poa/poa-list').then((m) => m.PoaList),
+    canDeactivate: [pendingChangesGuard],
+  },
+  {
+    path: 'poas/pendientes-de-cierre',
+    canActivate: [allow(s => s.poa() && s.active()?.rol === 'DirectorPlanificacion')],
+    title: 'Evidencias pendientes · SISPLAN',
+    loadComponent: () => import('./poa/poa-pendientes').then(m => m.PoaPendientes),
+  },
+  {
+    path: 'poas/:id/continuidad',
+    canActivate: [allow(s => s.poa() && s.canFormulatePoa())],
+    title: 'Continuidad entre años · SISPLAN',
+    loadComponent: () => import('./poa/poa-continuidad').then(m => m.PoaContinuidad),
+  },
+  {
+    path: 'poas/:id/ejecucion',
+    canActivate: [allow((session) => session.poa())],
+    title: 'Ejecución del POA · SISPLAN',
+    loadComponent: () => import('./poa/poa-ejecucion').then((m) => m.PoaEjecucion),
+  },
+  {
+    path: 'poas/:id',
+    canActivate: [allow((session) => session.poa())],
+    title: 'Programación del POA · SISPLAN',
+    loadComponent: () => import('./poa/poa-programacion').then((m) => m.PoaProgramacion),
     canDeactivate: [pendingChangesGuard],
   },
   {

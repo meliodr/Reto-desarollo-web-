@@ -1,0 +1,34 @@
+from uuid import uuid4
+from f0_smoke import AREA_1
+
+
+def comprobar_continuidad(api, path, producto, omitido, base):
+    ruta=path+'/continuidades'
+    datos=dict(productoId=producto, periodo='2002-01-01', ejecucion='Parcial', completadas='Dos casos declarados en revisión', pendientes='Casos sin atender', metas='0.45 unidades', evidencias='Actas primera y segunda', motivo='Extender atención', respaldo='Resolución de prueba')
+    api('06',ruta,403,'POST',datos)
+    api('05',ruta,422,'POST',dict(datos,metas=' '))
+    api('05',ruta,409,'POST',dict(datos,productoId=omitido))
+    api('05',ruta,409,'POST',dict(datos,periodo='2002-04-01'))
+    sol,_=api('05',ruta,201,'POST',datos)
+    api('05',ruta,409,'POST',datos)
+    decision=ruta+'/'+sol['id']+'/decision'
+    autorizar=dict(accion='autorizar',motivo='Conforme al respaldo')
+    api('08',decision,403,'POST',autorizar)
+    api('03',decision,200,'POST',autorizar)
+    api('05',decision,409,'POST',dict(accion='retirar',motivo='Tardío'))
+    destino,_=api('04','/poas',201,'POST',dict(anio=2003,dependenciaId=AREA_1))
+    siguiente='/poas/'+destino['id']
+    autorizadas,_=api('05',siguiente+'/continuidades',200)
+    assert autorizadas[0]['id']==sol['id'] and autorizadas[0]['estado']=='autorizada'
+    detalle,h=api('05',siguiente+'/programacion',200); assert not detalle['productos']
+    prod,h=api('05',siguiente+'/productos',201,'POST',dict(nombre='Continuación de atención'),h['ETag'])
+    vincular=dict(accion='vincular',motivo='Programación explícita',productoDestino=prod['id'])
+    api('05',decision,409,'POST',vincular)
+    nueva=dict(base,productoId=prod['id'],inicio='2003-01-01',fin='2003-12-31',meta='0.45',meses=['0.45']+[None]*11)
+    api('05',siguiente+'/actividades/'+str(uuid4()),200,'PUT',nueva,h['ETag'])
+    api('05',decision,200,'POST',vincular)
+    api('05',decision,409,'POST',vincular)
+    historial=api('05',ruta,200)[0][0]
+    assert historial['producto_destino']==prod['id'] and len(historial['decisiones'])==2
+    assert api('05',siguiente+'/programacion',200)[0]['productos'][0]['estado']=='borrador'
+    print('RF054: origen oficial, ventana, autorización de Planificación, meta explícita y borrador sucesor sin aprobar.')

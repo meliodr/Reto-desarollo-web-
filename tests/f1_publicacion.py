@@ -44,7 +44,7 @@ def run(base, tokens, comprobar_poa=False):
         path = f"/pei-versiones/{pei['versionId']}"
         tag = transition(path, "enviar", "04", tag)
         tag = transition(path, "revisar", "03", tag)
-        return path, transition(path, "validar_comite", "09", tag)
+        return path, tag
 
     def approve(pei, tag):
         path, tag = submit_for_approval(pei, tag)
@@ -56,10 +56,60 @@ def run(base, tokens, comprobar_poa=False):
     session, _ = api("04", "/sesion", 200)
     if comprobar_poa:
         assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": True}
-        comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
-        return
+        return comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
     assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": False}
     api("04", "/poas", 403)
+
+    historico, tag = create("1980-01-01", "1983-12-31")
+    load(historico)
+    raiz=f"/peis/{historico['id']}/ejes"
+    eje_h=api('04',raiz,200)[0][0]
+    objetivos_h=raiz+'/'+eje_h['id']+'/objetivos'
+    obj_h=api('04',objetivos_h,200)[0][0]
+    indicadores_h=objetivos_h+'/'+obj_h['id']+'/indicadores'
+    medidos=[]
+    for nombre in ('Meta pendiente de continuidad','Meta alcanzada al finalizar'):
+        ficha,_=api('04',indicadores_h,201,'POST',dict(nombre=nombre,formula='Conteo validado',unidad='unidad',frecuencia='Anual',sentido='ascendente',meta=100,metodoCalculo='valor_directo'))
+        medidos.append(ficha['id'])
+    path, tag = approve(historico, tag)
+    transition(path, "publicar", "03", tag)
+    for iid,valor in zip(medidos,(75,100),strict=True):
+        medicion,_=api('04',path+'/seguimiento/mediciones',201,'POST',dict(indicadorId=iid,periodo='1983-12-31',valor=valor,unidad='unidad',evidenciaUrl='https://example.org/acta'))
+        api('03',path+'/seguimiento/mediciones/'+medicion['id']+'/revision',200,'POST',{'estado':'validada'})
+    nuevo, _ = create("1984-01-01", "1987-12-31")
+    propuesta = f"/peis/{nuevo['id']}/propuesta-sucesion"
+    api("07", propuesta, 403)
+    candidatos, _ = api("04", propuesta, 200)
+    assert candidatos['versionOrigenId'] == historico['versionId']
+    por_id={x['id']:x for x in candidatos['elementos']}
+    assert por_id[medidos[0]]['estado']=='pendiente' and por_id[medidos[1]]['estado']=='alcanzado'
+    assert por_id[eje_h['id']]['estado']==por_id[obj_h['id']]['estado']=='pendiente'
+    assert any(x['estado']=='sin_verificacion' for x in por_id.values())
+    axes_path = f"/peis/{nuevo['id']}/ejes"
+    assert api('04', axes_path, 200)[0] == []
+    items = candidatos['elementos']
+    eje,objetivo,indicador=(por_id[i] for i in (eje_h['id'],obj_h['id'],medidos[0]))
+    assert indicador['metaHistorica']==100 and indicador['resultadoHistorico']==75
+    def elegir(x, accion, status=200, **valores):
+        return api('04', propuesta, status, 'POST', dict(versionOrigenId=candidatos['versionOrigenId'], elemento=x['id'], tipo=x['tipo'], accion=accion, **valores))[0]
+    elegir(objetivo,'conservar',409)
+    ej = elegir(eje,'ajustar',nombre='Continuidad acordada')['nuevo']
+    elegir(eje,'incorporar',409)
+    ob = elegir(objetivo,'conservar')['nuevo']
+    ind = elegir(indicador,'incorporar',metaNueva=42)['nuevo']
+    otro = next(x for x in items if x['tipo']=='eje' and x!=eje)
+    assert elegir(otro,'descartar')['nuevo'] is None
+    assert [x['nombre'] for x in api('04', axes_path,200)[0]] == ['Continuidad acordada']
+    recurso=f"{axes_path}/{ej}/objetivos/{ob}/indicadores/{ind}"
+    assert float(api('04',recurso,200)[0]['meta'])==42 and api('04',recurso+'/mediciones',200)[0]==[]
+    releido=api('04',propuesta,200)[0]
+    assert next(x for x in releido['elementos'] if x['id']==indicador['id'])['nuevo']==ind
+    assert api('04',f"/peis/{nuevo['id']}",200)[0]['estado']=='borrador'
+    rival,_=create('1985-01-01','1988-12-31')
+    api('04',f"/peis/{rival['id']}/propuesta-sucesion",409,'POST',dict(versionOrigenId=candidatos['versionOrigenId'],elemento=eje['id'],tipo='eje',accion='conservar'))
+    assert api('04',f"/peis/{rival['id']}/ejes",200)[0]==[]
+    assert api('04',path+'/seguimiento',200)[0][0]['estado']=='validada'
+    print('RF060: selección individual, origen conservado, meta nueva y borrador sin aprobación automática.')
 
     # Los años límite que admite la API también deben poder leerse desde PostgreSQL.
     for start, end, kind in (
@@ -147,7 +197,7 @@ def run(base, tokens, comprobar_poa=False):
         result = sorted(attempt.result() for attempt in attempts)
     assert [status for status, _ in result] == [200, 412], result
     tag = result[0][1]
-    tag = transition(version, "validar_comite", "09", tag)
+    transition(version, "validar_comite", "09", tag, 403)
     transition(version, "aprobar", "08", tag, 409)
     reason = "El objetivo de prueba todavía no tiene un indicador."
     tag = transition(version, "devolver", "08", tag, reason=reason)
@@ -188,11 +238,11 @@ def run(base, tokens, comprobar_poa=False):
 
     history, _ = api("07", version + "/historial", 200)
     assert [event["accion"] for event in history] == [
-        "enviar", "revisar", "validar_comite", "devolver", "corregir", "enviar", "revisar",
-        "validar_comite", "devolver", "corregir", "enviar", "revisar", "validar_comite",
+        "enviar", "revisar", "devolver", "corregir", "enviar", "revisar",
+        "devolver", "corregir", "enviar", "revisar",
         "aprobar", "publicar",
     ]
-    observed = history[3]
+    observed = history[2]
     assert observed["motivo"] == reason and observed["estadoAnterior"] == "en_revision"
     assert observed["estadoNuevo"] == "observado" and observed["sujeto"].endswith("000000000008")
     assert history[-1]["estadoNuevo"] == "publicado" and history[-1]["registradaEn"] == first["publicadoEn"]
@@ -305,7 +355,7 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     published_tag = transition(first, "publicar", "03", tag)
     assert api("07", path + "/poas", 200)[0] == []
     original, _ = api("04", "/poas", 201, "POST", {"anio": 2260, "peiId": plan["id"]})
-    assert original["peiNombre"] == plan["nombre"]
+    assert (original["peiVersionId"], original["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
     revisions = path + "/versiones"
     request = {"motivo": "Actualizar el PEI después del primer POA vinculado."}
@@ -320,18 +370,38 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     different_name = "PEI con programación posterior"
     revised, headers = api("04", current, 200, "PATCH", dict(draft, nombre=different_name), headers["ETag"])
     during_draft, _ = api("04", "/poas", 201, "POST", {"anio": 2261, "peiId": plan["id"]})
-    assert during_draft["peiNombre"] == plan["nombre"]
+    assert (during_draft["peiVersionId"], during_draft["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
     current, tag = approve(revised, headers["ETag"])
     revised_tag = transition(current, "publicar", "03", tag)
     assert transition(first, "publicar", "03", published_tag) == published_tag
     assert transition(current, "publicar", "03", revised_tag) == revised_tag
-    after_publication, _ = api("04", "/poas", 201, "POST", {"anio": 2262, "peiId": plan["id"]})
-    assert after_publication["peiNombre"] == different_name
-    linked = {r["id"]: r["peiNombre"] for r in api("07", "/poas", 200)[0] if r["peiId"] == plan["id"]}
-    assert linked == {original["id"]: plan["nombre"], during_draft["id"]: plan["nombre"],
-                      after_publication["id"]: different_name}
+    after_publication, _ = api("04", "/poas", 201, "POST", {
+        "anio": 2262, "peiId": plan["id"],
+    })
+    assert (after_publication["peiVersionId"], after_publication["peiNombre"]) == (revised["versionId"], different_name)
+    assert after_publication["presupuestoReferencia"] is None
+    linked = {r["id"]: (r["peiVersionId"], r["peiNombre"], r["presupuestoReferencia"])
+              for r in api("07", "/poas", 200)[0] if r["peiId"] == plan["id"]}
+    assert linked == {
+        original["id"]: (plan["versionId"], plan["nombre"], None),
+        during_draft["id"]: (plan["versionId"], plan["nombre"], None),
+        after_publication["id"]: (revised["versionId"], different_name, None),
+    }
     assert {r["id"] for r in api("07", path + "/poas", 200)[0]} == set(linked)
+    # RF-035: señalar los vínculos por revisar sin sustituir su referencia histórica.
+    por_revisar = {r['id'] for r in api('04', '/poas', 200)[0]
+                   if r['peiId'] == plan['id'] and r['alineacionPorRevisar']}
+    assert por_revisar == {original['id'], during_draft['id']}
+    independiente, _ = api('04', '/poas', 201, 'POST', {'anio': 2263})
+    base_poa = '/poas/' + independiente['id']
+    _, cabecera = api('04', base_poa + '/programacion', 200)
+    referencia = {'peiVersionId': revised['versionId']}
+    api('07', base_poa + '/pei', 403, 'PUT', referencia, cabecera['ETag'])
+    api('04', base_poa + '/pei', 409, 'PUT', {'peiVersionId': plan['versionId']}, cabecera['ETag'])
+    api('04', base_poa + '/pei', 200, 'PUT', referencia, cabecera['ETag'])
+    vinculado = next(p for p in api('04', '/poas', 200)[0] if p['id'] == independiente['id'])
+    assert vinculado['peiVersionId'] == revised['versionId'] and not vinculado['alineacionPorRevisar']
     print("F1.4: los POA anteriores conservaron su versión y los nuevos usaron la oficial vigente.")
 
     manual, tag = create("2264-01-01", "2267-12-31")
@@ -350,6 +420,10 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     options, _ = api("03", path + "/transiciones", 200)
     assert options["acciones"] == ["publicar"] and options["indicadoresDigemapsPendientes"] == 0
     transition(path, "publicar", "03", tag)
+    return {
+        row["anio"]: f"/peis/{row['peiId']}/versiones/{row['peiVersionId']}"
+        for row in (original, after_publication)
+    }
 
 
 def main():
@@ -358,10 +432,15 @@ def main():
     parser.add_argument("--tokens", type=Path, required=True)
     parser.add_argument("--comprobar-poa", action="store_true",
                         help="Comprueba vínculos explícitos entre versiones con ambos módulos habilitados.")
+    parser.add_argument("--destinos-poa", type=Path, help="Guarda las rutas exactas de los POA verificados.")
     args = parser.parse_args()
     if not args.base.startswith(("http://127.0.0.1:", "http://localhost:")):
         parser.error("Usa la API de prueba en loopback.")
-    run(args.base.rstrip("/"), json.loads(args.tokens.read_text()), args.comprobar_poa)
+    if args.destinos_poa and not args.comprobar_poa:
+        parser.error("--destinos-poa requiere --comprobar-poa.")
+    destinos = run(args.base.rstrip("/"), json.loads(args.tokens.read_text()), args.comprobar_poa)
+    if args.destinos_poa:
+        args.destinos_poa.write_text(json.dumps(destinos), encoding="utf-8")
 
 
 if __name__ == "__main__":

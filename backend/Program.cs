@@ -62,6 +62,8 @@ builder.WebHost.ConfigureKestrel(options =>
 var oidc = AccesoInstitucional.From(builder.Configuration);
 AccesoInstitucional.Configure(builder, oidc);
 builder.Services.AddProblemDetails();
+// El enlazador de JSON devuelve 400/415 ante entradas inválidas también en Development.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 var pool = new NpgsqlConnectionStringBuilder(connectionString);
 if (pool.NoResetOnClose || pool.Multiplexing)
 {
@@ -118,12 +120,22 @@ app.MapGet("/api/configuracion", () => Results.Ok(new
 }));
 var api = app.MapGroup("/api/v1").RequireAuthorization("LeerPlanes");
 api.MapInstitucional();
+api.MapCalendario();
 var pei = api.MapGroup("").WithMetadata(new RequiereModulo(Pei: true));
 pei.MapEjes();
 pei.MapMapaEstrategico();
 pei.MapCatalogoPei();
-api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true)).MapPoas();
+pei.MapPeiExcel();
+pei.MapSucesion();
+var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true));
+poa.MapPoas();
+poa.MapPoaEjecucion();
+poa.MapPoaCorrecciones();
+poa.MapReprogramaciones();
+poa.MapContinuidad();
+poa.MapPoaPendientesCierre();
 pei.MapFlujoPei();
+pei.MapSeguimientoPei();
 pei.MapGet("/peis", async (bool? oficiales, PeiRepository repository, CancellationToken cancellationToken) =>
     Results.Ok(await repository.ListAsync(oficiales is true, cancellationToken)));
 

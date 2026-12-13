@@ -1,11 +1,12 @@
-import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Component, inject, signal, viewChild } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import type { PendingChanges } from './app.routes';
 import { Session } from './auth/session';
 import { Feedback } from './pei/feedback';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -14,6 +15,13 @@ export class App {
   readonly feedback = inject(Feedback);
   readonly switchingInstitution = signal(false);
   private readonly router = inject(Router);
+  private readonly outlet = viewChild(RouterOutlet);
+
+  async logout() {
+    const outlet = this.outlet();
+    if (outlet?.isActivated && (outlet.component as Partial<PendingChanges>).canLeave?.() === false) return;
+    await this.session.logout();
+  }
 
   async switchInstitution(select: HTMLSelectElement) {
     const id = select.value;

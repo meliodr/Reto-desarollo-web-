@@ -51,9 +51,9 @@ internal static class PeiValidation
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var nombre = RequiredText(input.Nombre, "nombre", "nombre", 3, 200, errors);
-        var mision = RequiredText(input.Mision, "mision", "misión", 1, 4000, errors);
-        var vision = RequiredText(input.Vision, "vision", "visión", 1, 4000, errors);
-        var valores = RequiredText(input.Valores, "valores", "valores", 1, 4000, errors);
+        var mision = RequiredText(input.Mision, "mision", "misión", 0, 4000, errors);
+        var vision = RequiredText(input.Vision, "vision", "visión", 0, 4000, errors);
+        var valores = RequiredText(input.Valores, "valores", "valores", 0, 4000, errors);
         var tipo = input.Tipo?.Trim() ?? "";
         var requiredYears = tipo switch { "ordinario" => 4, "extraordinario" => 5, _ => 0 };
         if (requiredYears == 0)
@@ -82,7 +82,7 @@ internal static class PeiValidation
     private static string RequiredText(string? value, string key, string label, int min, int max, Dictionary<string, string[]> errors)
     {
         var normalized = value?.Trim() ?? "";
-        if (normalized.Length < min || normalized.Length > max)
+        if (value is null || normalized.Length < min || normalized.Length > max)
             errors[key] = [$"El campo {label} debe contener entre {min} y {max} caracteres."];
         else if (normalized.Contains('\0'))
             errors[key] = [$"El campo {label} contiene un carácter no permitido."];

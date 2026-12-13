@@ -1,13 +1,14 @@
 """Consulta las versiones oficiales y el mapa de PEI en Chromium."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, Page, expect, sync_playwright
 
-from f0_interfaz import A, B, cambiar_institucion, captura, entrar_como_multi, etapa_chromium
+from f0_interfaz import A, B, WEB, cambiar_institucion, captura, entrar_como_multi, etapa_chromium
 
 ORIGINAL = "Plan estratégico 2170-01-01 a 2173-12-31"
 REVISADO = "Plan estratégico revisado de 2170"
@@ -60,8 +61,19 @@ def consultar_pei_oficial(pagina: Page, password: str, semilla: str, carpeta: Pa
             consultas_poa.append(ruta)
 
     pagina.on("request", observar)
+    with etapa_chromium('consultar la decisión y el resultado histórico del PEI sucesor'):
+        pagina.goto(WEB+'/peis')
+        pagina.get_by_role('link',name='Plan estratégico 1984-01-01 a 1987-12-31',exact=True).click()
+        pagina.get_by_role('button',name='Consultar propuesta').click()
+        ficha=pagina.locator('app-pei-sucesion details').filter(has=pagina.locator('summary',has_text='Meta pendiente de continuidad'))
+        ficha.locator('summary').click()
+        for ancho in (390,1280):
+            pagina.set_viewport_size({'width':ancho,'height':900})
+            expect(ficha.get_by_text('Meta histórica: 100 · Resultado final validado: 75')).to_be_visible()
+            expect(ficha.get_by_text('Decisión registrada: incorporar.',exact=False)).to_be_visible()
+        pagina.goto(WEB+'/institucion')
     with etapa_chromium("filtrar y abrir la versión oficial más reciente"):
-        pagina.get_by_role("link", name="Planes estratégicos", exact=True).click()
+        pagina.get_by_role("navigation", name="Navegación principal").get_by_role("link", name="Planes estratégicos", exact=True).click()
         pagina.get_by_label("Estado del plan").select_option("publicado")
         buscar = pagina.get_by_label("Buscar planes por nombre o año")
         buscar.fill("plan sin resultados para F1")
@@ -93,7 +105,12 @@ def consultar_pei_oficial(pagina: Page, password: str, semilla: str, carpeta: Pa
         expect(pagina.get_by_role("heading", name=ORIGINAL, exact=True)).to_be_visible()
         expect(pagina.get_by_text("Publicación histórica", exact=True)).to_be_visible()
         expect(pagina.get_by_text(MOTIVO)).to_be_visible()
-        expect(pagina.get_by_text("Publicación oficial", exact=True)).to_be_visible()
+        publication = pagina.get_by_role("listitem").filter(
+            has=pagina.get_by_text("Publicación oficial", exact=True)
+        )
+        history_time = publication.locator("time")
+        expect(history_time).to_contain_text("(UTC−4)")
+        expect(pagina.get_by_text("Publicada el", exact=False)).to_contain_text(history_time.inner_text())
         pagina.get_by_role("button", name="Consultar mapa", exact=True).click()
         pagina.get_by_label("Buscar en el mapa").fill("F1-SIN-INDICADOR")
         expect(pagina.get_by_text("Objetivo para validar", exact=True)).to_be_visible()
@@ -119,12 +136,61 @@ def consultar_pei_oficial(pagina: Page, password: str, semilla: str, carpeta: Pa
     with etapa_chromium("editar y volver a abrir un objetivo observado"):
         corregir_objetivo_observado(pagina)
     print("F1.2: Chromium corrigió un objetivo tras una devolución y verificó su persistencia.")
+    with etapa_chromium("RF-059: recuperar una edición sin conexión después de recargar"):
+        vision = pagina.locator('#vision')
+        propuesta = 'Propuesta local RF-059, no presentada.'
+        escrituras = []
+        pagina.on('request', lambda req: escrituras.append(req.method) if '/api/v1/' in req.url and req.method not in ('GET', 'HEAD', 'OPTIONS') else None)
+        pagina.context.set_offline(True)
+        try:
+            vision.fill(propuesta)
+        finally:
+            pagina.context.set_offline(False)
+        pagina.once('dialog', lambda dialog: dialog.accept())
+        pagina.reload()
+        expect(vision).to_have_value(propuesta)
+        expect(pagina.get_by_text('Propuesta recuperada de esta pestaña. No se ha vuelto a enviar.')).to_be_visible()
+        assert not escrituras, escrituras
+    print('RF-059: edición PEI recuperada en Chromium después de reconectar, sin escritura a la API.')
+
+
+def consultar_vinculos_poa(pagina: Page, password: str, semilla: str, carpeta: Path | None, destinos: dict[str, str]):
+    session = entrar_como_multi(pagina, password, semilla)
+    activa = next(i for i in session["instituciones"] if i["id"] == session["institucionActivaId"])
+    assert activa["modulos"] == {"pei": True, "poa": True}
+    casos = (
+        (2260, "Plan estratégico 2260-01-01 a 2263-12-31", "Publicación histórica"),
+        (2262, "PEI con programación posterior", "Versión oficial"),
+    )
+    assert destinos["2260"] != destinos["2262"]
+    for anio, nombre, estado in casos:
+        with etapa_chromium(f"consultar la fila del POA {anio}"):
+            pagina.get_by_role("navigation", name="Navegación principal").get_by_role("link", name="Planes operativos", exact=True).click()
+            fila = pagina.get_by_role("row").filter(has=pagina.get_by_role("cell", name=str(anio), exact=True))
+            enlace = fila.get_by_role("link", name=nombre, exact=True)
+            destino = destinos[str(anio)]
+            expect(enlace).to_have_attribute("href", destino)
+            if anio == 2262:
+                expect(fila.get_by_role("cell", name="Por definir", exact=True)).to_be_visible()
+        with etapa_chromium(f"navegar a la versión exacta del PEI del POA {anio}"):
+            enlace.click()
+            expect(pagina).to_have_url(WEB + destino)
+            expect(pagina.get_by_role("heading", name=nombre, exact=True)).to_be_visible()
+            expect(pagina.get_by_text(estado, exact=True)).to_be_visible()
+        with etapa_chromium(f"capturar la versión del PEI vinculada al POA {anio}"):
+            captura(pagina, carpeta, f"INT-01-poa-{anio}-version-pei.png")
+    print("INT-01: cada POA abrió la versión histórica u oficial que tiene vinculada en PostgreSQL.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capturas", type=Path)
+    parser.add_argument("--vinculos-poa", action="store_true",
+                        help="Prueba los enlaces a las versiones vinculadas con ambos módulos habilitados.")
+    parser.add_argument("--destinos-poa", type=Path, help="Rutas comprobadas por f1_publicacion.py.")
     args = parser.parse_args()
+    if args.vinculos_poa and not args.destinos_poa:
+        parser.error("--vinculos-poa requiere --destinos-poa.")
     password = os.environ.get("SISPLAN_F0_PASSWORD")
     semilla = os.environ.get("SISPLAN_F0_TOTP_SEED")
     if not password or not semilla:
@@ -135,7 +201,12 @@ def main():
                 with navegador.new_context(
                     viewport={"width": 1280, "height": 900}, locale="es-DO"
                 ) as contexto:
-                    consultar_pei_oficial(contexto.new_page(), password, semilla, args.capturas)
+                    page = contexto.new_page()
+                    if args.vinculos_poa:
+                        destinos = json.loads(args.destinos_poa.read_text(encoding="utf-8"))
+                        consultar_vinculos_poa(page, password, semilla, args.capturas, destinos)
+                    else:
+                        consultar_pei_oficial(page, password, semilla, args.capturas)
     except Error as exc:
         raise SystemExit(f"Falló el recorrido oficial del PEI ({type(exc).__name__}).") from None
 

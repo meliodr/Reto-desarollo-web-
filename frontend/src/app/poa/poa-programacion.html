@@ -1,0 +1,187 @@
+<a class="back-link" routerLink="/poas">← Planes operativos</a>
+@if (error()) {
+  <p role="alert">{{ error() }}</p>
+  <button type="button" class="button button-secondary" (click)="reload()">Volver a consultar</button>
+}
+@if (message()) { <p role="status">{{ message() }}</p> }
+@if (loading()) {
+  <p role="status">Consultando programación…</p>
+} @else if (data(); as detail) {
+  <section class="page-heading">
+    <div>
+      <h1>POA {{ detail.plan.anio }}</h1>
+      <p>{{ area() || (detail.plan.dependenciaId ? 'Dependencia asignada' : 'Institucional') }} · Revisión {{ detail.plan.revision }}</p>
+    </div>
+    <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
+  </section>
+  @if (['publicado','en_ejecucion','cerrado'].includes(detail.plan.estado)) {
+    <a class="button button-secondary" routerLink="ejecucion">Consultar avances, evidencias y cierres</a>
+  }
+  @if (nextSteps[detail.plan.estado]; as nextStep) {
+    <p class="poa-next-step">{{ nextStep }}</p>
+  }
+  @if (canAssignArea()) {
+    <form class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="assignArea()">
+      <div class="field"><label for="poa-dependencia">Dependencia del POA</label>
+        <select id="poa-dependencia" name="dependencia" [(ngModel)]="areaId">
+          <option value="">Seleccionar dependencia</option>
+          @for (item of organization()?.dependencias ?? []; track item.id) {
+            @if (item.activa) { <option [value]="item.id">{{ item.nombre }}</option> }
+          }
+        </select>
+      </div>
+      <button type="submit" class="button button-secondary"
+        [disabled]="busy() || !areaId || areaId === detail.plan.dependenciaId">Asignar dependencia</button>
+    </form>
+  }
+
+  @if (editable()) { <sisplan-revision-excel [url]="url()" [etag]="etag()" [responsables]="detail.responsables" (incorporada)="reload()" /> }
+  <section class="panel form-section" aria-labelledby="productos">
+    <header class="form-section-heading"><h2 id="productos">Productos y actividades</h2></header>
+    <div class="form-section-body detail-stack">
+      @if (detail.productos.length === 0) { <p>Todavía no hay productos programados.</p> }
+      @for (product of detail.productos; track product.id) {
+        <div class="detail-item">
+          <h3>{{ product.nombre }}</h3>
+          <p>Estado del producto: {{ productLabels[product.estado] || 'Borrador' }}</p>
+          @if (productActions(product.estado); as actions) {
+            @if (actions.length) {
+              <div><input #motivo [hidden]="!actions.includes('observar')" maxlength="1000" aria-label="Motivo de la decisión" placeholder="Motivo de observación o rechazo" />
+              @for (accion of actions; track accion) { <button type="button" class="button button-secondary" [disabled]="busy()" (click)="productTransition(product.id,accion,motivo.value)">{{ productLabels[accion] }}</button> }
+              </div>
+            }
+          }
+          <p>Presupuesto: Por definir</p>
+          @for (activity of detail.actividades; track activity.id) {
+            @if (activity.productoId === product.id) {
+              <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
+              <details><summary>Cronograma mensual · {{ activity.unidad }}</summary>
+                <p>Responsable: {{ activity.responsable.sujeto }}</p>
+                @for (trimestre of trimestres; track $index; let t = $index) {
+                  <h4>Trimestre {{ t + 1 }}</h4>
+                  @for (mes of trimestre; track mes; let m = $index) {
+                    <div>{{ mes }}: {{ activity.meses?.[t*3+m] ?? 'Sin programación' }}</div>
+                  }
+                }
+              </details>
+              @if (editable()) {
+                <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
+                  [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
+              }
+            }
+          }
+        </div>
+      }
+      @if (editable()) {
+        <form #producto="ngForm" class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveProduct()">
+          <div class="field"><label for="producto-nombre">Nombre del producto</label>
+            <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
+          </div>
+          <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">Agregar producto</button>
+        </form>
+      }
+    </div>
+  </section>
+
+  @if (editable() && detail.productos.length > 0 && detail.responsables.length > 0) {
+    <section class="panel form-section" aria-labelledby="actividad">
+      <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>
+      <form #actividad="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
+        <div class="field"><label for="act-producto">Producto</label>
+          <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" required>
+            <option value="">Seleccionar producto</option>
+            @for (product of detail.productos; track product.id) { <option [value]="product.id">{{ product.nombre }}</option> }
+          </select>
+        </div>
+        <div class="field"><label for="act-nombre">Nombre de la actividad</label>
+          <input id="act-nombre" name="actividad" [(ngModel)]="activity.nombre" maxlength="250" required />
+        </div>
+        <div class="field"><label for="act-regla">Cómo se mide la meta</label>
+          <select id="act-regla" name="regla" [(ngModel)]="activity.regla" required>
+            <option value="acumulativa">Suma de aportes mensuales</option>
+            <option value="valor_final">Valor al corte (sin sumar meses)</option>
+          </select>
+        </div>
+        <div class="field"><label for="act-meta">Meta física</label>
+          <input id="act-meta" inputmode="decimal" name="meta" [(ngModel)]="activity.meta" pattern="[0-9]{1,12}([.,][0-9]{1,4})?" required />
+        </div>
+        <div class="field"><label for="act-unidad">Unidad de medida</label>
+          <select id="act-unidad" name="unidad" [(ngModel)]="activity.unidad" required>
+            <option value="">Seleccionar unidad</option>
+            @for (unit of organization()?.unidadesMedida ?? []; track unit.codigo) { <option [value]="unit.codigo">{{ unit.nombre }}</option> }
+          </select>
+        </div>
+        <div class="field"><label for="act-responsable">Responsable de área</label>
+          <select id="act-responsable" name="responsable" [(ngModel)]="activity.responsableKey" required>
+            <option value="">Seleccionar responsable</option>
+            @for (responsible of detail.responsables; track responsibleKey(responsible); let i = $index) {
+              <option [value]="responsibleKey(responsible)">Responsable {{ i + 1 }} · {{ responsible.sujeto }}</option>
+            }
+          </select>
+        </div>
+        <div class="field"><label for="act-inicio">Inicio</label>
+          <input id="act-inicio" type="date" name="inicio" [(ngModel)]="activity.inicio" [min]="detail.plan.inicio" [max]="detail.plan.fin" required />
+        </div>
+        <div class="field"><label for="act-fin">Fin</label>
+          <input id="act-fin" type="date" name="fin" [(ngModel)]="activity.fin" [min]="activity.inicio || detail.plan.inicio" [max]="detail.plan.fin" required />
+        </div>
+        <fieldset><legend>Programación mensual</legend>
+          <p>Usa la unidad de la meta anual. Deja en blanco los meses sin programación; escribe 0 si programaste cero.</p>
+          @for (trimestre of trimestres; track $index; let t = $index) {
+            <fieldset><legend>Trimestre {{ t + 1 }}</legend>
+              @for (mes of trimestre; track mes; let m = $index) {
+                <label>{{ mes }} <input [name]="'mes-' + mes" inputmode="decimal" [(ngModel)]="activity.meses[t*3+m]" /></label>
+              }
+            </fieldset>
+          }
+        </fieldset>
+        <div class="detail-actions">
+          <button type="submit" class="button button-primary" [disabled]="busy() || actividad.invalid">Guardar actividad</button>
+          @if (activity.id) { <button type="button" class="button button-secondary" (click)="clearActivity()">Cancelar edición</button> }
+        </div>
+      </form>
+    </section>
+  } @else if (editable() && detail.responsables.length === 0) {
+    <p>Para programar actividades, el POA requiere una dependencia con un responsable activo.</p>
+  }
+
+  <section class="panel form-section" aria-labelledby="aprobacion">
+    <header class="form-section-heading"><h2 id="aprobacion">Revisión y publicación</h2></header>
+    <div class="form-section-body detail-stack">
+      @for (entry of detail.composiciones; track entry.composicionId + entry.versionId) {
+        <p>{{ entry.producto }} · versión {{ entry.numero }} · composición {{ entry.estado }}
+          @if (entry.poaVersion) { · POA oficial v{{ entry.poaVersion }} }
+          @if (entry.motivo) { · {{ entry.motivo }} }
+        </p>
+      }
+      @if (allowedActions().includes('enviar')) {
+        <fieldset><legend>Versiones técnicas que se presentarán a aprobación</legend>
+          @for (product of detail.productos; track product.id) {
+            @if (product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
+          }
+        </fieldset>
+      }
+      @if (allowedActions().includes('devolver') || allowedActions().includes('rechazar')) {
+        <div class="field"><label for="poa-motivo">Motivo de devolución o rechazo</label>
+          <textarea id="poa-motivo" [disabled]="busy()" [(ngModel)]="reason" maxlength="1000"></textarea>
+        </div>
+      }
+      <div class="detail-actions">
+        @for (action of allowedActions(); track action) {
+          <button type="button" class="button button-secondary"
+            [disabled]="busy() || ((action === 'devolver' || action === 'rechazar') && !reason.trim())"
+            (click)="transition(action)">{{ actionLabels[action] }}</button>
+        }
+      </div>
+      @if (detail.historial.length) {
+        <ol class="detail-stack">
+          @for (entry of detail.historial; track entry.revision) {
+            <li><strong>{{ labels[entry.estadoNuevo] }}</strong> · Revisión {{ entry.revision }}
+              @if (entry.motivo) { <p>{{ entry.motivo }}</p> }
+            </li>
+          }
+        </ol>
+      } @else { <p>El POA aún no tiene transiciones registradas.</p> }
+    </div>
+  </section>
+}

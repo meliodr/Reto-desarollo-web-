@@ -4,19 +4,68 @@
 <div class="app-shell">
   <header class="institutional-header">
     <div class="institutional-header-inner">
-      <a class="brand" [routerLink]="session.home()">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>SISPLAN<small>Sistema de Planificación Institucional</small></span>
+      <a class="brand" routerLink="/institucion">
+        <svg class="sisplan-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="currentColor" />
+          <path
+            d="M10 28h20M12 24l6-8 5 4 5-7M24 13h4v4"
+            stroke="#173936"
+            stroke-width="2.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>SISPLAN<small>Planificación institucional</small></span>
       </a>
       <nav aria-label="Navegación principal">
+        @if (session.active()) {
+          <a
+            class="institutional-nav-link"
+            routerLink="/institucion"
+            routerLinkActive="selected"
+            ariaCurrentWhenActive="page"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2" />
+              <path d="M4 10h16M10 10v10" />
+            </svg>
+            Tablero</a
+          >
+        }
         @if (session.pei()) {
-          <a class="institutional-nav-link" routerLink="/peis">Planes estratégicos</a>
+          <a
+            class="institutional-nav-link"
+            routerLink="/peis"
+            routerLinkActive="selected"
+            ariaCurrentWhenActive="page"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Planes estratégicos</a
+          >
         }
         @if (session.poa()) {
-          <a class="institutional-nav-link" routerLink="/poas">Planes operativos</a>
+          <a
+            class="institutional-nav-link"
+            routerLink="/poas"
+            routerLinkActive="selected"
+            ariaCurrentWhenActive="page"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="6" width="16" height="14" rx="2" />
+              <path d="M8 4v4m8-4v4M4 11h16" />
+            </svg>
+            Planes operativos</a
+          >
         }
         @if (session.canAudit()) {
-          <a class="institutional-nav-link" routerLink="/auditoria">Auditoría</a>
+          <a
+            class="institutional-nav-link"
+            routerLink="/auditoria"
+            routerLinkActive="selected"
+            ariaCurrentWhenActive="page"
+            >Auditoría</a
+          >
         }
         @if (session.authenticated()) {
           <button class="button button-secondary" type="button" (click)="logout()">

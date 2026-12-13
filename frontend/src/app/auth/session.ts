@@ -165,6 +165,11 @@ export class Session {
     this.error.set('Tu sesión expiró. Vuelve a iniciar sesión para continuar.');
   }
 
+  draftScope() {
+    const institution = this.active()?.id, issuer = this.client?.tokenParsed?.iss, subject = this.client?.subject;
+    return institution && issuer && subject ? [issuer, subject, institution] : null;
+  }
+
   private preferenceKey() {
     return 'sisplan.institucion.' + this.client?.tokenParsed?.iss + '.' + this.client?.subject;
   }

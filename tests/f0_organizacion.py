@@ -30,4 +30,9 @@ def check_organizacion(api):
         assert restringida["dependencias"] == [{"id": propia, "nombre": "Planificación", "activa": True}]
         assert restringida["periodos"] == org["periodos"]
         assert restringida["unidadesMedida"] == org["unidadesMedida"]
+    original=api('02','/organizacion',200)[0]
+    for metodo in ('POST','PUT','PATCH','DELETE'):
+        api('02','/organizacion',405,metodo,{'nombre':'Cambio no permitido'})
+    assert api('02','/organizacion',200)[0]==original
+    print('RF005: la consulta del administrador rechazó altas, cambios y bajas; organigrama sin cambios al releer.')
     print("F0-02: dependencias, períodos y unidades verificados en ambas instituciones y por área.")

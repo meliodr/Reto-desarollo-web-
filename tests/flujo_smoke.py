@@ -29,6 +29,8 @@ def call(base, path, expected, method="GET", body=None, token=None, etag=None, i
         assert response.status == expected, (
             f"{method} {path}: esperaba {expected}, recibí {response.status}: {raw[:500]!r}"
         )
+        if response.headers.get_content_type()=='application/octet-stream':
+            return raw,response.headers
         return json.loads(raw) if raw else None, response.headers
 
 
@@ -53,20 +55,20 @@ def main():
     assert poa["presupuestoReferencia"] is None
     call(base, "/poas", 409, "POST", {"anio": year}, analyst)
     call(base, "/poas", 422, "POST", {"anio": 0}, analyst)
-    for invalid in ("-1", "5.001", "1000000000000", "5,50", ""):
+    for invalid in ("-1", "5.001", "1000000000000", "5,50", "", "0", "12.50"):
         errors, _ = call(base, "/poas", 422, "POST",
                          {"anio": year + 1, "presupuestoReferencia": invalid}, analyst)
         assert "presupuestoReferencia" in errors["errors"]
     zero, _ = call(base, "/poas", 201, "POST",
-                   {"anio": year + 1, "presupuestoReferencia": "0"}, analyst)
-    assert zero["presupuestoReferencia"] == "0.00"
+                   {"anio": year + 1}, analyst)
+    assert zero["presupuestoReferencia"] is None
     omitted, _ = call(base, "/poas", 201, "POST",
                       {"anio": year + 2, "presupuestoReferencia": None}, analyst)
     assert omitted["presupuestoReferencia"] is None
     listed, _ = call(base, "/poas", 200, token=auditor)
     budgets = {row["id"]: row["presupuestoReferencia"] for row in listed}
     assert budgets[poa["id"]] is None
-    assert budgets[zero["id"]] == "0.00"
+    assert budgets[zero["id"]] is None
     assert budgets[omitted["id"]] is None
 
     data = {
@@ -117,8 +119,7 @@ def main():
     assert corrected["estado"] == "corregido"
     _, head = action("enviar", analyst, head["ETag"])
     _, head = action("revisar", director, head["ETag"])
-    action("aprobar", authority, head["ETag"], 403)
-    _, head = action("validar_comite", committee, head["ETag"])
+    action("validar_comite", committee, head["ETag"], 403)
     _, head = action("aprobar", authority, head["ETag"])
     action("publicar", authority, head["ETag"], 403)
     published, head = action("publicar", director, head["ETag"])
@@ -128,17 +129,18 @@ def main():
     linked_path = f"/peis/{pei_id}/poas"
     assert call(base, linked_path, 200, token=analyst)[0] == []
     call(base, "/poas", 409, "POST", {"anio": year - 1, "peiId": pei_id}, analyst)
-    reference = "999999999999.03"
-    linked, _ = call(base, "/poas", 201, "POST",
-                     {"anio": year, "peiId": pei_id, "presupuestoReferencia": reference}, analyst)
-    assert linked["peiId"] == pei_id and linked["fechaInicio"] == f"{year}-03-01"
-    assert linked["presupuestoReferencia"] == reference
-    listed, _ = call(base, "/poas", 200, token=auditor)
-    assert next(row for row in listed if row["id"] == linked["id"])["presupuestoReferencia"] == reference
+    # RF-009: cambiar de modalidad no abre otro expediente institucional del mismo año.
     call(base, "/poas", 409, "POST", {"anio": year, "peiId": pei_id}, analyst)
+    linked, _ = call(base, "/poas", 201, "POST",
+                     {"anio": year + 3, "peiId": pei_id}, analyst)
+    assert linked["peiId"] == pei_id and linked["fechaFin"] == f"{year + 3}-11-30"
+    assert linked["presupuestoReferencia"] is None
+    listed, _ = call(base, "/poas", 200, token=auditor)
+    assert next(row for row in listed if row["id"] == linked["id"])["presupuestoReferencia"] is None
+    call(base, "/poas", 409, "POST", {"anio": year + 3}, analyst)
     related, _ = call(base, linked_path, 200, token=analyst)
     assert len(related) == 1 and related[0]["id"] == linked["id"] and related[0]["evaluaciones"] == []
-    print("SRS v2: roles, corrección, carga DIGEMAPS y POA en ambas modalidades con presupuesto opcional comprobados.")
+    print("SRS v1: revisión sin comité, carga DIGEMAPS y POA en ambas modalidades sin registro de montos comprobados.")
 
 
 if __name__ == "__main__":

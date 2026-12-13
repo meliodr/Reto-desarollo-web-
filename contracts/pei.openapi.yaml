@@ -1314,9 +1314,9 @@ components:
         tipo: { type: string, enum: [ordinario, extraordinario] }
         fechaInicio: { type: string, format: date }
         fechaFin: { type: string, format: date }
-        mision: { type: string, minLength: 1, maxLength: 4000 }
-        vision: { type: string, minLength: 1, maxLength: 4000 }
-        valores: { type: string, minLength: 1, maxLength: 4000 }
+        mision: { type: string, maxLength: 4000 }
+        vision: { type: string, maxLength: 4000 }
+        valores: { type: string, maxLength: 4000 }
       description: Las fechas son ISO YYYY-MM-DD y el fin es posterior o igual al inicio. El intervalo abarca cuatro años calendario inclusivos para un plan ordinario y cinco para uno extraordinario.
     Pei:
       allOf:

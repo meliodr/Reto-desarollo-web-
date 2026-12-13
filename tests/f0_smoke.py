@@ -154,16 +154,10 @@ def check_workflow(api, draft):
         ("corregir", "04", ["corregir"]),
         ("enviar", "04", ["enviar"]),
         ("revisar", "03", ["revisar", "devolver"]),
-        ("devolver", "09", ["validar_comite", "devolver"]),
-        ("corregir", "04", ["corregir"]),
-        ("enviar", "04", ["enviar"]),
-        ("revisar", "03", ["revisar", "devolver"]),
-        ("validar_comite", "09", ["validar_comite", "devolver"]),
         ("devolver", "08", ["aprobar", "devolver"]),
         ("corregir", "04", ["corregir"]),
         ("enviar", "04", ["enviar"]),
         ("revisar", "03", ["revisar", "devolver"]),
-        ("validar_comite", "09", ["validar_comite", "devolver"]),
         ("aprobar", "08", ["aprobar", "devolver"]),
         ("publicar", "03", ["publicar"]),
     ]
@@ -181,6 +175,8 @@ def check_workflow(api, draft):
                and row["referencia"] == pei["versionId"] and row["accion"] == "UPDATE" and row["emisor"] == issuer]
     assert changes == [subject(who) for _, who, _ in sequence]
     link = {"anio": int(draft["fechaInicio"][:4]), "peiId": pei["id"]}
+    api("04", "/poas", 409, "POST", link)  # El expediente autónomo de este año ya existe.
+    link["anio"] += 1
     linked, _ = api("04", "/poas", 201, "POST", link)
     assert linked["peiId"] == pei["id"]
     api("10", "/poas", 409, "POST", link, institution=B)
@@ -192,9 +188,10 @@ def ids(rows):
 
 
 def check_isolation(api, year, draft):
-    poa_a, _ = api("04", "/poas", 201, "POST", {"anio": year, "presupuestoReferencia": "75.25"})
+    api("04", "/poas", 422, "POST", {"anio": year, "presupuestoReferencia": "75.25"})
+    poa_a, _ = api("04", "/poas", 201, "POST", {"anio": year})
     poa_b, _ = api("10", "/poas", 201, "POST", {"anio": year}, institution=B)
-    assert poa_a["presupuestoReferencia"] == "75.25" and poa_b["presupuestoReferencia"] is None
+    assert poa_a["presupuestoReferencia"] is None and poa_b["presupuestoReferencia"] is None
     for account, inst in (("04", A), ("10", B)):
         api(account, "/poas", 409, "POST", {"anio": year}, institution=inst)
 
@@ -269,6 +266,8 @@ def main():
         api("04", "/peis", 201, "POST", draft)
     print(f"F0-07: modo {args.modo} comprobado.")
     if peis and poas:
+        from calendario_srs import comprobar
+        comprobar(api, B)
         check_session(api)
         check_roles(api, args.year, draft)
         check_structure(api, draft)

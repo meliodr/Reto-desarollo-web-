@@ -120,11 +120,20 @@ app.MapGet("/api/configuracion", () => Results.Ok(new
 }));
 var api = app.MapGroup("/api/v1").RequireAuthorization("LeerPlanes");
 api.MapInstitucional();
+api.MapCalendario();
 var pei = api.MapGroup("").WithMetadata(new RequiereModulo(Pei: true));
 pei.MapEjes();
 pei.MapMapaEstrategico();
 pei.MapCatalogoPei();
-api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true)).MapPoas();
+pei.MapPeiExcel();
+pei.MapSucesion();
+var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true));
+poa.MapPoas();
+poa.MapPoaEjecucion();
+poa.MapPoaCorrecciones();
+poa.MapReprogramaciones();
+poa.MapContinuidad();
+poa.MapPoaPendientesCierre();
 pei.MapFlujoPei();
 pei.MapSeguimientoPei();
 pei.MapGet("/peis", async (bool? oficiales, PeiRepository repository, CancellationToken cancellationToken) =>

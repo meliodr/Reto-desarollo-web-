@@ -6,17 +6,24 @@
   src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2')
     format('woff2-variations');
 }
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2') format('woff2');
+}
 :root {
-  --navy: #112945;
-  --paper: #eef2f6;
-  --surface: #fff;
-  --ink: #142841;
-  --muted: #516478;
-  --blue: #164e91;
-  --line: #d4dde6;
-  --soft: #e7effa;
-  --accent: #164e91;
-  --focus: #2268b1;
+  --navy: #173936;
+  --paper: #f5f4ed;
+  --surface: #fffef9;
+  --ink: #192f2b;
+  --muted: #4d635b;
+  --blue: #216457;
+  --line: #cdd7ce;
+  --soft: #e9efe7;
+  --accent: #216457;
+  --focus: #286f61;
   font-family: 'DM Sans', Arial, sans-serif;
   color: var(--ink);
   background: var(--paper);

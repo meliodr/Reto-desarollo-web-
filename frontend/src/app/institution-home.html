@@ -1,0 +1,185 @@
+<header class="intro">
+  <div>
+    <h1>Tablero institucional</h1>
+    <p>{{ fechaHoy }}</p>
+  </div>
+  <div class="tools">
+    <select aria-label="Año del tablero" #anio [value]="year()" (change)="year.set(+anio.value)">
+      @for (y of years(); track y) {
+        <option [value]="y" [selected]="y === year()">{{ y }}</option>
+      }
+    </select>
+    <a routerLink="/calendario" class="button button-secondary">Calendario</a>
+    @if (session.canPlan()) {
+      <a class="button button-primary" routerLink="/peis/nuevo">Crear PEI</a>
+    } @else if (session.canAudit()) {
+      <a class="button button-primary" routerLink="/auditoria">Consultar auditoría</a>
+    } @else if (session.active()?.rol === 'DirectorPlanificacion' && session.poa()) {
+      <a class="button button-primary" routerLink="/poas/pendientes-de-cierre">Revisar cierres</a>
+    }
+  </div>
+</header>
+@if (estrategico()?.id === 'dea00000-0000-4000-8000-000000002026') {
+  <p class="demo">Demostración · Metas de ejemplo, avances y decisiones simulados.</p>
+}
+@if (fallo() || unavailable()) {
+  <p role="alert" class="notice notice-error">
+    No se pudieron consultar todos los datos. <button (click)="reload()">Reintentar</button>
+  </p>
+}
+@if (!session.pei() && !session.poa()) {
+  <p>Esta institución tiene los módulos de planificación deshabilitados.</p>
+} @else if (loading() || (!detalle() && !fallo())) {
+  <p role="status">Consultando planes…</p>
+} @else if (!actuales().length && !unavailable()) {
+  <section class="box">
+    <h2>No hay planes para {{ year() }}</h2>
+    <p>Selecciona otro año o abre un módulo para consultar todos los expedientes.</p>
+  </section>
+} @else if (detalle()) {
+  <div class="layout">
+    <section class="box graph">
+      <header>
+        <h2>Avance trimestral</h2>
+        <span class="sub">T{{ quarter() }} · {{ year() }}</span>
+      </header>
+      <div class="totals">
+        @if (session.pei()) {
+          <div>
+            <span class="key">PEI · Mediciones que cumplen</span
+            ><strong>{{ corte().pei === null ? '—' : corte().pei + '%' }}</strong
+            ><small>{{ corte().total }} mediciones validadas</small>
+          </div>
+        }
+        @if (session.poa()) {
+          <div>
+            <span class="key teal">POA · Actividades en verde</span
+            ><strong>{{ corte().poa === null ? '—' : corte().poa + '%' }}</strong
+            ><small>{{ estados()[0] }} de {{ corte().valores.length }} con meta</small>
+          </div>
+        }
+      </div>
+      <div class="plot" role="group" aria-label="Seleccionar trimestre">
+        <div class="scale"><span>100%</span><span>50%</span><span>0%</span></div>
+        @for (t of trimestres(); track t.q) {
+          <button
+            type="button"
+            [attr.aria-pressed]="t.q === quarter()"
+            (click)="elegido.set(t.q)"
+            [attr.aria-label]="
+              'Trimestre ' +
+              t.q +
+              ', PEI ' +
+              (t.pei === null ? 'sin datos' : t.pei + '%') +
+              ', POA ' +
+              (t.poa === null ? 'sin datos' : t.poa + '%')
+            "
+          >
+            <span class="bars">
+              @if (session.pei() && t.pei !== null) {
+                <i [style.height.%]="t.pei"></i>
+              }
+              @if (session.poa() && t.poa !== null) {
+                <i class="teal" [style.height.%]="t.poa"></i>
+              }
+              @if (t.poa === null && t.pei === null) {
+                —
+              }</span
+            ><b>T{{ t.q }}</b>
+          </button>
+        }
+      </div>
+      <small>Selecciona un trimestre. El guion indica que no hay datos evaluables.</small>
+    </section>
+    <section class="box inbox">
+      <header><h2>Por atender</h2></header>
+      @if (evidencias()) {
+        <a class="task" [routerLink]="ejecucion()"
+          ><b>{{ evidencias() }}</b
+          ><span>Evidencias por revisar<small>Consultar avances del POA</small></span></a
+        >
+      }
+      @if (pendientes().length) {
+        <a class="task" [routerLink]="ejecucion()"
+          ><b>{{ pendientes().length }}</b
+          ><span
+            >Reprogramación pendiente<small>{{ pendientes()[0].motivo }}</small></span
+          ></a
+        >
+      }
+      @for (plan of attention(); track plan.id) {
+        <a class="row" [routerLink]="plan.route">{{ plan.name }} · {{ plan.label }}</a>
+      }
+      @if (!attention().length && !pendientes().length && !evidencias()) {
+        <p>No hay solicitudes ni evidencias pendientes para este año.</p>
+      }
+      @if (session.poa()) {
+        <h3>Estado operativo · T{{ quarter() }}</h3>
+        @if (corte().valores.length) {
+          <div class="strip" aria-hidden="true">
+            @for (count of estados(); track $index) {
+              <i [style.flex]="count"></i>
+            }
+          </div>
+          @for (
+            label of ['Verde · 90% o más', 'Amarillo · 70% a menos de 90%', 'Rojo · menos de 70%'];
+            track label
+          ) {
+            <div class="level">
+              <i></i>{{ label }}<b>{{ estados()[$index] }}</b>
+            </div>
+          }
+          <small>Avance verificado sobre la meta. Vista provisional, no sustituye el cierre.</small>
+        } @else {
+          <p>Sin metas positivas en el trimestre.</p>
+        }
+      }
+    </section>
+    @if (session.poa()) {
+      <section class="box">
+        <header>
+          <h2>Próximos vencimientos</h2>
+          <small>30 días</small>
+        </header>
+        @for (a of fechas().slice(0, 4); track a.id) {
+          <a class="row" [routerLink]="operativo()?.route"
+            ><time>{{ fecha(a.fin) }}</time
+            ><span>{{ a.nombre }}</span></a
+          >
+        } @empty {
+          <p>Sin actividades que finalicen en los próximos 30 días.</p>
+        }
+        @if (operativo(); as plan) {
+          <a class="link" [routerLink]="plan.route">Ver programación del POA</a>
+        }
+      </section>
+    }
+    <section class="box">
+      <header><h2>Últimos movimientos</h2></header>
+      @for (m of movimientos(); track $index) {
+        <a class="row" [routerLink]="m.route"
+          ><span
+            ><small>{{ m.tipo }}</small
+            >{{ m.nombre }}</span
+          ><time>{{ fecha(m.fecha) }}</time></a
+        >
+      } @empty {
+        <p>No hay mediciones, avances ni solicitudes para este año.</p>
+      }
+    </section>
+  </div>
+}
+<nav class="quick" aria-label="Accesos a planes">
+  @if (session.pei()) {
+    <a routerLink="/peis">Ver todos los PEI</a>
+  }
+  @if (estrategico(); as pe) {
+    <a [routerLink]="seguimiento()">Seguimiento · {{ pe.name }}</a>
+  }
+  @if (session.poa()) {
+    <a routerLink="/poas">Ver todos los POA</a>
+  }
+  @if (operativo(); as po) {
+    <a [routerLink]="ejecucion()">Ejecución · {{ po.name }}</a>
+  }
+</nav>

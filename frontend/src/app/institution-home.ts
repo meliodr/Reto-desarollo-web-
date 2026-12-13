@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
@@ -10,6 +10,8 @@ import { poaStateLabels } from './poa/poa-state';
 interface PlanRow {
   id: string;
   versionId?: string;
+  inicio: number;
+  fin: number;
   name: string;
   detail: string;
   state: string;
@@ -25,114 +27,15 @@ interface OperationalPlan {
 const visible = (state: string) =>
   ['en_revision', 'observado', 'corregido', 'aprobado', 'consolidado'].includes(state);
 
+import { Actividad, Avance, Medicion, resumen } from './avance-tablero';
+interface Solicitud {
+  estado: string;
+  motivo: string;
+  fecha: string;
+}
 @Component({
-  imports: [RouterLink, NgTemplateOutlet],
-  template: `
-    <section class="overview-heading">
-      <div>
-        <h1>Tablero institucional</h1>
-        <p>Consulta el estado de tus planes y retoma expedientes abiertos.</p>
-        <a routerLink="/calendario">Calendario institucional</a>
-      </div>
-      @if (session.canPlan()) {
-        <a class="button button-primary" routerLink="/peis/nuevo"
-          >Crear PEI <span aria-hidden="true">↗</span></a
-        >
-      }
-    </section>
-    @if (!session.pei() && !session.poa()) {
-      <p class="panel empty-state">
-        Esta institución tiene los módulos de planificación deshabilitados.
-      </p>
-    } @else if (loading()) {
-      <p class="overview-note" role="status">Consultando planes de la institución…</p>
-    } @else {
-      <div class="overview-grid">
-        <section class="ledger" aria-labelledby="ledger-title">
-          <header>
-            <h2 id="ledger-title">Estado de los planes</h2>
-            <p>Publicación oficial y trabajo en curso</p>
-          </header>
-          @if (session.pei()) {
-            <ng-container
-              [ngTemplateOutlet]="module"
-              [ngTemplateOutletContext]="{
-                $implicit: pei(),
-                name: 'Planes estratégicos',
-                short: 'PEI',
-                url: '/peis',
-              }"
-            />
-          }
-          @if (session.poa()) {
-            <ng-container
-              [ngTemplateOutlet]="module"
-              [ngTemplateOutletContext]="{
-                $implicit: poa(),
-                name: 'Planes operativos',
-                short: 'POA',
-                url: '/poas',
-              }"
-            />
-          }
-          <footer>
-            <span><i></i> Publicados</span><span><i></i> Sin publicar</span>
-          </footer>
-        </section>
-        <section class="attention" aria-labelledby="attention-title">
-          <h2 id="attention-title">Para dar seguimiento</h2>
-          <p>Expedientes en revisión, observados o por publicar.</p>
-          @for (row of attention(); track row.route.join('/')) {
-            <a class="attention-row" [routerLink]="row.route"
-              ><span
-                ><strong>{{ row.name }}</strong
-                ><small>{{ row.detail }} · {{ row.label }}</small></span
-              ><span aria-hidden="true">↗</span></a
-            >
-          } @empty {
-            <p class="quiet">
-              {{
-                unavailable()
-                  ? 'La consulta está incompleta.'
-                  : 'No hay expedientes en estos estados.'
-              }}
-            </p>
-          }
-          @if (officialPei(); as plan) {
-            <h3 class="official-heading">Versión oficial disponible</h3>
-            <a class="attention-row" [routerLink]="['/peis', plan.id, 'versiones', plan.versionId]">
-              <span><strong>{{ plan.name }}</strong><small>Consultar versión publicada</small></span>
-              <span aria-hidden="true">↗</span>
-            </a>
-          }
-        </section>
-      </div>
-      @if (unavailable()) {
-        <p class="notice notice-error" role="alert">
-          No se pudieron consultar todos los planes.
-          <button class="button button-secondary" (click)="reload()">Reintentar</button>
-        </p>
-      }
-    }
-    <ng-template #module let-rows let-name="name" let-short="short" let-url="url">
-      <div class="ledger-row">
-        <div class="ledger-label">
-          <span class="module-code">{{ short }}</span
-          ><a [routerLink]="url">{{ name }} <span aria-hidden="true">↗</span></a>
-        </div>
-        @if (rows !== null) {
-          <div class="ledger-count">
-            <strong>{{ published(rows) }}</strong><span> de {{ rows.length }} publicados</span>
-          </div>
-          <div class="ledger-track" aria-hidden="true">
-            <i [style.width.%]="rows.length ? (published(rows) * 100) / rows.length : 0"></i>
-          </div>
-        } @else {
-          <p>No disponible</p>
-        }
-      </div>
-    </ng-template>
-  `,
+  imports: [RouterLink],
+  templateUrl: './institution-home.html',
   styleUrl: './institution-home.css',
 })
 export class InstitutionHome {
@@ -146,15 +49,134 @@ export class InstitutionHome {
   readonly unavailable = computed(
     () => (this.session.pei() && !this.pei()) || (this.session.poa() && !this.poa()),
   );
-  readonly officialPei = computed(() => this.pei()?.find((row) => row.state === 'publicado'));
-  readonly attention = computed(() =>
-    [...(this.pei() ?? []), ...(this.poa() ?? [])].filter((row) => visible(row.state)).slice(0, 6),
+  readonly hoy = new Date();
+  readonly year = signal(this.hoy.getFullYear());
+  readonly fechaHoy = this.hoy.toLocaleDateString('es-DO', { dateStyle: 'full' });
+  readonly fechaCorta = new Intl.DateTimeFormat('es-DO', { day: '2-digit', month: 'short' });
+  fecha(value: string) {
+    return this.fechaCorta.format(new Date(value.length === 10 ? value + 'T00:00:00' : value));
+  }
+  readonly elegido = signal<number | null>(null);
+  readonly quarter = computed(() => {
+    const ultimo = this.year() === this.hoy.getFullYear() ? Math.floor(this.hoy.getMonth() / 3) : 4;
+    return (
+      this.elegido() ??
+      this.trimestres()
+        .filter((t) => t.q <= ultimo && (t.pei !== null || t.poa !== null))
+        .at(-1)?.q ??
+      Math.min(4, ultimo + 1)
+    );
+  });
+  readonly planes = computed(() => [...(this.pei() ?? []), ...(this.poa() ?? [])]);
+  readonly years = computed(() =>
+    [
+      ...new Set([
+        this.hoy.getFullYear(),
+        ...this.planes().flatMap((p) =>
+          Array.from({ length: Math.min(5, p.fin - p.inicio + 1) }, (_, i) => p.inicio + i),
+        ),
+      ]),
+    ].sort((a, b) => b - a),
   );
+  readonly actuales = computed(() =>
+    this.planes().filter((p) => p.inicio <= this.year() && p.fin >= this.year()),
+  );
+  readonly attention = computed(() => this.actuales().filter((p) => visible(p.state)));
+  readonly estrategico = computed(() =>
+    this.actuales().find((p) => p.versionId && p.state === 'publicado'),
+  );
+  readonly operativo = computed(() =>
+    this.actuales().find(
+      (p) => !p.versionId && ['publicado', 'en_ejecucion', 'cerrado'].includes(p.state),
+    ),
+  );
+  readonly seguimiento = computed(() => [
+    '/peis',
+    this.estrategico()?.id,
+    'versiones',
+    this.estrategico()?.versionId,
+    'seguimiento',
+  ]);
+  readonly ejecucion = computed(() => ['/poas', this.operativo()?.id, 'ejecucion']);
+  readonly detalle = signal<{
+    mediciones: Medicion[];
+    actividades: Actividad[];
+    avances: Avance[];
+    solicitudes: Solicitud[];
+  } | null>(null);
+  readonly fallo = signal(false);
+  readonly trimestres = computed(() => {
+    const d = this.detalle();
+    return [1, 2, 3, 4].map((q) =>
+      resumen(d?.actividades ?? [], d?.avances ?? [], d?.mediciones ?? [], this.year(), q),
+    );
+  });
+  readonly corte = computed(() => this.trimestres()[this.quarter() - 1]);
+  readonly estados = computed(() => {
+    const valores = this.corte().valores;
+    return [
+      valores.filter((v) => v >= 90).length,
+      valores.filter((v) => v >= 70 && v < 90).length,
+      valores.filter((v) => v < 70).length,
+    ];
+  });
+  readonly pendientes = computed(
+    () =>
+      this.detalle()?.solicitudes.filter((x) =>
+        ['solicitada', 'remitida', 'aprobada'].includes(x.estado),
+      ) ?? [],
+  );
+  readonly evidencias = computed(
+    () =>
+      this.detalle()
+        ?.avances.flatMap((a) => a.evidencias)
+        .filter((e) => e.estado === 'presentada').length ?? 0,
+  );
+  readonly fechas = computed(() => {
+    const hoy = new Date(this.hoy.getFullYear(), this.hoy.getMonth(), this.hoy.getDate());
+    const fin = new Date(hoy);
+    fin.setDate(fin.getDate() + 30);
+    return (this.detalle()?.actividades ?? [])
+      .filter((a) => {
+        const fecha = new Date(a.fin + 'T00:00:00');
+        return fecha >= hoy && fecha <= fin;
+      })
+      .sort((a, b) => a.fin.localeCompare(b.fin));
+  });
+  readonly movimientos = computed(() => {
+    const d = this.detalle();
+    if (!d) return [];
+    return [
+      ...d.mediciones
+        .filter((m) => Number(m.fin.slice(0, 4)) === this.year())
+        .map((m) => ({
+          fecha: m.registradaEn,
+          tipo: 'Medición PEI',
+          nombre: m.indicador,
+          route: this.seguimiento(),
+        })),
+      ...d.avances.map((a) => ({
+        fecha: a.registradaEn,
+        tipo: 'Avance POA',
+        nombre: d.actividades.find((x) => x.id === a.actividadId)?.nombre ?? 'Actividad',
+        route: this.ejecucion(),
+      })),
+      ...d.solicitudes.map((x) => ({
+        fecha: x.fecha,
+        tipo: 'Reprogramación',
+        nombre: x.motivo,
+        route: this.ejecucion(),
+      })),
+    ]
+      .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha))
+      .slice(0, 4);
+  });
 
   constructor() {
     effect((cleanup) => {
       const active = this.session.active();
       this.retry();
+
       this.pei.set(null);
       this.poa.set(null);
       if (!active) return;
@@ -166,6 +188,8 @@ export class InstitutionHome {
                 rows.map((x) => ({
                   id: x.id,
                   versionId: x.versionId,
+                  inicio: Number(x.fechaInicio.slice(0, 4)),
+                  fin: Number(x.fechaFin.slice(0, 4)),
                   name: x.nombre,
                   detail: 'PEI',
                   state: x.estado,
@@ -182,6 +206,8 @@ export class InstitutionHome {
                 rows.map((x) => ({
                   id: x.id,
                   name: `POA ${x.anio}`,
+                  inicio: x.anio,
+                  fin: x.anio,
                   detail: x.peiNombre ?? 'POA autónomo',
                   state: x.estado,
                   label: poaStateLabels[x.estado] ?? x.estado,
@@ -198,9 +224,38 @@ export class InstitutionHome {
       });
       cleanup(() => request.unsubscribe());
     });
-  }
-  published(rows: PlanRow[]) {
-    return rows.filter((x) => ['publicado', 'en_ejecucion', 'cerrado'].includes(x.state)).length;
+
+    effect((cleanup) => {
+      const pe = this.estrategico(),
+        po = this.operativo();
+      this.retry();
+      this.session.active();
+      this.elegido.set(null);
+      this.detalle.set(null);
+      this.fallo.set(false);
+      if (this.loading()) return;
+      const url = `/api/v1/poas/${po?.id}`;
+      const sub = forkJoin({
+        mediciones: pe
+          ? this.http.get<Medicion[]>(`/api/v1/pei-versiones/${pe.versionId}/seguimiento`)
+          : of([]),
+        programa: po
+          ? this.http.get<{ actividades: Actividad[] }>(url + '/programacion')
+          : of({ actividades: [] }),
+        ejec: po ? this.http.get<{ avances: Avance[] }>(url + '/ejecucion') : of({ avances: [] }),
+        solicitudes: po ? this.http.get<Solicitud[]>(url + '/reprogramaciones') : of([]),
+      }).subscribe({
+        next: ({ mediciones, programa, ejec, solicitudes }) =>
+          this.detalle.set({
+            mediciones,
+            actividades: programa.actividades,
+            avances: ejec.avances,
+            solicitudes,
+          }),
+        error: () => this.fallo.set(true),
+      });
+      cleanup(() => sub.unsubscribe());
+    });
   }
   reload() {
     this.retry.update((x) => x + 1);

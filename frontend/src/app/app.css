@@ -10,7 +10,7 @@
   min-height: 100dvh;
   background: var(--navy);
   border: 0;
-  color: #f5fbf6;
+  color: #f5f6ff;
 }
 .institutional-header-inner {
   min-height: 100dvh;
@@ -29,14 +29,14 @@
   width: 38px;
   height: 38px;
   flex: none;
-  color: #cce7bd;
+  color: #d6daff;
 }
 .brand > span:last-child {
   font-size: 22px;
   letter-spacing: -0.035em;
 }
 .brand small {
-  color: #d1e3da;
+  color: #c3cdea;
   font-size: 11.5px;
   margin-top: 2px;
 }
@@ -52,7 +52,7 @@
   border-radius: 10px;
   gap: 10px;
   padding: 10px 11px;
-  color: #e0eee7;
+  color: #e3e8ff;
 }
 .institutional-nav-link svg {
   width: 17px;
@@ -65,11 +65,11 @@
   flex: none;
 }
 .institutional-nav-link:hover {
-  background: #244e46;
+  background: #293964;
 }
 .institutional-nav-link.selected {
-  background: #cce7bd;
-  color: #173936;
+  background: #d6daff;
+  color: #172447;
   font-weight: 750;
 }
 .institutional-header :focus-visible {
@@ -77,19 +77,19 @@
 }
 .institutional-header nav button {
   align-self: start;
-  margin: 22px 0 0 3px;
+  margin: 28px 0 0 3px;
   background: transparent;
-  border-color: #77938a;
-  color: #ecf5ee;
+  border-color: #8796bb;
+  color: #f4f6ff;
 }
 .institutional-header nav button:hover {
-  background: #244e46;
+  background: #293964;
 }
 .workspace {
   min-height: 100dvh;
 }
 main {
-  padding: clamp(25px, 4vw, 54px) clamp(23px, 4vw, 56px) 50px;
+  padding: clamp(20px, 2vw, 32px) clamp(22px, 3vw, 46px) 50px;
 }
 .footer {
   font-size: 12px;
@@ -161,7 +161,7 @@ main {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 0.85rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.15rem;
   color: var(--muted);
   font-size: 0.9rem;
 }

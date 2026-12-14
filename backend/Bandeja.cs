@@ -18,6 +18,8 @@ internal static class Bandeja
             consultas.Add(PlanesPoa);
             consultas.Add(Productos);
             consultas.Add(Calendario);
+            consultas.Add(CambiosParticipacion);
+            consultas.Add(ConformidadesParticipacion);
             if (activa.Modulos.Pei) consultas.Add(Vinculos);
         }
         if (activa.Modulos.Pei)
@@ -116,6 +118,22 @@ internal static class Bandeja
           END accion,x.nombre detalle,'/poas/'||p.id ruta FROM sisplan.poa_producto_flujo f
         JOIN sisplan.poa_producto x ON f.producto_id=x.id JOIN sisplan.poa p ON p.id=x.poa_id
         WHERE p.estado IN ('borrador','observado','formulacion')
+        """;
+
+    // RF-020: el Director del producto decide cuando ya no falta conformidad de otra unidad.
+    private const string CambiosParticipacion = """
+        SELECT c.id,c.presentada_en::date fecha,CASE WHEN @rol='DirectorArea' AND c.estado='presentada'
+            AND (c.dependencia_origen IS NULL OR c.dependencia_origen=p.dependencia_id OR c.conformidad='conforme')
+          THEN 'Decidir cambio de participantes' END accion,
+          'POA '||p.anio||' · '||(c.contexto->>'producto') detalle,'/poas/'||p.id ruta
+        FROM sisplan.poa_participacion_cambio c JOIN sisplan.poa p ON p.id=c.poa_id
+        """;
+
+    // El Director de la unidad de procedencia no ve el POA; la función solo expone lo necesario para decidir.
+    private const string ConformidadesParticipacion = """
+        SELECT id,fecha::date fecha,'Dar conformidad de participación' accion,
+          'POA '||anio||' · '||area||' · '||producto detalle,'/poas/conformidades' ruta
+        FROM sisplan.conformidades_participacion()
         """;
 
     private const string Vinculos = """

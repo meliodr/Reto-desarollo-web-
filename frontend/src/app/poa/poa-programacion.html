@@ -52,6 +52,13 @@
             }
           }
           <p>Presupuesto: Por definir</p>
+          @if (product.estado === 'aprobado_tecnico') {
+            <sisplan-cambios-participacion [url]="url()" [productoId]="product.id" [producto]="product.nombre"
+              [actividades]="actividadesDe(product.id)" [cambios]="detail.cambiosParticipacion"
+              [participantes]="detail.participantesVigentes" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
+              [puedeSolicitar]="session.canFormulatePoa()" [puedeDecidir]="puedeDecidirParticipacion()"
+              (cambiada)="participacionCambiada($event)" />
+          }
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
@@ -65,7 +72,7 @@
                 }
               </details>
               <sisplan-participaciones [url]="url()" [etag]="etag()" [actividadId]="activity.id" [actividad]="activity.nombre"
-                [participaciones]="detail.participaciones" [involucrados]="detail.involucrados"
+                [participaciones]="detail.participaciones" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
                 [editable]="editable() && ['borrador','observado'].includes(product.estado)"
                 (cambiada)="participacionCambiada($event)" />
               @if (editable()) {

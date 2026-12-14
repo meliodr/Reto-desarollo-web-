@@ -645,7 +645,7 @@ paths:
                     producto: { type: string }
                     puedeAvanzar: { type: boolean }
                     puedeEvidenciar: { type: boolean }
-                    responsabilidad: { type: [string, 'null'], description: Responsabilidad autorizada (RF-019); nula en asignaciones anteriores }
+                    responsabilidad: { type: [string, 'null'], description: 'Responsabilidad autorizada (RF-019); nula en asignaciones anteriores' }
                     avances: { type: array, items: { type: object } }
   /bandeja:
     parameters:
@@ -924,6 +924,109 @@ paths:
         '409': { description: Ya retirada o producto fuera de borrador u observado }
         '412': { description: El ETag corresponde a una revisión anterior }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/participaciones/cambios:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Solicitar agregar, sustituir o retirar un involucrado de un producto aprobado (RF-020)
+      description: No cambia la participación hasta que el Director de Área la aplica. Si la persona procede de otra unidad, su Director registra antes la conformidad.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CambioParticipacionEntrada' }
+      responses:
+        '201': { description: Solicitud presentada sobre la versión aprobada vigente }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Producto fuera del ámbito activo }
+        '409': { description: 'Producto no aprobado, persona ya incorporada o solicitud en trámite para la misma persona' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/participaciones/cambios/{cambio}/retiro:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: cambio, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Retirar la solicitud propia antes de su resolución
+      responses:
+        '200': { description: Solicitud retirada sin efectos }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: Ya resuelta o presentada por otra persona }
+  /poas/{id}/participaciones/cambios/{cambio}/decision:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: cambio, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: El Director de Área del producto aplica o rechaza el cambio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [aplicar], properties: { aplicar: { type: boolean }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+      responses:
+        '200': { description: Cambio aplicado sobre la versión vigente o rechazado con motivo }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Solicitud fuera del ámbito del Director }
+        '409': { description: 'Ya resuelta, falta conformidad, versión posterior o participación modificada' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /conformidades-participacion:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Propuestas y cambios de participantes de otra unidad que esperan la conformidad del Director de la unidad de procedencia
+      responses:
+        '200':
+          description: Solo los datos necesarios para decidir; el POA ajeno sigue fuera del ámbito
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [objeto, id, fecha, anio, area, producto, actividades, tipo]
+                  properties:
+                    objeto: { enum: [propuesta, cambio] }
+                    id: { type: string, format: uuid }
+                    fecha: { type: string, format: date-time }
+                    anio: { type: integer }
+                    area: { type: string }
+                    producto: { type: string }
+                    actividades: { type: string }
+                    tipo: { enum: [agregar, sustituir, retirar] }
+                    persona: { type: [string, 'null'] }
+                    saliente: { type: [string, 'null'] }
+                    responsabilidad: { type: [string, 'null'] }
+                    justificacion: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /conformidades-participacion/{objeto}/{expediente}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: objeto, in: path, required: true, schema: { enum: [propuesta, cambio] } }
+      - { name: expediente, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Registrar o denegar la conformidad de la unidad de procedencia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [conforme], properties: { conforme: { type: boolean }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+      responses:
+        '200': { description: Conformidad registrada en el mismo expediente }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente ajeno a la unidad o ya resuelto }
+        '422': { $ref: '#/components/responses/Validacion' }
   /pei-versiones/{versionId}/seguimiento:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1036,24 +1139,53 @@ components:
         fin: { type: string, format: date }
     PropuestaParticipacionEntrada:
       type: object
-      required: [actividadId, emisor, sujeto, responsabilidad, avanzar, evidenciar]
+      required: [actividadId, emisor, sujeto, responsabilidad, avanzar, evidenciar, unidadOrigenId]
       properties:
+        unidadOrigenId: { type: string, format: uuid, description: 'Unidad de procedencia; si difiere del área del POA exige conformidad (RF-020)' }
         actividadId: { type: string, format: uuid }
         emisor: { type: string, maxLength: 2048 }
         sujeto: { type: string, maxLength: 255 }
         responsabilidad: { type: string, minLength: 1, maxLength: 500 }
         avanzar: { type: boolean, description: Atribución expresa para registrar avances }
         evidenciar: { type: boolean, description: Atribución expresa para aportar evidencias }
+    CambioParticipacionEntrada:
+      type: object
+      required: [productoId, tipo, actividades, justificacion]
+      properties:
+        productoId: { type: string, format: uuid }
+        tipo: { enum: [agregar, sustituir, retirar] }
+        entrante: { type: [object, 'null'], required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+        saliente: { type: [object, 'null'], required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+        unidadOrigenId: { type: [string, 'null'], format: uuid }
+        responsabilidad: { type: [string, 'null'], maxLength: 500 }
+        avanzar: { type: boolean }
+        evidenciar: { type: boolean }
+        actividades: { type: array, minItems: 1, maxItems: 200, uniqueItems: true, items: { type: string, format: uuid } }
+        justificacion: { type: string, minLength: 1, maxLength: 1000 }
     ProgramacionPoa:
       type: object
-      required: [plan, productos, actividades, historial, responsables, participaciones, involucrados]
+      required: [plan, productos, actividades, historial, responsables, participaciones, involucrados, unidades, cambiosParticipacion, participantesVigentes]
       properties:
+        unidades:
+          type: array
+          items: { type: object, required: [id, nombre], properties: { id: { type: string, format: uuid }, nombre: { type: string } } }
+        cambiosParticipacion:
+          type: array
+          description: 'Solicitudes de RF-020 con conformidad y decisión'
+          items: { type: object, required: [id, productoId, versionId, tipo, estado, actividades, justificacion] }
+        participantesVigentes:
+          type: array
+          description: 'Participaciones de la versión aprobada vigente de cada producto, activas o retiradas'
+          items: { type: object, required: [actividadId, versionId, persona, avanzar, evidenciar, activa] }
         participaciones:
           type: array
           items:
             type: object
-            required: [id, actividadId, persona, responsabilidad, avanzar, evidenciar, estado, propuestaPor, propuestaEn, decididaPor, decididaEn]
+            required: [id, actividadId, persona, responsabilidad, avanzar, evidenciar, estado, propuestaPor, propuestaEn, decididaPor, decididaEn, unidadOrigenId, requiereConformidad, conformidad]
             properties:
+              unidadOrigenId: { type: [string, 'null'], format: uuid }
+              requiereConformidad: { type: boolean }
+              conformidad: { type: [object, 'null'], required: [estado, por, en], properties: { estado: { enum: [conforme, denegada] }, por: { type: string }, en: { type: string, format: date-time }, motivo: { type: [string, 'null'] } } }
               id: { type: string, format: uuid }
               actividadId: { type: string, format: uuid }
               persona: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }

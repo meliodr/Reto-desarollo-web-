@@ -57,6 +57,11 @@ internal static partial class PoaProgramacionEndpoints
         plans.MapPost("/productos/{producto:guid}/transiciones", ProductTransitionAsync).RequireAuthorization("TransitarPoa");
         plans.MapPost("/participaciones", ProposeParticipationAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/participaciones/{participacion:guid}/retiro", WithdrawParticipationAsync).RequireAuthorization("FormularPoa");
+        plans.MapPost("/participaciones/cambios", RequestChangeAsync).RequireAuthorization("FormularPoa");
+        plans.MapPost("/participaciones/cambios/{cambio:guid}/retiro", WithdrawChangeAsync).RequireAuthorization("FormularPoa");
+        plans.MapPost("/participaciones/cambios/{cambio:guid}/decision", DecideChangeAsync).RequireAuthorization("DecidirParticipacion");
+        api.MapGet("/conformidades-participacion", PendingConformitiesAsync).RequireAuthorization("DecidirParticipacion");
+        api.MapPost("/conformidades-participacion/{objeto}/{expediente:guid}", DecideConformityAsync).RequireAuthorization("DecidirParticipacion");
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
     }
 
@@ -95,6 +100,9 @@ internal static partial class PoaProgramacionEndpoints
         var responsables = new List<Responsable>();
         var participaciones = new List<Participation>();
         var involucrados = new List<Responsable>();
+        var unidades = new List<Unit>();
+        var cambiosParticipacion = new List<object>();
+        var participantesVigentes = new List<object>();
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
@@ -122,10 +130,20 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 involucrados.Add(new(reader.GetString(0), reader.GetString(1)));
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                unidades.Add(new(reader.GetGuid(0), reader.GetString(1)));
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                cambiosParticipacion.Add(ReadChange(reader));
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                participantesVigentes.Add(ReadCurrentParticipant(reader));
         }
         await transaction.CommitAsync(ct);
         response.Headers.ETag = plan.ETag;
-        return Results.Ok(new { plan, productos, actividades, historial, responsables, composiciones, participaciones, involucrados });
+        return Results.Ok(new { plan, productos, actividades, historial, responsables, composiciones, participaciones, involucrados,
+            unidades, cambiosParticipacion, participantesVigentes });
     }
 
     private static async Task<IResult> AssignAreaAsync(Guid id, AreaInput input, HttpRequest request,

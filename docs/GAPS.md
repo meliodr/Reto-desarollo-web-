@@ -33,8 +33,8 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-016 Publicación del PEI | Parcial | `backend/FlujoPeiRepository.cs`, `tests/f1_publicacion.py` | Distinguir «aprobada pendiente» de «oficial» en todos los casos. |
 | RF-017 Evaluación estratégica | Parcial | `backend/SeguimientoPeiEndpoints.cs` | Cierre final con lecciones y riesgos. Evaluaciones de medio término y anual opcionales. |
 | RF-018 Formulación individual | Parcial | `backend/PoaProductoFlujo.cs` (`remitir` por producto), `tests/producto_individual.py` | Campos de captura de la tabla p.6 (indicador operativo, tareas). |
-| RF-019 Participación inicial | Hecho | `backend/PoaParticipacionPropuesta.cs`, `Migrations/0048_propuesta_participacion.sql`, `frontend/src/app/poa/poa-participaciones.ts`, `tests/participacion_srs.py` | El responsable propone por API y el Director de Área autoriza al elevar; la participación nace con la versión aprobada. La conformidad de otra unidad se cubre con RF-020. |
-| RF-020 Cambio de participantes | **Falta** | — | Solicitud para agregar, sustituir o retirar en un producto aprobado, con conformidad de otra unidad (también aplicable a la propuesta inicial) y aplicación autorizada. |
+| RF-019 Participación inicial | Hecho | `backend/PoaParticipacionPropuesta.cs`, `Migrations/0048_propuesta_participacion.sql`, `0049_cambio_participantes.sql`, `frontend/src/app/poa/poa-participaciones.ts`, `tests/participacion_srs.py` | — (la propuesta declara la unidad de procedencia; si es otra unidad, su Director da la conformidad antes de elevar). |
+| RF-020 Cambio de participantes | Hecho | `backend/PoaCambioParticipantes.cs`, `Migrations/0049_cambio_participantes.sql`, `frontend/src/app/poa/poa-cambios-participacion.ts`, `conformidades-participacion.ts`, `tests/cambio_participantes_srs.py` | — (decisión del equipo: se aplica sobre la versión aprobada vigente, sin nueva versión; una versión posterior obliga a presentar de nuevo). |
 | RF-021 Presupuesto visible | Parcial | `frontend/src/app/poa/poa-list.ts`, `poa-list.spec.ts` | Prueba HTTP de rechazo de montos en el árbol actual. |
 | RF-022 Programación y cronograma | Parcial | `backend/PoaProgramacionEndpoints.cs`, `Migrations/0017`, `0041` | Validar por regla de indicador (cobertura, tasa, valor final). |
 | RF-023 Revisión del producto | Parcial | `backend/PoaProductoFlujo.cs` (remitir/elevar/aprobar_tecnico/observar/rechazar) | Exclusión del rechazado de la consolidación, probada. |
@@ -65,7 +65,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-048 Semáforo y acción correctiva | Hecho | `tests/semaforo_srs.py`, `tests/producto_individual.py` | — |
 | RF-049 Consolidación anual | Parcial | `Migrations/0024_cierre_anual.sql`, `tests/producto_individual.py` | Reprogramaciones y regularizaciones posteriores al año. |
 | RF-050 Consulta según responsabilidad | Parcial | `backend/Participacion.cs`, `tests/involucrado_srs.py`, `tests/participacion_srs.py` | La participación ya se asigna por API (RF-019). Faltan conteos e historiales por ámbito en toda la tabla p.13. |
-| RF-051 Bandeja de trabajo | Parcial | `backend/Bandeja.cs`, `frontend/src/app/institution-home.ts` | Pendientes de las solicitudes nuevas (RF-020/029/033) a medida que existan. |
+| RF-051 Bandeja de trabajo | Parcial | `backend/Bandeja.cs`, `frontend/src/app/institution-home.ts` | Incluye ya cambios de participantes y conformidades (RF-020). Faltan los pendientes de RF-029/033 cuando existan. |
 | RF-052 Auditoría de operaciones | Parcial | `GET /auditoria`, `frontend/src/app/auth/auditoria.ts` | Vincular solicitud, decisión y versiones en cada evento funcional. |
 | RF-053 Reprogramación | Hecho | `PoaReprogramaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/reprogramacion_srs.py` | Concurrencia entre productos (RF-032). |
 | RF-054 Continuidad entre años | Hecho | `backend/PoaContinuidad.cs`, `tests/continuidad_srs.py` | — |
@@ -78,7 +78,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |
 | RF-062 Validación previa | Parcial | idem | Conciliación entre planes (eje con otro nombre → RF-036). |
 
-**Resumen:** 12 hechos, 41 parciales y 9 faltantes (RF-015, 020, 029, 031, 032, 033, 035, 036, 041). RF-030 queda parcial porque solo cubre la reprogramación.
+**Resumen:** 13 hechos, 41 parciales y 8 faltantes (RF-015, 029, 031, 032, 033, 035, 036, 041). RF-030 queda parcial porque solo cubre la reprogramación.
 
 ## Requisitos no funcionales
 

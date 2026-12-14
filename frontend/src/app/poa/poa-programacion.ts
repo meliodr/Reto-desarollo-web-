@@ -7,7 +7,8 @@ import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
 import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
-import { Participacion, PoaParticipaciones, Persona } from './poa-participaciones';
+import { Participacion, PoaParticipaciones, Persona, Unidad } from './poa-participaciones';
+import { CambioParticipacion, ParticipanteVigente, PoaCambiosParticipacion } from './poa-cambios-participacion';
 
 interface Responsable {
   emisor: string;
@@ -44,6 +45,9 @@ interface Programacion {
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
   participaciones: Participacion[];
   involucrados: Persona[];
+  unidades: Unidad[];
+  cambiosParticipacion: CambioParticipacion[];
+  participantesVigentes: ParticipanteVigente[];
 }
 
 interface Organizacion {
@@ -74,7 +78,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones],
+  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -82,7 +86,7 @@ type Action = keyof typeof actions;
 export class PoaProgramacion {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly session = inject(Session);
+  protected readonly session = inject(Session);
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
   private readonly refresh = signal(0);
@@ -286,6 +290,12 @@ export class PoaProgramacion {
       'Actividad guardada.',
       () => this.discardActivity(),
     );
+  }
+
+  readonly puedeDecidirParticipacion = computed(() => this.session.active()?.rol === 'DirectorArea');
+
+  actividadesDe(productoId: string) {
+    return (this.data()?.actividades ?? []).filter((a) => a.productoId === productoId).map(({ id, nombre }) => ({ id, nombre }));
   }
 
   participacionCambiada(mensaje: string) {

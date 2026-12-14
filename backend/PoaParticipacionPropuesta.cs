@@ -8,22 +8,30 @@ namespace Sisplan.Api;
 internal static partial class PoaProgramacionEndpoints
 {
     private sealed record ParticipationInput(Guid ActividadId, string? Emisor, string? Sujeto, string? Responsabilidad,
-        bool Avanzar, bool Evidenciar);
+        bool Avanzar, bool Evidenciar, Guid? UnidadOrigenId = null);
+    private sealed record Conformity(string Estado, string Por, DateTime En, string? Motivo);
     private sealed record Participation(Guid Id, Guid ActividadId, Responsable Persona, string Responsabilidad,
         bool Avanzar, bool Evidenciar, string Estado, string PropuestaPor, DateTime PropuestaEn,
-        string? DecididaPor, DateTime? DecididaEn);
+        string? DecididaPor, DateTime? DecididaEn, Guid? UnidadOrigenId, bool RequiereConformidad, Conformity? Conformidad);
+    private sealed record Unit(Guid Id, string Nombre);
 
     private const string ParticipationsSql = """
         SELECT id, actividad_id, emisor, sujeto, responsabilidad, avanzar, evidenciar, estado,
-               propuesta_por, propuesta_en, decidida_por, decidida_en
+               propuesta_por, propuesta_en, decidida_por, decidida_en, dependencia_origen,
+               dependencia_origen IS DISTINCT FROM @area AND dependencia_origen IS NOT NULL,
+               conformidad, conformidad_por, conformidad_en, conformidad_motivo
         FROM sisplan.poa_participacion_propuesta WHERE poa_id=@id ORDER BY propuesta_en, id;
         SELECT emisor, sujeto FROM sisplan.involucrados_poa();
-        """;
+        SELECT id, nombre FROM sisplan.unidades_activas();
+        """ + ChangesSql;
 
     private static Participation ReadParticipation(NpgsqlDataReader reader) => new(
         reader.GetGuid(0), reader.GetGuid(1), new(reader.GetString(2), reader.GetString(3)), reader.GetString(4),
         reader.GetBoolean(5), reader.GetBoolean(6), reader.GetString(7), reader.GetString(8), reader.GetDateTime(9),
-        reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetDateTime(11));
+        reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetDateTime(11),
+        reader.IsDBNull(12) ? null : reader.GetGuid(12), reader.GetBoolean(13),
+        reader.IsDBNull(14) ? null : new(reader.GetString(14), reader.GetString(15), reader.GetDateTime(16),
+            reader.IsDBNull(17) ? null : reader.GetString(17)));
 
     private static async Task<IResult> ProposeParticipationAsync(Guid id, ParticipationInput input, HttpRequest request,
         HttpResponse response, SesionInstitucional source, CancellationToken ct)
@@ -33,6 +41,8 @@ internal static partial class PoaProgramacionEndpoints
             return FieldError("persona", "Selecciona una persona con acceso de Involucrado.");
         if (input.Responsabilidad?.Trim() is not { Length: > 0 and <= 500 } responsabilidad || responsabilidad.Contains('\0'))
             return FieldError("responsabilidad", "Describe la responsabilidad en hasta 500 caracteres.");
+        if (input.UnidadOrigenId is not { } origen)
+            return FieldError("unidadOrigenId", "Indica la unidad de procedencia de la persona.");
 
         await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
@@ -48,7 +58,9 @@ internal static partial class PoaProgramacionEndpoints
             SELECT EXISTS(SELECT FROM sisplan.involucrados_poa() WHERE emisor=@emisor AND sujeto=@sujeto);
             SELECT EXISTS(SELECT FROM sisplan.poa_participacion_propuesta WHERE actividad_id=@actividad
                 AND emisor=@emisor AND sujeto=@sujeto AND estado<>'retirada');
+            SELECT EXISTS(SELECT FROM sisplan.unidades_activas() WHERE id=@origen);
             """, source.Conexion, transaction);
+        command.Parameters.AddWithValue("origen", origen);
         command.Parameters.AddWithValue("actividad", input.ActividadId);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("emisor", emisor);
@@ -65,12 +77,15 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct); await reader.ReadAsync(ct);
             if (reader.GetBoolean(0))
                 return Conflict("La persona ya tiene una propuesta vigente en esta actividad.");
+            await reader.NextResultAsync(ct); await reader.ReadAsync(ct);
+            if (!reader.GetBoolean(0))
+                return FieldError("unidadOrigenId", "Elige una unidad activa de esta institución.");
         }
 
         var participation = Guid.NewGuid();
         command.CommandText = """
-            INSERT INTO sisplan.poa_participacion_propuesta(id, poa_id, actividad_id, emisor, sujeto, responsabilidad, avanzar, evidenciar)
-            VALUES (@propuesta, @id, @actividad, @emisor, @sujeto, @responsabilidad, @avanzar, @evidenciar)
+            INSERT INTO sisplan.poa_participacion_propuesta(id, poa_id, actividad_id, emisor, sujeto, responsabilidad, avanzar, evidenciar, dependencia_origen)
+            VALUES (@propuesta, @id, @actividad, @emisor, @sujeto, @responsabilidad, @avanzar, @evidenciar, @origen)
             """;
         command.Parameters.AddWithValue("propuesta", participation);
         command.Parameters.AddWithValue("responsabilidad", responsabilidad);
@@ -124,6 +139,16 @@ internal static partial class PoaProgramacionEndpoints
         cmd.Parameters.AddWithValue("producto", producto);
         if (await cmd.ExecuteScalarAsync(ct) is true)
             return Conflict("Una persona propuesta ya no tiene acceso activo de Involucrado. Pide retirar la propuesta antes de elevar.");
+        // RF-020: una persona de otra unidad requiere la conformidad de su Director antes de autorizarse.
+        cmd.CommandText = """
+            SELECT EXISTS(SELECT FROM sisplan.poa_participacion_propuesta pr JOIN sisplan.poa_actividad a ON a.id=pr.actividad_id
+                JOIN sisplan.poa p ON p.id=pr.poa_id
+                WHERE pr.poa_id=@poa AND a.producto_id=@producto AND pr.estado='propuesta'
+                  AND pr.dependencia_origen IS NOT NULL AND pr.dependencia_origen IS DISTINCT FROM p.dependencia_id
+                  AND pr.conformidad IS DISTINCT FROM 'conforme')
+            """;
+        if (await cmd.ExecuteScalarAsync(ct) is true)
+            return Conflict("Falta la conformidad de la unidad de procedencia de una persona propuesta, o fue denegada.");
         cmd.CommandText = """
             UPDATE sisplan.poa_participacion_propuesta pr SET estado='autorizada', decidida_por=current_setting('sisplan.sujeto'),
                 decidida_en=now(), revision=pr.revision+1

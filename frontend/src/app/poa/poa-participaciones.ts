@@ -3,6 +3,8 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 
 export interface Persona { emisor: string; sujeto: string }
+export interface Unidad { id: string; nombre: string }
+export interface Conformidad { estado: 'conforme' | 'denegada'; por: string; en: string; motivo: string | null }
 export interface Participacion {
   id: string;
   actividadId: string;
@@ -15,6 +17,9 @@ export interface Participacion {
   propuestaEn: string;
   decididaPor: string | null;
   decididaEn: string | null;
+  unidadOrigenId: string | null;
+  requiereConformidad: boolean;
+  conformidad: Conformidad | null;
 }
 
 const estados: Record<Participacion['estado'], string> = {
@@ -39,6 +44,10 @@ const estados: Record<Participacion['estado'], string> = {
             {{ p.avanzar ? 'registra avances' : 'no registra avances' }} ·
             {{ p.evidenciar ? 'aporta evidencias' : 'no aporta evidencias' }} ·
             <strong>{{ estados[p.estado] }}</strong>
+            @if (p.requiereConformidad) {
+              · Procede de {{ nombreUnidad(p.unidadOrigenId) }}:
+              {{ p.conformidad ? (p.conformidad.estado === 'conforme' ? 'conformidad registrada' : 'conformidad denegada · ' + p.conformidad.motivo) : 'falta la conformidad de su Director' }}
+            }
             @if (editable()) {
               <button type="button" class="button button-secondary" [disabled]="ocupado()"
                 [attr.aria-label]="'Retirar a ' + p.persona.sujeto" (click)="retirar(p)">Retirar</button>
@@ -57,6 +66,12 @@ const estados: Record<Participacion['estado'], string> = {
               <select [id]="'persona-' + actividadId()" name="persona" [(ngModel)]="persona" required>
                 <option value="">Seleccionar persona</option>
                 @for (i of involucrados(); track clave(i)) { <option [value]="clave(i)">{{ i.sujeto }}</option> }
+              </select>
+            </div>
+            <div class="field"><label [for]="'unidad-' + actividadId()">Unidad de procedencia</label>
+              <select [id]="'unidad-' + actividadId()" name="unidad" [(ngModel)]="unidadOrigenId" required>
+                <option value="">Seleccionar unidad</option>
+                @for (u of unidades(); track u.id) { <option [value]="u.id">{{ u.nombre }}</option> }
               </select>
             </div>
             <div class="field"><label [for]="'responsabilidad-' + actividadId()">Responsabilidad</label>
@@ -78,6 +93,7 @@ export class PoaParticipaciones {
   readonly actividad = input.required<string>();
   readonly participaciones = input.required<Participacion[]>();
   readonly involucrados = input.required<Persona[]>();
+  readonly unidades = input<Unidad[]>([]);
   readonly editable = input(false);
   readonly cambiada = output<string>();
   readonly ocupado = signal(false);
@@ -87,20 +103,22 @@ export class PoaParticipaciones {
   readonly vigentes = computed(() => this.propias().filter((p) => p.estado !== 'retirada'));
   readonly retiradas = computed(() => this.propias().filter((p) => p.estado === 'retirada'));
   persona = '';
+  unidadOrigenId = '';
   responsabilidad = '';
   avanzar = false;
   evidenciar = false;
 
   clave(p: Persona) { return JSON.stringify([p.emisor, p.sujeto]); }
+  nombreUnidad(id: string | null) { return this.unidades().find((u) => u.id === id)?.nombre ?? 'otra unidad'; }
 
   proponer() {
     const persona = this.involucrados().find((i) => this.clave(i) === this.persona);
-    if (!persona || !this.responsabilidad.trim() || this.ocupado()) return;
+    if (!persona || !this.unidadOrigenId || !this.responsabilidad.trim() || this.ocupado()) return;
     this.enviar(this.http.post(`${this.url()}/participaciones`, {
       actividadId: this.actividadId(), ...persona, responsabilidad: this.responsabilidad.trim(),
-      avanzar: this.avanzar, evidenciar: this.evidenciar,
+      avanzar: this.avanzar, evidenciar: this.evidenciar, unidadOrigenId: this.unidadOrigenId,
     }, { headers: { 'If-Match': this.etag() } }), 'Involucrado propuesto.', () => {
-      this.persona = ''; this.responsabilidad = ''; this.avanzar = this.evidenciar = false;
+      this.persona = ''; this.unidadOrigenId = ''; this.responsabilidad = ''; this.avanzar = this.evidenciar = false;
     });
   }
 

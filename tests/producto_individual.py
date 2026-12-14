@@ -30,6 +30,8 @@ def comprobar(api):
     for accion,actor,estado in [('enviar','03','en_revision'),('aprobar_area','08','aprobado_area'),('consolidar','03','consolidado'),('aprobar','08','aprobado'),('publicar','03','publicado')]:
         if accion=='aprobar_area': api('06',path+'/transiciones',403,'POST',{'accion':accion},tag)
         result,h=api(actor,path+'/transiciones',200,'POST',{'accion':accion,'versiones':[version] if accion=='enviar' else None},tag);tag=h['ETag'];assert result['estado']==estado
+        if estado=='en_revision':
+            assert any(t['id']==poa['id'] and t['accion']=='Decidir composición' for t in api('08','/bandeja',200)[0])
     oficial,_=api('04',path+'/programacion',200)
     assert len(oficial['composiciones'])==1
     publicada=oficial['composiciones'][0]; assert (publicada['versionId'],publicada['poaVersion'],publicada['estado'])==(version,1,'publicada')
@@ -55,6 +57,9 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUE
         api('07',path+'/ejecucion/evidencias/'+ev1+'/revision',403,'POST',dict(estado='validada'))
         assert api('07',path+'/ejecucion',200)[0]==consulta_auditor
         print('RF003: el Auditor consultó ambos soportes y ninguna de sus dos escrituras alteró el expediente.')
+        def tareas(actor, evidencia=ev1):
+            return [x['accion'] for x in api(actor,'/bandeja',200)[0] if x['id']==evidencia]
+        assert tareas('06')==['Revisar evidencia'] and tareas('12')==tareas('07')==[]
         from reprogramacion_srs import solicitar
         saldo=solicitar(api,path,actividad.rsplit('/',1)[1])
         ruta=path+'/ejecucion/evidencias/'+ev1+'/correcciones'
@@ -62,6 +67,7 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUE
             return api(actor,r,estado,'POST',dict(accion=accion,detalle=detalle,expediente=exp))[0]
         api('06',ruta.removesuffix('/correcciones')+'/revision',200,'POST',{'estado':'observada','observacion':'Firma ilegible'})
         exp=paso('05','solicitar','Sustituir referencia ilegible por el acta firmada')['expediente']
+        assert tareas('06')==['Revisar solicitud de corrección'] and tareas('03')==[]
         paso('03','autorizar','Sin remisión',409,exp)
         paso('06','remitir','Comprobada la incidencia',201,exp)
     corte=path+'/ejecucion/cierres?periodo=2002-01-01'
@@ -93,7 +99,9 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUE
         # autorización para el primer soporte habilitan al aportante para corregirlo.
         paso('05','solicitar','Corregir segundo soporte tras el cierre',409,None,ruta.replace(ev1,ev2))
         paso('05','solicitar','Solicitud tardía',409)
+        assert tareas('04')==['Decidir corrección'] and tareas('03',ev2)==['Regularizar evidencia']
         paso('04','autorizar','Solo sustituir la referencia del acta',201,exp)
+        assert tareas('05')==['Corregir evidencia'] and tareas('04')==[]
         paso('05','corregir','Acta ajena',409,exp,ruta.replace(ev1,ev2))
         paso('05','corregir','Acta firmada 17',201,exp)
         paso('05','corregir','Segundo intento',409,exp)
@@ -113,6 +121,7 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUE
         api('05',reg,403,'POST',decision);api('03',reg,201,'POST',decision);api('03',reg,409,'POST',decision)
         pendientes,_=api('03',bandeja,200)
         assert [x['evidenciaId'] for x in pendientes if x['poaId']==poa['id']]==[ev2]
+        assert tareas('03')==[] and tareas('03',ev2)==['Regularizar evidencia']
         api('03',reg,201,'POST',dict(decision,evidenciaId=ev2)); historial,_=api('04',path+'/ejecucion',200); eventos=historial['regularizaciones'];assert [(e['diferenciaValor'],e['verificadoRegularizado']) for e in eventos]==[(0,0),(2,2)]
         assert api('05',saldo,200)[0]==dict(programado=2.45,reconocido=2,reservado=0,disponible=0.45)
         assert all(e['periodoOrigen']=='2002-03-01' and e['verificadoOriginal']==0 and e['sujeto'] for e in eventos)

@@ -48,7 +48,9 @@ def comprobar(api):
         from alcance_srs import comprobar as comprobar_alcance
         comprobar_alcance(api, contexto)
         from modificacion_srs import comprobar as comprobar_modificacion
-        comprobar_modificacion(api)
+        contexto_modificacion = comprobar_modificacion(api)
+        from descarte_srs import comprobar as comprobar_descarte
+        comprobar_descarte(api, contexto_modificacion)
     finally:
         directora_tecnologia(False)
         membresia(False)

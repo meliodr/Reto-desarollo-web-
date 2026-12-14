@@ -21,6 +21,7 @@ internal static class Bandeja
             consultas.Add(CambiosParticipacion);
             consultas.Add(ConformidadesParticipacion);
             consultas.Add(Modificaciones);
+            consultas.Add(Descartes);
             if (activa.Modulos.Pei) consultas.Add(Vinculos);
         }
         if (activa.Modulos.Pei)
@@ -140,6 +141,16 @@ internal static class Bandeja
               WHEN 'aplicada' THEN 'Consultar modificación aplicada' END
           END accion,'POA '||p.anio||' · '||(v.contenido->>'nombre') detalle,'/poas/'||p.id ruta
         FROM sisplan.poa_modificacion m JOIN sisplan.poa p ON p.id=m.poa_id JOIN sisplan.poa_producto_version v ON v.id=m.version_base
+        """;
+
+    // RF-033: Planificación resuelve el descarte; el solicitante consulta la resolución.
+    private const string Descartes = """
+        SELECT d.id,d.actualizada_en::date fecha,CASE
+          WHEN d.estado='presentada' AND @rol='DirectorPlanificacion' THEN 'Resolver descarte de producto'
+          WHEN d.emisor=current_setting('sisplan.emisor') AND d.sujeto=current_setting('sisplan.sujeto')
+            THEN CASE d.estado WHEN 'aplicada' THEN 'Consultar descarte aplicado' WHEN 'rechazada' THEN 'Consultar descarte rechazado' END
+          END accion,'POA '||p.anio||' · '||(v.contenido->>'nombre') detalle,'/poas/'||p.id ruta
+        FROM sisplan.poa_descarte d JOIN sisplan.poa p ON p.id=d.poa_id JOIN sisplan.poa_producto_version v ON v.id=d.version_base
         """;
 
     // El Director de la unidad de procedencia no ve el POA; la función solo expone lo necesario para decidir.

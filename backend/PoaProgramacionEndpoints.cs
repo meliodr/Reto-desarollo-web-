@@ -64,6 +64,7 @@ internal static partial class PoaProgramacionEndpoints
         api.MapPost("/conformidades-participacion/{objeto}/{expediente:guid}", DecideConformityAsync).RequireAuthorization("DecidirParticipacion");
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
         MapModificaciones(plans);
+        MapDescartes(plans);
     }
 
     private static async Task<IResult> ReadAsync(Guid id, HttpResponse response, SesionInstitucional source, CancellationToken ct)

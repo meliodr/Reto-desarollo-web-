@@ -65,6 +65,11 @@
               [responsables]="detail.responsables" [rol]="session.active()?.rol" [puedeSolicitar]="session.canFormulatePoa()"
               (cambiada)="participacionCambiada($event)" />
           }
+          @if (['aprobado_tecnico', 'descartado'].includes(product.estado) && modificable()) {
+            <sisplan-descartes [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
+              [descartes]="descartes()" [puedeSolicitar]="session.canFormulatePoa() && product.estado === 'aprobado_tecnico'"
+              [puedeResolver]="session.active()?.rol === 'DirectorPlanificacion'" (cambiada)="participacionCambiada($event)" />
+          }
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}@if (activity.excluida) { · Excluida por modificación }</p>

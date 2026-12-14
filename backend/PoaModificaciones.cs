@@ -72,6 +72,7 @@ internal static partial class PoaProgramacionEndpoints
         if (error is not null) return error;
         await using var command = new NpgsqlCommand($"""
             SELECT EXISTS (SELECT FROM sisplan.poa_modificacion WHERE producto_id=@producto AND estado IN {Pending})
+                OR EXISTS (SELECT FROM sisplan.poa_descarte WHERE producto_id=@producto AND estado='presentada')
             """, source.Conexion, tx);
         command.Parameters.AddWithValue("producto", input.ProductoId);
         if (await command.ExecuteScalarAsync(ct) is true)

@@ -2,11 +2,12 @@ import { Component, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import type { PendingChanges } from './app.routes';
 import { Session } from './auth/session';
+import { MisActividades } from './poa/mis-actividades';
 import { Feedback } from './pei/feedback';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, MisActividades],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

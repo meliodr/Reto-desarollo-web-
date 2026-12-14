@@ -130,6 +130,7 @@ pei.MapPeiExcel();
 pei.MapSucesion();
 var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true));
 poa.MapPoas();
+poa.MapGet("/mis-actividades", Participacion.Consultar).WithMetadata(new PermiteInvolucrado());
 poa.MapPoaEjecucion();
 poa.MapPoaCorrecciones();
 poa.MapReprogramaciones();

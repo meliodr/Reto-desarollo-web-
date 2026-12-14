@@ -58,7 +58,7 @@
             Planes operativos</a
           >
         }
-        @if (session.active()) {
+        @if (session.active() && session.active()?.rol!=='Involucrado') {
           <a
             class="institutional-nav-link"
             routerLink="/calendario"
@@ -123,7 +123,9 @@
             </button>
           </div>
         }
-        <router-outlet />
+        @if (active.rol==='Involucrado') {
+          @if(active.modulos.poa){<app-mis-actividades />} @else {<p>El módulo POA está deshabilitado.</p>}
+        } @else {<router-outlet />}
       } @else {
         <section class="panel empty-state" aria-labelledby="session-title">
           <h1 id="session-title">Acceso a SISPLAN</h1>

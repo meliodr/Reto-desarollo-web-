@@ -1671,7 +1671,7 @@ components:
     SinSesion:
       description: Falta un token válido o ha expirado.
     SinPermiso:
-      description: La membresía, la dependencia, el rol o los módulos habilitados impiden la operación.
+      description: 'La membresía, la dependencia, el rol o los módulos habilitados impiden la operación. Las funciones administrativas (Superadministrador y Administrador Institucional) no consultan expedientes PEI ni POA (RF-050).'
     Ejes:
       description: Lista de ejes o de revisiones
       content:

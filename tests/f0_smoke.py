@@ -41,8 +41,9 @@ def check_roles(api, year, draft):
         session, _ = api(who, "/sesion", 200)
         membership, = session["instituciones"]
         assert membership["rol"] == role and membership["id"] == A
-        api(who, "/peis", 200)
-        api(who, "/poas", 200)
+        # RF-050: la función administrativa (01 y 02) no concede consulta de expedientes.
+        api(who, "/peis", 403 if i in (1, 2) else 200)
+        api(who, "/poas", 403 if i in (1, 2) else 200)
         api(who, "/peis", 201 if i == 4 else 403, "POST", draft)
         api(who, "/poas", 201 if i in (3, 4, 5) else 403, "POST", {"anio": year + i})
         api(who, "/auditoria", 200 if i in (2, 7) else 403)
@@ -146,8 +147,11 @@ def check_workflow(api, draft):
         data = {"accion": action, "motivo": "Revisar datos de prueba." if action == "devolver" else None}
         for n in range(1, len(ROLES) + 1):
             account = f"{n:02d}"
-            available, _ = api(account, version, 200)
-            assert set(available["acciones"]) == (set(allowed) if account == owner else set())
+            if account in ("01", "02"):
+                api(account, version, 403)
+            else:
+                available, _ = api(account, version, 200)
+                assert set(available["acciones"]) == (set(allowed) if account == owner else set())
             if account != owner:
                 api(account, version, 403, "POST", data, current)
         result, head = api(owner, version, 200, "POST", data, current)

@@ -45,6 +45,8 @@ def comprobar(api):
         contexto = propuesta_inicial(api)
         from cambio_participantes_srs import comprobar as comprobar_cambios
         comprobar_cambios(api, contexto)
+        from alcance_srs import comprobar as comprobar_alcance
+        comprobar_alcance(api, contexto)
     finally:
         directora_tecnologia(False)
         membresia(False)

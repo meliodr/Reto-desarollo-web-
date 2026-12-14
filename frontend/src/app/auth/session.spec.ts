@@ -78,6 +78,18 @@ describe('Contexto institucional', () => {
     expect(session.canAudit()).toBe(false);
   });
 
+  it('no ofrece expedientes PEI ni POA a las funciones administrativas (RF-050)', () => {
+    for (const rol of ['SuperAdministrador', 'AdministradorInstitucional']) {
+      session.active.set({ ...a, rol });
+      expect(session.canRead()).toBe(true);
+      expect([session.pei(), session.poa(), session.canFormulatePoa()]).toEqual([false, false, false]);
+      expect(session.home()).toBe('/institucion');
+    }
+    expect(session.canAudit()).toBe(true);
+    session.active.set({ ...a, rol: 'Auditor' });
+    expect([session.pei(), session.poa(), session.canAudit()]).toEqual([true, true, true]);
+  });
+
   it('borra el contexto anterior cuando la API deniega la pertenencia', async () => {
     session.active.set(a);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 403 })));

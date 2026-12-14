@@ -128,7 +128,7 @@ pei.MapMapaEstrategico();
 pei.MapCatalogoPei();
 pei.MapPeiExcel();
 pei.MapSucesion();
-var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true));
+var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true)).AddEndpointFilter<AlcancePoa>();
 poa.MapPoas();
 poa.MapGet("/mis-actividades", Participacion.Consultar).WithMetadata(new PermiteInvolucrado());
 poa.MapPoaEjecucion();

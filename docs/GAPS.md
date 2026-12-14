@@ -24,7 +24,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-007 Desactivación | Parcial | `backend/SesionInstitucional.cs`, `tests/f0_smoke.py` | Probar que se conservan la autoría y las asignaciones tras la baja. |
 | RF-008 Configuración institucional | Parcial | `backend/CatalogoPeiEndpoints.cs`, `Migrations/0008_base_institucional.sql` | Valores desactivados fuera de nuevas selecciones pero visibles en el historial. |
 | RF-009 Períodos y expediente único | Parcial | `Migrations/0029_expediente_poa_anual.sql`, `tests/f0_smoke.py` | Transiciones de vigencia del PEI sucesor y trabajo de varias áreas en un POA. |
-| RF-010 Autorización de operaciones | Parcial | `backend/AccesoInstitucional.cs`, RLS en migraciones | Matriz negativa exhaustiva por recurso, asignación y estado. |
+| RF-010 Autorización de operaciones | Hecho | `backend/AccesoInstitucional.cs`, `AlcancePoa.cs`, `SesionInstitucional.cs`, RLS en migraciones, `tests/alcance_srs.py` | — (cada subrecurso de `/poas/{id}` comprueba el ámbito por separado y responde 404 fuera de él). |
 | RF-011 Estructura del PEI | Parcial | `backend/Eje.cs`, `Objetivo.cs`, `Indicador.cs`, `RiesgoEstrategico.cs`, `tests/ejes_smoke.py` | Vínculos de línea e indicador con el resultado en una prueba. |
 | RF-012 Indicadores estratégicos | Hecho | `backend/SeguimientoPeiEndpoints.cs`, `tests/f2_f3_avance.py` | — |
 | RF-013 Mapa estratégico | Parcial | `backend/MapaEstrategico.cs`, `tests/f1_mapa.py` | Riesgos, líneas y versión visible en un mismo recorrido. |
@@ -64,7 +64,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-047 Agregación por tipo de meta | Parcial | `frontend/src/app/avance-tablero.ts` (sin mezclar unidades), `tests/producto_individual.py` (valor final anual) | Agregación POA por área e institución en la API. |
 | RF-048 Semáforo y acción correctiva | Hecho | `tests/semaforo_srs.py`, `tests/producto_individual.py` | — |
 | RF-049 Consolidación anual | Parcial | `Migrations/0024_cierre_anual.sql`, `tests/producto_individual.py` | Reprogramaciones y regularizaciones posteriores al año. |
-| RF-050 Consulta según responsabilidad | Parcial | `backend/Participacion.cs`, `tests/involucrado_srs.py`, `tests/participacion_srs.py` | La participación ya se asigna por API (RF-019). Faltan conteos e historiales por ámbito en toda la tabla p.13. |
+| RF-050 Consulta según responsabilidad | Hecho | `backend/SesionInstitucional.cs`, `AlcancePoa.cs`, `Participacion.cs`, `frontend/src/app/auth/session.ts`, `tests/alcance_srs.py`, `tests/participacion_srs.py` | — (decisión del equipo: Superadministrador y Administrador Institucional no consultan expedientes PEI/POA; el Administrador conserva la bitácora). |
 | RF-051 Bandeja de trabajo | Parcial | `backend/Bandeja.cs`, `frontend/src/app/institution-home.ts` | Incluye ya cambios de participantes y conformidades (RF-020). Faltan los pendientes de RF-029/033 cuando existan. |
 | RF-052 Auditoría de operaciones | Parcial | `GET /auditoria`, `frontend/src/app/auth/auditoria.ts` | Vincular solicitud, decisión y versiones en cada evento funcional. |
 | RF-053 Reprogramación | Hecho | `PoaReprogramaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/reprogramacion_srs.py` | Concurrencia entre productos (RF-032). |
@@ -78,7 +78,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |
 | RF-062 Validación previa | Parcial | idem | Conciliación entre planes (eje con otro nombre → RF-036). |
 
-**Resumen:** 13 hechos, 41 parciales y 8 faltantes (RF-015, 029, 031, 032, 033, 035, 036, 041). RF-030 queda parcial porque solo cubre la reprogramación.
+**Resumen:** 15 hechos, 39 parciales y 8 faltantes (RF-015, 029, 031, 032, 033, 035, 036, 041). RF-030 queda parcial porque solo cubre la reprogramación.
 
 ## Requisitos no funcionales
 

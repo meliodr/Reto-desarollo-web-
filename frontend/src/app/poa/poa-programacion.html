@@ -70,6 +70,9 @@
               [descartes]="descartes()" [puedeSolicitar]="session.canFormulatePoa() && product.estado === 'aprobado_tecnico'"
               [puedeResolver]="session.active()?.rol === 'DirectorPlanificacion'" (cambiada)="participacionCambiada($event)" />
           }
+          @if (product.versionId && session.active()?.rol !== 'Involucrado') {
+            <sisplan-historial-producto [url]="url()" [productoId]="product.id" [producto]="product.nombre" />
+          }
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}@if (activity.excluida) { · Excluida por modificación }</p>

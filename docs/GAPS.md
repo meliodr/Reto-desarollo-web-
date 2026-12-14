@@ -55,13 +55,13 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-038 Registro de evidencia | Hecho | `PoaEjecucionEndpoints.cs`, `tests/evidencia_archivo_srs.py` | — |
 | RF-039 Revisión de evidencia | Parcial | `backend/PoaCorrecciones.cs`, `tests/producto_individual.py` | Otros tipos de soporte y ámbitos de revisión. |
 | RF-040 Contexto de ejecución | Hecho | `Migrations/0044_contexto_avance.sql`, `tests/semaforo_srs.py` | — |
-| RF-041 Historial de ejecución | **Falta** (POA) | Solo historial PEI en `SeguimientoPeiEndpoints.cs` | Consulta por producto: períodos, planificación, diferencias, decisiones y autores. |
+| RF-041 Historial de ejecución | Hecho | `backend/PoaHistorialProducto.cs` (`GET /poas/{id}/productos/{producto}/historial`), `frontend/src/app/poa/poa-historial.ts`, `tests/historial_informe_srs.py` | Documentar la ruta en `contracts/pei.openapi.yaml`. |
 | RF-042 Calendario trimestral | Parcial | `backend/CalendarioEndpoints.cs`, `tests/calendario_srs.py` | Aplicar las ventanas a cada trámite estratégico y operativo. |
 | RF-043 Corrección delimitada | Parcial | `PoaCorrecciones.cs`, `tests/producto_individual.py` | Datos editables distintos de la referencia de evidencia. |
 | RF-044 Solicitudes oportunas tras el cierre | Parcial | `PoaCorrecciones.cs`, `FlujoPeiRepository.cs` | Reprogramaciones tras el cierre. El cambio estratégico ya exige la ventana de solicitudes (RF-015). |
 | RF-045 Cumplimiento individual | Hecho | `tests/semaforo_srs.py` | — |
 | RF-046 Valores no evaluables | Parcial | `tests/semaforo_srs.py` | Reglas de reducción, máximos y medias. |
-| RF-047 Agregación por tipo de meta | Parcial | `frontend/src/app/avance-tablero.ts` (sin mezclar unidades), `tests/producto_individual.py` (valor final anual) | Agregación POA por área e institución en la API. |
+| RF-047 Agregación por tipo de meta | Hecho | `backend/InformePoa.cs` (`GET /poas/informe?anio=&trimestre=`), `frontend/src/app/avance-tablero.ts`, `tests/historial_informe_srs.py` | Documentar la ruta en el contrato; la pantalla del informe va con RF-058. |
 | RF-048 Semáforo y acción correctiva | Hecho | `tests/semaforo_srs.py`, `tests/producto_individual.py` | — |
 | RF-049 Consolidación anual | Parcial | `Migrations/0024_cierre_anual.sql`, `tests/producto_individual.py` | Reprogramaciones y regularizaciones posteriores al año. |
 | RF-050 Consulta según responsabilidad | Hecho | `backend/SesionInstitucional.cs`, `AlcancePoa.cs`, `Participacion.cs`, `frontend/src/app/auth/session.ts`, `tests/alcance_srs.py`, `tests/participacion_srs.py` | — (decisión del equipo: Superadministrador y Administrador Institucional no consultan expedientes PEI/POA; el Administrador conserva la bitácora). |
@@ -72,13 +72,13 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-055 Resultado con revisión pendiente | Parcial | `frontend/src/app/poa/poa-ejecucion.ts` | Recorrido del ejemplo de diez actividades. |
 | RF-056 Evidencias pendientes | Parcial | `backend/PoaPendientesCierre.cs` | Intervención específica del aportante. |
 | RF-057 Regularización histórica | Hecho | `tests/producto_individual.py`, `poa-ejecucion.spec.ts` | — |
-| RF-058 Consultas e informes | Parcial | `poa-ejecucion.ts` (filtros y agrupación de cierres), `pei-seguimiento.ts` | Informes por área e institución con totales de RF-047. |
+| RF-058 Consultas e informes | Parcial | `poa-ejecucion.ts` (filtros y agrupación de cierres), `pei-seguimiento.ts`, API `GET /poas/informe` | Pantalla Angular del informe por área e institución sobre la API de RF-047. |
 | RF-059 Recuperación tras desconexión | Parcial | `pei-form.ts`, `poa/mis-actividades.ts`, `poa-programacion.ts` | Solicitudes con ventana vencida y demás formularios POA. |
 | RF-060 PEI sucesor | Hecho | `backend/PeiSucesion.cs`, `tests/f1_publicacion.py` | — |
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |
 | RF-062 Validación previa | Parcial | idem | Conciliación entre planes (eje con otro nombre → RF-036). |
 
-**Resumen:** 24 hechos, 37 parciales y 1 faltante (RF-041).
+**Resumen:** 26 hechos, 36 parciales y ningún faltante.
 
 ## Requisitos no funcionales
 

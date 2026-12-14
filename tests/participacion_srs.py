@@ -51,6 +51,8 @@ def comprobar(api):
         contexto_modificacion = comprobar_modificacion(api)
         from descarte_srs import comprobar as comprobar_descarte
         comprobar_descarte(api, contexto_modificacion)
+        from historial_informe_srs import comprobar as comprobar_historial_informe
+        comprobar_historial_informe(api, contexto_modificacion)
     finally:
         directora_tecnologia(False)
         membresia(False)

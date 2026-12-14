@@ -1,0 +1,158 @@
+"""RF-041 historial del producto y RF-047 informe del POA por área e institución.
+
+El historial parte del POA 2318 que dejan `modificacion_srs` y `descarte_srs`: el producto B pasó por las versiones 1 a 4
+(modificación, reprogramación y modificación) y después se descartó. El informe usa un POA 2341 propio con metas
+acumulativas de dos unidades del catálogo F0 y metas de valor final; los resultados y evidencias se cargan con SQL de fixture.
+"""
+from decimal import Decimal
+from uuid import uuid4
+
+from f0_smoke import AREA_1
+from participacion_srs import sql
+
+ANIO_INFORME = 2341
+
+
+def comprobar(api, ctx):
+    comprobar_historial(api, ctx)
+    comprobar_informe(api)
+
+
+def num(valor):
+    return None if valor is None else Decimal(str(valor))
+
+
+def comprobar_historial(api, ctx):
+    path, B, b1, b3 = ctx['path'], ctx['B'], ctx['b1'], ctx['b3']
+    historial = path + '/productos/' + B + '/historial'
+    api('07', path + '/productos/' + str(uuid4()) + '/historial', 404)
+    api('12', historial, 404)
+    data, _ = api('07', historial, 200)
+    assert data['producto'] == 'Mesa de ayuda'
+
+    # Ejecución por período con la programación aplicable al declarar: mayo se declaró con la versión 1 (meta 1),
+    # aunque la versión 2 la subió a 3; la base de conocimiento se declaró ya con la versión 2.
+    filas = {(f['actividadId'], f['periodo']): f for f in data['ejecucion']['periodos']}
+    abril, mayo, base = filas[(b1, '2318-04-01')], filas[(b1, '2318-05-01')], filas[(b3, '2318-05-01')]
+    assert (abril['versionProducto'], num(abril['programado']), num(abril['declarado']), abril['situacion']) == (1, 2, 2, 'completada'), abril
+    assert (mayo['versionProducto'], num(mayo['programado']), num(mayo['declarado'])) == (1, 1, 1), mayo
+    assert (base['versionProducto'], num(base['programado']), base['actividad']) == (2, 1, 'Base de conocimiento'), base
+    for fila in (abril, mayo, base):
+        assert fila['verificacion'] == 'sin_evidencia' and num(fila['verificado']) == 0 and fila['evidencias'] == []
+        assert fila['explicacion']['resultado'] and fila['autor']['sujeto'] and fila['registradaEn']
+    # Sin resultado rige la última versión oficial del producto, que el descarte conserva (versión 4).
+    enero = filas[(b1, '2318-01-01')]
+    assert (enero['versionProducto'], num(enero['programado']), enero['declarado'], enero['situacion']) == (4, 1, None, 'por_ejecutar'), enero
+    assert all(f['periodo'][:4] == '2318' for f in data['ejecucion']['periodos'])
+    assert data['ejecucion']['evaluaciones'] == []
+
+    # Planificación por separado: versiones, diferencias consecutivas y decisiones con fechas y autores.
+    plan = data['planificacion']
+    assert [v['numero'] for v in plan['versiones']] == [1, 2, 3, 4]
+    assert all(v['aprobadaEn'] and v['autor']['sujeto'] and v['versionesPoa'] for v in plan['versiones'])
+    primera, reprogramacion, tercera = plan['diferencias']
+    cambios = {c.get('actividadId'): c for c in primera['cambios']}
+    assert (primera['desde'], primera['hasta']) == (1, 2)
+    assert cambios[b3]['cambio'] == 'agregada' and any(c['cambio'] == 'excluida' and c['actividad'] == 'Encuesta de satisfacción'
+                                                        for c in primera['cambios'])
+    campos = {c['campo']: (num(c['antes']), num(c['despues'])) for c in cambios[b1]['campos']}
+    assert campos == {'meta': (6, 8), 'mes 5': (1, 3)}, campos
+    meses = {c['campo'] for c in reprogramacion['cambios'][0]['campos']}
+    assert reprogramacion['cambios'][0]['actividadId'] == b1 and meses == {'mes 6', 'mes 7'}, reprogramacion
+    assert [(c['actividadId'], [x['campo'] for x in c['campos']]) for c in tercera['cambios']] == [(b3, ['nombre'])], tercera
+    assert all(d['fecha'] and d['autor']['sujeto'] for d in plan['diferencias'])
+    expedientes = [(d['expediente'], d['estado']) for d in plan['decisiones']]
+    assert sorted(expedientes) == sorted([('modificacion', 'aplicada'), ('modificacion', 'aplicada'), ('modificacion', 'retirada'),
+                                          ('reprogramacion', 'aplicada'), ('descarte', 'rechazada'), ('descarte', 'retirada'),
+                                          ('descarte', 'aplicada')]), expedientes
+    assert all(d['solicitante']['sujeto'] and d['presentadaEn'] and d['decisiones'] for d in plan['decisiones'])
+    fechas = [d['presentadaEn'] for d in plan['decisiones']]
+    assert fechas == sorted(fechas)
+    print('RF041: historial del producto con programación aplicable por período, resultados, explicaciones y evidencias, '
+          'y planificación aparte con versiones, diferencias, decisiones, fechas y autores.')
+
+
+def comprobar_informe(api):
+    poa, _ = api('05', '/poas', 201, 'POST', {'anio': ANIO_INFORME, 'dependenciaId': AREA_1})
+    path = '/poas/' + poa['id']
+    data, h = api('05', path + '/programacion', 200); tag = h['ETag']
+    yo = api('05', '/sesion', 200)[0]['actor']['sujeto']
+    resp = next(r for r in data['responsables'] if r['sujeto'] == yo)
+    producto, h = api('05', path + '/productos', 201, 'POST', {'nombre': 'Formación y conectividad'}, tag); tag = h['ETag']
+    def meses(**valores):
+        return [valores.get(f'm{n}') for n in range(1, 13)]
+    actividades = {
+        't1': ('Talleres de inducción', 'unidad', 'acumulativa', '4', meses(m1='2', m2='2')),
+        't2': ('Talleres de seguridad', 'unidad', 'acumulativa', '3', meses(m1='1', m3='2')),
+        'p1': ('Personas capacitadas', 'expediente', 'acumulativa', '10', meses(m2='10')),
+        'c1': ('Cobertura de red', 'porcentaje', 'valor_final', '80', meses(m1='50', m3='80')),
+        'c2': ('Disponibilidad de servicios', 'porcentaje', 'valor_final', '99', meses(m3='99')),
+    }
+    ids = {clave: str(uuid4()) for clave in actividades}
+    for clave, (nombre, unidad, regla, meta, programa) in actividades.items():
+        _, h = api('05', path + '/actividades/' + ids[clave], 200, 'PUT', {
+            'productoId': producto['id'], 'nombre': nombre, 'meta': meta, 'unidad': unidad, 'regla': regla, 'responsable': resp,
+            'inicio': f'{ANIO_INFORME}-01-01', 'fin': f'{ANIO_INFORME}-12-31', 'meses': programa}, tag); tag = h['ETag']
+    flujo = path + '/productos/' + producto['id'] + '/transiciones'
+    for actor, accion in [('05', 'remitir'), ('06', 'elevar'), ('03', 'aprobar_tecnico')]:
+        _, h = api(actor, flujo, 200, 'POST', {'accion': accion}, tag); tag = h['ETag']
+    version = next(p['versionId'] for p in api('03', path + '/programacion', 200)[0]['productos'] if p['id'] == producto['id'])
+    for accion, actor in [('enviar', '03'), ('aprobar_area', '08'), ('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
+        _, h = api(actor, path + '/transiciones', 200, 'POST', {'accion': accion, 'versiones': [version] if accion == 'enviar' else None}, tag)
+        tag = h['ETag']
+
+    # Resultados del primer trimestre: validados, presentados sin validar y sin evidencia.
+    avances = [('t1', 1, 2, 'validada'), ('t1', 2, 1, 'presentada'), ('t2', 1, 1, 'validada'), ('p1', 2, 10, 'validada'),
+               ('c1', 1, 50, 'validada'), ('c1', 3, 70, 'validada'), ('c2', 3, 99, None)]
+    sentencias = []
+    for clave, mes, valor, estado in avances:
+        ejecucion = str(uuid4())
+        sentencias.append(f"""INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado,desviacion)
+            VALUES('{ejecucion}','{poa['id']}','{ids[clave]}','{ANIO_INFORME}-{mes:02d}-01',{valor},'Resultado del mes','Ajuste del mes');""")
+        if estado:
+            sentencias.append(f"""INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,estado)
+                VALUES('{uuid4()}','{ejecucion}',1,'acta','Acta de {clave}','{estado}');""")
+    sql('\n'.join(sentencias))
+
+    informe = '/poas/informe'
+    api('03', informe, 422)
+    api('03', informe + f'?anio={ANIO_INFORME}&trimestre=5', 422)
+    api('sinMembresia', informe + f'?anio={ANIO_INFORME}', 403)
+    data, _ = api('03', informe + f'?anio={ANIO_INFORME}&trimestre=1', 200)
+    assert (data['desde'], data['hasta']) == (f'{ANIO_INFORME}-01-01', f'{ANIO_INFORME}-03-31')
+    area = next(a for a in data['areas'] if a['dependenciaId'] == AREA_1)
+    grupos = {(g['unidad'], g['regla']): g for g in area['grupos']}
+    assert list(grupos) == [('expediente', 'acumulativa'), ('porcentaje', 'valor_final'), ('unidad', 'acumulativa')], list(grupos)
+
+    # Acumulativas: solo se suman aportes de la misma unidad; lo presentado sin validar no cuenta como verificado.
+    talleres = grupos[('unidad', 'acumulativa')]
+    totales = {k: num(v) for k, v in talleres['totales'].items()}
+    assert totales == {'programado': 7, 'declarado': 4, 'verificado': 3, 'cumplimiento': Decimal('42.86')}, totales
+    assert talleres['distribucion'] == {'verde': 0, 'amarillo': 0, 'rojo': 2, 'noAplica': 0}
+    personas = grupos[('expediente', 'acumulativa')]
+    assert num(personas['totales']['verificado']) == 10 and personas['distribucion']['verde'] == 1
+    # Valor final: rige la medición del corte (marzo), sin sumar enero ni otras metas, y no hay total del grupo.
+    finales = grupos[('porcentaje', 'valor_final')]
+    assert finales['totales'] is None and finales['distribucion'] == {'verde': 0, 'amarillo': 1, 'rojo': 1, 'noAplica': 0}
+    cobertura = next(r for r in finales['resultados'] if r['actividadId'] == ids['c1'])
+    assert (num(cobertura['programado']), num(cobertura['declarado']), num(cobertura['verificado']),
+            num(cobertura['cumplimiento']), cobertura['semaforo']) == (80, 70, 70, Decimal('87.5'), 'amarillo'), cobertura
+    disponibilidad = next(r for r in finales['resultados'] if r['actividadId'] == ids['c2'])
+    assert (num(disponibilidad['declarado']), num(disponibilidad['verificado']), disponibilidad['semaforo']) == (99, 0, 'rojo')
+    # Los totales cuadran con las filas visibles del área.
+    for grupo in area['grupos']:
+        assert grupo['actividades'] == len(grupo['resultados'])
+        if grupo['totales']:
+            assert num(grupo['totales']['programado']) == sum(num(r['programado']) for r in grupo['resultados'])
+            assert num(grupo['totales']['verificado']) == sum(num(r['verificado']) for r in grupo['resultados'])
+    institucion = {(g['unidad'], g['regla']): g for g in data['institucion']['grupos']}
+    assert institucion[('unidad', 'acumulativa')]['totales'] == talleres['totales'] and 'promedio' not in data['institucion']
+    assert all(g['resultados'] is None for g in data['institucion']['grupos'])
+    # El año completo agrega los mismos datos porque solo hay programación en el primer trimestre.
+    anual, _ = api('07', informe + f'?anio={ANIO_INFORME}', 200)
+    assert anual['institucion'] == data['institucion']
+    # El alcance lo fija la RLS: otra área no ve este POA.
+    ajeno, _ = api('12', informe + f'?anio={ANIO_INFORME}', 200)
+    assert all(a['dependenciaId'] != AREA_1 for a in ajeno['areas']) and ajeno['institucion']['grupos'] == []
+    print('RF047: informe por área e institución agrupado por unidad y regla, acumulativas sumadas, valor final por corte '
+          'sin sumar, distribución por semáforo sin promedio global y alcance por RLS.')

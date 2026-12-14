@@ -66,6 +66,7 @@ internal static partial class PoaProgramacionEndpoints
         MapModificaciones(plans);
         MapDescartes(plans);
         MapAlineacion(plans);
+        MapHistorialProducto(plans);
     }
 
     private static async Task<IResult> ReadAsync(Guid id, HttpResponse response, SesionInstitucional source, CancellationToken ct)

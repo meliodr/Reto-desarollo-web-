@@ -136,6 +136,7 @@ poa.MapPoaCorrecciones();
 poa.MapReprogramaciones();
 poa.MapContinuidad();
 poa.MapPoaPendientesCierre();
+poa.MapInformePoa();
 pei.MapFlujoPei();
 pei.MapSeguimientoPei();
 pei.MapGet("/peis", async (bool? oficiales, PeiRepository repository, CancellationToken cancellationToken) =>

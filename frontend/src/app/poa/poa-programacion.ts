@@ -12,6 +12,7 @@ import { CambioParticipacion, ParticipanteVigente, PoaCambiosParticipacion } fro
 import { Modificacion, PoaModificaciones } from './poa-modificaciones';
 import { Descarte, PoaDescartes } from './poa-descartes';
 import { PoaAlineacion } from './poa-alineacion';
+import { PoaHistorial } from './poa-historial';
 
 interface Responsable {
   emisor: string;
@@ -82,7 +83,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion],
+  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },

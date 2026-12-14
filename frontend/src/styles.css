@@ -14,16 +14,16 @@
   src: url('@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2') format('woff2');
 }
 :root {
-  --navy: #173936;
-  --paper: #f5f4ed;
-  --surface: #fffef9;
-  --ink: #192f2b;
-  --muted: #4d635b;
-  --blue: #216457;
-  --line: #cdd7ce;
-  --soft: #e9efe7;
-  --accent: #216457;
-  --focus: #286f61;
+  --navy: #172447;
+  --paper: #f4f6fb;
+  --surface: #ffffff;
+  --ink: #17213c;
+  --muted: #53617a;
+  --blue: #4941bf;
+  --line: #dce2ee;
+  --soft: #edeffb;
+  --accent: #4941bf;
+  --focus: #5044ce;
   font-family: 'DM Sans', Arial, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -259,7 +259,7 @@ main {
   color: #fff;
 }
 .button-primary:hover {
-  background: #103b70;
+  background: #322a9e;
 }
 .button-secondary {
   background: white;
@@ -267,7 +267,7 @@ main {
   border-color: #a6b7ca;
 }
 .button-secondary:hover {
-  background: #e7effa;
+  background: #e9e9ff;
 }
 .button-plus {
   font-weight: 400;
@@ -318,7 +318,7 @@ main {
   position: absolute;
   left: 12px;
   top: 13px;
-  color: #6b8076;
+  color: #53617a;
 }
 .search-field input {
   width: 100%;
@@ -330,7 +330,7 @@ main {
   appearance: none;
 }
 .search-field input::placeholder {
-  color: #6a7a70;
+  color: #53617a;
   opacity: 1;
 }
 .filter-field {
@@ -412,7 +412,7 @@ select {
   left: 5px;
   top: 1px;
   border: 2px solid #6d8b74;
-  background: #edf2e6;
+  background: #eef0fc;
   border-radius: 2px;
 }
 .empty-mark span:nth-child(2),

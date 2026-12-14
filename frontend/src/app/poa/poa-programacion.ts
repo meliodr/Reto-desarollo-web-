@@ -121,12 +121,63 @@ export class PoaProgramacion {
   reason = '';
   activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
 
+  readonly draftMessage = signal('');
+  private recoveryKey = '';
+  private draftTag = '';
+  private pendingId = '';
+
+  rememberActivity() {
+    if (!this.recoveryKey || !this.editable()) return;
+    try {
+      if (JSON.stringify(this.activity) === JSON.stringify(this.savedActivity)) {
+        this.forgetActivity();
+        return;
+      }
+      this.draftTag ||= this.etag();
+      this.pendingId ||= this.activity.id || crypto.randomUUID();
+      sessionStorage.setItem(this.recoveryKey, JSON.stringify({
+        value:this.activity, tag:this.draftTag, id:this.pendingId,
+      }));
+      this.draftMessage.set('Cambios locales de actividad pendientes de envío.');
+    } catch { this.draftMessage.set('No se pudo conservar la actividad en esta pestaña.'); }
+  }
+
+  private recoverActivity() {
+    if (!this.recoveryKey || !this.editable()) return;
+    try {
+      const raw = sessionStorage.getItem(this.recoveryKey);
+      if (!raw) return;
+      const {value,tag,id} = JSON.parse(raw);
+      if (!Array.isArray(value.meses) || value.meses.length !== 12 || !tag || !id) throw Error();
+      const original=this.data()?.actividades.find(a=>a.id===value.id);
+      if (original) {
+        const {responsable,...fields}=original;
+        this.savedActivity={...fields,responsableKey:this.responsibleKey(responsable)};
+      }
+      this.pendingId=id;
+      this.activity=value;
+      this.draftTag=tag;
+      this.draftMessage.set(tag===this.etag() ? 'Actividad recuperada en esta pestaña. No se ha enviado.' :
+        'El POA cambió. Compara la propuesta con la versión vigente antes de guardarla.');
+    } catch { this.draftMessage.set('No se pudo recuperar la actividad local.'); }
+  }
+
+  private forgetActivity() {
+    this.draftTag=''; this.pendingId=''; this.draftMessage.set('');
+    try { if(this.recoveryKey) sessionStorage.removeItem(this.recoveryKey); }
+    catch { this.draftMessage.set('No se pudo eliminar la copia local.'); }
+  }
+
   constructor() {
     let previousUrl = '';
     effect((cleanup) => {
       const url = this.url();
       this.refresh();
-      if (url !== previousUrl) {
+      const scope=this.session.draftScope();
+      const key=scope ? JSON.stringify(['sisplan.actividad',...scope,url]) : '';
+      if (url !== previousUrl || this.recoveryKey!==key) {
+        this.recoveryKey=key;
+        this.pendingId=''; this.draftTag='';this.draftMessage.set('');
         previousUrl = url;
         this.data.set(null);
         this.error.set('');
@@ -147,6 +198,7 @@ export class PoaProgramacion {
           if (!areaChanged) this.areaId = this.savedAreaId;
           this.organization.set(organization);
           this.etag.set(detail.headers.get('ETag') ?? '');
+          this.recoverActivity();
           this.loading.set(false);
         },
         error: (error: HttpErrorResponse) => {
@@ -203,9 +255,12 @@ export class PoaProgramacion {
   editActivity({ responsable, ...activity }: Actividad) {
     if (JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity) &&
         !window.confirm('¿Descartar los cambios de la actividad y abrir otra?')) return;
+    this.forgetActivity();
     this.savedActivity = { ...activity, responsableKey: this.responsibleKey(responsable) };
     this.activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
   }
+
+  discardActivity() { this.forgetActivity(); this.clearActivity(); }
 
   clearActivity() {
     this.savedActivity = this.emptyActivity();
@@ -214,17 +269,19 @@ export class PoaProgramacion {
 
   saveActivity() {
     if (!this.editable() || this.busy()) return;
+    if(this.draftTag && this.draftTag!==this.etag() &&
+        !window.confirm('El POA cambió. ¿Aplicar esta propuesta sobre la versión actual?')) return;
     const { id, responsableKey, ...values } = this.activity;
     const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === responsableKey);
     if (!responsable) return;
     this.write(
       this.http.put(
-        `${this.url()}/actividades/${id || crypto.randomUUID()}`,
+        `${this.url()}/actividades/${id || this.pendingId || crypto.randomUUID()}`,
         { ...values, meses: values.meses.map(v => v?.trim().replace(',', '.') || null), meta: values.meta.trim().replace(',', '.'), responsable },
         this.headers(),
       ),
       'Actividad guardada.',
-      () => this.clearActivity(),
+      () => this.discardActivity(),
     );
   }
 

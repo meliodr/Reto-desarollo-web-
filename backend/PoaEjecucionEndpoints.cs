@@ -21,8 +21,8 @@ internal static class PoaEjecucionEndpoints
             await using var r=await cmd.ExecuteReaderAsync(ct);
             return await r.ReadAsync(ct) ? Results.Ok(new {programado=r.GetDecimal(0),reconocido=r.GetDecimal(1),reservado=r.GetDecimal(2),disponible=r.GetDecimal(3)}) : Results.NotFound();
         });
-        poas.MapPost("/avances", DeclareAsync).RequireAuthorization("RegistrarEjecucion");
-        poas.MapPost("/evidencias", AddEvidenceAsync).RequireAuthorization("RegistrarEjecucion");
+        poas.MapPost("/avances", DeclareAsync).RequireAuthorization("RegistrarEjecucion").WithMetadata(new PermiteInvolucrado());
+        poas.MapPost("/evidencias", AddEvidenceAsync).RequireAuthorization("RegistrarEjecucion").WithMetadata(new PermiteInvolucrado());
         poas.MapGet("/evidencias/{evidencia:guid}/archivo", DescargarArchivo);
         poas.MapPost("/evidencias/{evidenciaId:guid}/revision", ReviewEvidenceAsync).RequireAuthorization("RevisarEvidencia");
         poas.MapGet("/cierre-anual", async (Guid id,SesionInstitucional s,CancellationToken ct)=>{
@@ -73,7 +73,7 @@ internal static class PoaEjecucionEndpoints
     private static async Task<IResult> DeclareAsync(Guid id, AvanceInput input, SesionInstitucional session, CancellationToken ct)
     {
         var role = session.Activa!.Rol;
-        if (role is not ("ResponsableArea" or "AnalistaPlanificacion" or "Planificador")) return Denied();
+        if (role is not ("Involucrado" or "ResponsableArea" or "AnalistaPlanificacion" or "Planificador")) return Denied();
         if (input.Valor < 0 || string.IsNullOrWhiteSpace(input.Resultado) || input.Periodo.Day != 1 || new[]{input.Resultado,input.Desviacion,input.Consecuencia,input.AccionCorrectiva}.Any(s=>s?.Length>2000 || s?.Contains('\0')==true)) return Invalid("Revisa período, valor y descripción del avance.");
         const string sql = """
             INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado,desviacion,poa_version_id,producto_version_id,consecuencia,accion_correctiva,meta_al_declarar)
@@ -90,7 +90,10 @@ internal static class PoaEjecucionEndpoints
               ) oficial
             WHERE p.id=@id AND p.estado IN ('publicado','en_ejecucion') AND p.anio=EXTRACT(YEAR FROM @periodo)::int
               AND sisplan.ventana_abierta(@periodo,false)
-              AND (a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto') OR @role IN ('AnalistaPlanificacion','Planificador'))
+              AND NOT EXISTS (SELECT FROM sisplan.poa_cierre c WHERE c.poa_id=p.id AND c.periodo=date_trunc('quarter',@periodo::date)::date)
+              AND CASE WHEN @role='Involucrado' THEN EXISTS (SELECT FROM sisplan.participacion_vigente x
+                WHERE x.actividad_id=a.id AND x.version_id=oficial.producto_version AND x.avanzar)
+              ELSE (a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto') OR @role IN ('AnalistaPlanificacion','Planificador')) END
             RETURNING id,registrada_en;
             """;
         await using var command = new NpgsqlCommand(sql, session.Conexion);
@@ -115,7 +118,9 @@ internal static class PoaEjecucionEndpoints
             WHERE e.id=@execution AND e.poa_id=@id AND e.emisor=current_setting('sisplan.emisor') AND e.sujeto=current_setting('sisplan.sujeto')
               AND sisplan.ventana_abierta(e.periodo,false)
               AND NOT EXISTS(SELECT FROM sisplan.poa_cierre c WHERE c.poa_id=e.poa_id AND c.periodo=date_trunc('quarter',e.periodo)::date)
-              AND a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto')
+              AND CASE WHEN sisplan.rol_modulo('poa')='Involucrado' THEN EXISTS (SELECT FROM sisplan.participacion_vigente x
+                 WHERE x.actividad_id=e.actividad_id AND x.version_id=e.producto_version_id AND x.evidenciar)
+              ELSE a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto') END
             RETURNING id,version,registrada_en;
             """;
         await using var tx=await session.Conexion.BeginTransactionAsync(ct);

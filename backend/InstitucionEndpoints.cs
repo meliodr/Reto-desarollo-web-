@@ -17,8 +17,9 @@ internal static class InstitucionEndpoints
             Actor = new { sesion.Emisor, sesion.Sujeto },
             sesion.Instituciones,
             InstitucionActivaId = sesion.Activa!.Id
-        }));
+        })).WithMetadata(new PermiteInvolucrado());
         api.MapGet("/organizacion", OrganizacionAsync);
+        api.MapGet("/auditoria/{id:long}", DetalleAsync).RequireAuthorization("ConsultarAuditoria");
         api.MapGet("/auditoria", AuditoriaAsync).RequireAuthorization("ConsultarAuditoria");
     }
 
@@ -49,6 +50,27 @@ internal static class InstitucionEndpoints
         while (await reader.ReadAsync(ct))
             unidadesMedida.Add(new(reader.GetString(0), reader.GetString(1)));
         return Results.Ok(new { dependencias, periodos, unidadesMedida });
+    }
+
+    private static async Task<IResult> DetalleAsync(long id, SesionInstitucional sesion, HttpResponse response, CancellationToken ct)
+    {
+        // No devolver documentos, adjuntos, credenciales ni instantáneas completas al cliente.
+        await using var cmd = sesion.CreateCommand("""
+            SELECT (SELECT coalesce(jsonb_object_agg(campo, jsonb_build_object(
+                'anterior',a.anterior->campo,'nuevo',a.nuevo->campo)), '{}'::jsonb)
+              FROM unnest(ARRAY['nombre','codigo','accion','estado','estado_anterior','estado_nuevo',
+                'motivo','motivo_revision','justificacion','decision','observacion','revision','numero',
+                'version','version_origen_id','version_base','pei_version_id','producto_version_id',
+                'poa_version_id','solicitud_id','expediente','fecha_inicio','fecha_fin','periodo','anio',
+                'unidad','meta','valor','cantidad','regla','meses','activo','activa','rol','dependencia_id',
+                'avanzar','evidenciar','actividad_id','version_id']) AS campos(campo)
+              WHERE a.anterior->campo IS DISTINCT FROM a.nuevo->campo)::text
+            FROM sisplan.auditoria a WHERE a.institucion_id=@institucion AND a.id=@id
+            """);
+        cmd.Parameters.AddWithValue("id",id);
+        cmd.Parameters.AddWithValue("institucion",sesion.Activa!.Id);
+        response.Headers.CacheControl="private, no-store";
+        return await cmd.ExecuteScalarAsync(ct) is string json ? Results.Content(json,"application/json") : Results.NotFound();
     }
 
     private static async Task<IResult> AuditoriaAsync(long? antesDe, SesionInstitucional sesion, CancellationToken ct)

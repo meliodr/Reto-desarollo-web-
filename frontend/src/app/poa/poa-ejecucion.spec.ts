@@ -97,7 +97,11 @@ it('filtra por área y responsable sin atribuir cierres antiguos', () => {
     const select=f.nativeElement.querySelector(id);select.value=valor;select.dispatchEvent(new Event('change'));f.detectChanges();
   };
   expect(f.componentInstance.totalFiltrado()).toBe(3);
+  elegir('#agrupar-cierre','areaId');
+  const grupos=()=>Array.from(f.nativeElement.querySelectorAll('[data-grupo]'),(n:any)=>n.textContent.trim());
+  expect(grupos()).toEqual(['Norte: 1','Sur: 1','Sin dato: 1']);
   elegir('#responsable-cierre','Ana');expect(f.componentInstance.totalFiltrado()).toBe(2);
+  expect(grupos()).toEqual(['Norte: 1','Sur: 1']);
   elegir('#area-cierre','Sur');expect(f.componentInstance.cortesFiltrados()[0].actividades.map(a=>a.actividadId)).toEqual(['b']);
   http.verify();
 });

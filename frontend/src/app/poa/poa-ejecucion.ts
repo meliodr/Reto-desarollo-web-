@@ -40,6 +40,12 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
       <label>Responsable del cierre<select id="responsable-cierre" #respCierre (change)="fResponsable.set(respCierre.value)"><option value="">Todos</option>@for(r of responsables();track r){<option [value]="r">{{r}}</option>}</select></label>
       <label>Versión del producto<select #prod (change)="fProducto.set(prod.value)"><option value="">Todas</option>@for(p of productos();track p){<option [value]="p">{{p}}</option>}</select></label>
       <label for="nivel-cierre">Nivel de cumplimiento</label><select id="nivel-cierre" #nivel (change)="fNivel.set(nivel.value)"><option value="">Todos</option><option value="rojo">Rojo</option><option value="amarillo">Amarillo</option><option value="verde">Verde</option><option value="no_aplica">No aplica</option><option value="sin_dato">Sin clasificación histórica</option></select></fieldset>
+      <label>Agrupar resultados por<select id="agrupar-cierre" #agrupar (change)="grupo.set(agrupar.value)">
+        <option value="">Sin agrupar</option><option value="periodo">Trimestre</option><option value="areaId">Área</option>
+        <option value="responsable">Responsable</option><option value="productoVersionId">Versión de producto</option>
+        <option value="semaforo">Nivel de cumplimiento</option><option value="estado">Estado de reporte</option>
+      </select></label>
+      @if(grupo()){<ul aria-label="Actividades por grupo">@for(g of grupos();track g[0]){<li data-grupo>{{g[0]}}: {{g[1]}}</li>}</ul>}
       <p role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p><ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y' }} · resultado al cierre</summary>
         @for(f of c.actividades;track f.actividadId){<section><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
           <p>Programado: {{f.programado === null ? 'Sin programación' : f.programado + ' ' + f.unidad}}</p>
@@ -82,6 +88,18 @@ export class PoaEjecucion {
   readonly cortesFiltrados=computed(()=>this.closures().filter(c=>!this.fPeriodo() || c.periodo===this.fPeriodo()).map(c=>({...c,actividades:(c.resultado?.actividades??[]).filter(a=>
     (!this.fArea() || a.areaId===this.fArea()) && (!this.fResponsable() || a.responsable===this.fResponsable()) &&
     (!this.fProducto() || a.productoVersionId===this.fProducto()) && (!this.fNivel() || (a.semaforo??'sin_dato')===this.fNivel()))})).filter(c=>c.actividades.length || (!this.fNivel() && !this.fProducto() && !this.fArea() && !this.fResponsable())));
+  readonly grupo=signal('');
+  readonly grupos=computed(()=>{
+    const totales=new Map<string,number>();
+    for(const corte of this.cortesFiltrados()) for(const fila of corte.actividades){
+      const opciones:Record<string,string|undefined>={periodo:corte.periodo,areaId:fila.areaId,
+        responsable:fila.responsable,productoVersionId:fila.productoVersionId,semaforo:fila.semaforo,
+        estado:fila.sinReporte==null?undefined:fila.sinReporte?'Sin reporte':'Reportada'};
+      const clave=opciones[this.grupo()]||'Sin dato';
+      totales.set(clave,(totales.get(clave)??0)+1);
+    }
+    return [...totales];
+  });
   readonly totalFiltrado=computed(()=>this.cortesFiltrados().reduce((total,c)=>total+c.actividades.length,0));
   readonly error=signal('');readonly message=signal('');readonly busy=signal(false);
   readonly canWrite=()=>['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(this.session.active()?.rol??'');

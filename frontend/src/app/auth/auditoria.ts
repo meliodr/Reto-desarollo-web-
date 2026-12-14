@@ -28,6 +28,7 @@ interface EventoAuditoria {
               <th>Acción</th>
               <th>Entidad</th>
               <th>Referencia</th>
+              <th>Cambios</th>
             </tr>
           </thead>
           <tbody>
@@ -40,6 +41,27 @@ interface EventoAuditoria {
                 <td>{{ actions[event.accion] }}</td>
                 <td>{{ event.entidad }}</td>
                 <td>{{ event.referencia }}</td>
+                <td>
+                  <button type="button" (click)="compare(event.id)">
+                    {{ selected() === event.id ? 'Ocultar' : 'Comparar' }}
+                  </button>
+                  @if (selected() === event.id) {
+                    @if (detailError()) {
+                      <p role="alert">No se pudo consultar el cambio.</p>
+                    } @else if (changes(); as rows) {
+                      @for (row of rows; track row.campo) {
+                        <p>
+                          <strong>{{ row.campo }}</strong
+                          >: {{ row.antes }} → {{ row.despues }}
+                        </p>
+                      } @empty {
+                        <p>Sin campos comparables.</p>
+                      }
+                    } @else {
+                      <p role="status">Consultando…</p>
+                    }
+                  }
+                </td>
               </tr>
             }
           </tbody>
@@ -70,6 +92,37 @@ export class Auditoria {
   readonly loading = signal(false);
   readonly hasMore = signal(false);
   readonly actions = { INSERT: 'Creación', UPDATE: 'Actualización', DELETE: 'Eliminación' };
+
+  readonly selected = signal<number | null>(null);
+  readonly changes = signal<{ campo: string; antes: string; despues: string }[] | null>(null);
+  readonly detailError = signal(false);
+  private detailRequest?: import('rxjs').Subscription;
+  compare(id: number) {
+    this.detailRequest?.unsubscribe();
+    this.changes.set(null);
+    this.detailError.set(false);
+    if (this.selected() === id) {
+      this.selected.set(null);
+      return;
+    }
+    this.selected.set(id);
+    const mostrar = (value: unknown) =>
+      value == null ? '—' : typeof value === 'string' ? value : JSON.stringify(value);
+    this.detailRequest = this.http
+      .get<Record<string, { anterior: unknown; nuevo: unknown }>>(`/api/v1/auditoria/${id}`)
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: (data) =>
+          this.changes.set(
+            Object.entries(data).map(([campo, v]) => ({
+              campo,
+              antes: mostrar(v.anterior),
+              despues: mostrar(v.nuevo),
+            })),
+          ),
+        error: () => this.detailError.set(true),
+      });
+  }
 
   constructor() {
     this.load();

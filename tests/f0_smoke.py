@@ -101,6 +101,11 @@ def check_structure(api, draft):
         ("objetivo", "INSERT", goal["id"]), ("indicador", "INSERT", indicator["id"]),
         ("indicador_medicion", "INSERT", measurement["id"]),
     } <= audit_keys, "Faltan trazas de las escrituras de estructura PEI."
+    edicion=next(row for row in events if row['entidad']=='pei_version' and row['referencia']==pei['versionId'] and row['accion']=='UPDATE' and row['id']>since and 'nombre' in api('07',f"/auditoria/{row['id']}",200)[0])
+    ruta=f"/auditoria/{edicion['id']}"
+    assert api('07',ruta,200)[0]['nombre']=={'anterior':draft['nombre'],'nuevo':'Plan modificado en F0'}
+    api('04',ruta,403)
+    api('14',ruta,404,institution=B)
     print("F0-02/F0-06: permisos por ruta y trazas de edición de la estructura PEI comprobados.")
 
 

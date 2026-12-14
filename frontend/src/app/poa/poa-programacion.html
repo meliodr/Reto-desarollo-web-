@@ -86,7 +86,8 @@
   @if (editable() && detail.productos.length > 0 && detail.responsables.length > 0) {
     <section class="panel form-section" aria-labelledby="actividad">
       <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>
-      <form #actividad="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
+      @if(draftMessage()){<p role="status">{{draftMessage()}}</p>}
+      <form #actividad="ngForm" (input)="rememberActivity()" (change)="rememberActivity()" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
         <div class="field"><label for="act-producto">Producto</label>
           <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" required>
             <option value="">Seleccionar producto</option>
@@ -137,7 +138,7 @@
         </fieldset>
         <div class="detail-actions">
           <button type="submit" class="button button-primary" [disabled]="busy() || actividad.invalid">Guardar actividad</button>
-          @if (activity.id) { <button type="button" class="button button-secondary" (click)="clearActivity()">Cancelar edición</button> }
+          @if (activity.id || draftMessage()) { <button type="button" class="button button-secondary" (click)="discardActivity()">Descartar actividad local</button> }
         </div>
       </form>
     </section>

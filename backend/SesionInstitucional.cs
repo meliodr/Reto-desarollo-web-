@@ -8,6 +8,7 @@ internal sealed record InstitucionAccesible(Guid Id, string Nombre, string Rol, 
 {
     internal bool LimitadaAlArea => Rol is "ResponsableArea" or "DirectorArea";
 }
+internal sealed record PermiteInvolucrado;
 internal sealed record RequiereModulo(bool Pei = false, bool Poa = false);
 
 // Cada solicitud dispone de una conexión, desde la comprobación de membresía hasta la última consulta.
@@ -114,6 +115,11 @@ internal sealed class ContextoInstitucionalMiddleware(RequestDelegate next)
         if (sesion.Activa is not { } activa)
         {
             await Results.Problem(statusCode: 403, title: "La cuenta carece de acceso a la institución solicitada.").ExecuteAsync(context);
+            return;
+        }
+        if (activa.Rol == "Involucrado" && context.GetEndpoint()!.Metadata.GetMetadata<PermiteInvolucrado>() is null)
+        {
+            await Results.Forbid().ExecuteAsync(context);
             return;
         }
         var modulos = context.GetEndpoint()!.Metadata.GetOrderedMetadata<RequiereModulo>();

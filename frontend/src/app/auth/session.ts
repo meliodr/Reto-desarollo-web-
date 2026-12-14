@@ -27,9 +27,9 @@ export class Session {
   readonly loading = signal(false);
   readonly name = signal('');
   readonly error = signal('');
-  readonly canRead = computed(() => this.active() !== null);
-  readonly pei = computed(() => this.active()?.modulos.pei === true);
-  readonly poa = computed(() => this.active()?.modulos.poa === true);
+  readonly canRead = computed(() => this.active() !== null && this.active()?.rol !== 'Involucrado');
+  readonly pei = computed(() => this.canRead() && this.active()?.modulos.pei === true);
+  readonly poa = computed(() => this.canRead() && this.active()?.modulos.poa === true);
   readonly canAudit = computed(() => {
     const role = this.active()?.rol;
     return role === 'Auditor' || role === 'AdministradorInstitucional';

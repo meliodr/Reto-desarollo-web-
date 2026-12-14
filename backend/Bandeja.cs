@@ -20,6 +20,7 @@ internal static class Bandeja
             consultas.Add(Calendario);
             consultas.Add(CambiosParticipacion);
             consultas.Add(ConformidadesParticipacion);
+            consultas.Add(Modificaciones);
             if (activa.Modulos.Pei) consultas.Add(Vinculos);
         }
         if (activa.Modulos.Pei)
@@ -127,6 +128,18 @@ internal static class Bandeja
           THEN 'Decidir cambio de participantes' END accion,
           'POA '||p.anio||' · '||(c.contexto->>'producto') detalle,'/poas/'||p.id ruta
         FROM sisplan.poa_participacion_cambio c JOIN sisplan.poa p ON p.id=c.poa_id
+        """;
+
+    // RF-029: revisión de Área, aplicación de Planificación y corrección o consulta del solicitante.
+    private const string Modificaciones = """
+        SELECT m.id,m.actualizada_en::date fecha,CASE
+          WHEN m.estado='presentada' AND @rol='DirectorArea' THEN 'Revisar modificación de producto'
+          WHEN m.estado='remitida' AND @rol='DirectorPlanificacion' THEN 'Aplicar modificación de producto'
+          WHEN m.emisor=current_setting('sisplan.emisor') AND m.sujeto=current_setting('sisplan.sujeto')
+            THEN CASE m.estado WHEN 'observada' THEN 'Corregir modificación observada' WHEN 'rechazada' THEN 'Consultar modificación rechazada'
+              WHEN 'aplicada' THEN 'Consultar modificación aplicada' END
+          END accion,'POA '||p.anio||' · '||(v.contenido->>'nombre') detalle,'/poas/'||p.id ruta
+        FROM sisplan.poa_modificacion m JOIN sisplan.poa p ON p.id=m.poa_id JOIN sisplan.poa_producto_version v ON v.id=m.version_base
         """;
 
     // El Director de la unidad de procedencia no ve el POA; la función solo expone lo necesario para decidir.

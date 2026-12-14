@@ -57,6 +57,7 @@ internal sealed record AccesoInstitucional(string Url, string Realm, string Clie
             .AddPolicy("RegistrarEjecucion", policy => Roles(policy, "Involucrado", "ResponsableArea", "AnalistaPlanificacion", "Planificador"))
             .AddPolicy("RevisarEvidencia", policy => Roles(policy, "DirectorArea", "DirectorPlanificacion"))
             .AddPolicy("DecidirParticipacion", policy => Roles(policy, "DirectorArea"))
+            .AddPolicy("DecidirModificacion", policy => Roles(policy, "DirectorArea", "DirectorPlanificacion"))
             .AddPolicy("CerrarPoa", policy => Roles(policy, "DirectorPlanificacion"))
             .AddPolicy("ValidarMedicionPei", policy => Roles(policy, "DirectorPlanificacion"))
             .AddPolicy("ConsultarAuditoria", policy => Roles(policy, "Auditor", "AdministradorInstitucional"))

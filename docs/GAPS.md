@@ -43,10 +43,10 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-026 Consolidación institucional | Parcial | `PoaComposicion.cs` (`consolidar`) | Vista de decisión por área, con productos y versiones. |
 | RF-027 Publicación del POA | Parcial | `PoaComposicion.cs` (`publicar` → `poa_version_oficial`) | Prueba de que la aprobación de un área por sí sola no activa el POA. |
 | RF-028 Borradores | Parcial | `backend/PeiRepository.cs`, `PoaEndpoints.cs` | Eliminar un borrador POA según sus dependencias. |
-| RF-029 Solicitud de modificación | **Falta** | Solo los expedientes específicos `PoaReprogramaciones.cs` y `PoaContinuidad.cs` | Expediente común de modificación ordinaria con retirada e historial. |
-| RF-030 Aplicación de un cambio oficial | Parcial | `PoaAplicarReprogramacion.cs` (solo reprogramación) | Aplicar la modificación ordinaria con versión consecutiva. |
-| RF-031 Composición histórica del POA | **Falta** | — | Nueva versión oficial A1/B2 que conserve A1/B1. |
-| RF-032 Solicitudes simultáneas | **Falta** | — | Una solicitud activa por producto, base obsoleta y doble aplicación → 409. |
+| RF-029 Solicitud de modificación | Hecho | `backend/PoaModificaciones.cs`, `Migrations/0050_modificacion_producto.sql`, `frontend/src/app/poa/poa-modificaciones.ts`, `tests/modificacion_srs.py` | — (decisión del equipo: revisa el Director de Área y aprueba y aplica el Director de Planificación, sin la Máxima Autoridad; solo actividades desde la ventana, sin tocar lo ejecutado). El descarte de producto sigue en RF-033. |
+| RF-030 Aplicación de un cambio oficial | Hecho | `PoaModificaciones.cs` (`ApplyModificationAsync`), `PoaAplicarReprogramacion.cs`, `tests/modificacion_srs.py` | — (versión anterior inmutable, numeración consecutiva, decisiones con fecha y actor en el expediente). |
+| RF-031 Composición histórica del POA | Hecho | `PoaModificaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/modificacion_srs.py` | — (la prueba verifica A1/B1 → A2/B1 → A2/B2 en versiones oficiales consecutivas). |
+| RF-032 Solicitudes simultáneas | Hecho | índice único `poa_modificacion_activa`, `PoaModificaciones.cs`, `tests/modificacion_srs.py` | — (una activa por producto, doble aplicación y base obsoleta → 409; el solicitante actualiza su propuesta; la ejecución convive con el trámite). |
 | RF-033 Exclusión y descarte | **Falta** | — | Solicitud de descarte con respaldo, resuelta por Planificación, con historia recuperable. |
 | RF-034 Alineación en la creación o carga | Parcial | `backend/PoaVinculoPei.cs`, `frontend/src/app/poa/poa-list.ts` | Relacionar productos y metas con objetivos concretos (hoy solo el POA con la versión). |
 | RF-035 Comprobación de referencias | **Falta** | Indicio en `tests/f1_publicacion.py` | Señalar a Planificación eje faltante, objetivo de otro eje, inactivos y nombres distintos. |
@@ -67,7 +67,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-050 Consulta según responsabilidad | Hecho | `backend/SesionInstitucional.cs`, `AlcancePoa.cs`, `Participacion.cs`, `frontend/src/app/auth/session.ts`, `tests/alcance_srs.py`, `tests/participacion_srs.py` | — (decisión del equipo: Superadministrador y Administrador Institucional no consultan expedientes PEI/POA; el Administrador conserva la bitácora). |
 | RF-051 Bandeja de trabajo | Parcial | `backend/Bandeja.cs`, `frontend/src/app/institution-home.ts` | Incluye ya cambios de participantes y conformidades (RF-020). Faltan los pendientes de RF-029/033 cuando existan. |
 | RF-052 Auditoría de operaciones | Parcial | `GET /auditoria`, `frontend/src/app/auth/auditoria.ts` | Vincular solicitud, decisión y versiones en cada evento funcional. |
-| RF-053 Reprogramación | Hecho | `PoaReprogramaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/reprogramacion_srs.py` | Concurrencia entre productos (RF-032). |
+| RF-053 Reprogramación | Hecho | `PoaReprogramaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/reprogramacion_srs.py`, `tests/modificacion_srs.py` | — (al aplicar, los involucrados pasan a la versión nueva del producto). |
 | RF-054 Continuidad entre años | Hecho | `backend/PoaContinuidad.cs`, `tests/continuidad_srs.py` | — |
 | RF-055 Resultado con revisión pendiente | Parcial | `frontend/src/app/poa/poa-ejecucion.ts` | Recorrido del ejemplo de diez actividades. |
 | RF-056 Evidencias pendientes | Parcial | `backend/PoaPendientesCierre.cs` | Intervención específica del aportante. |
@@ -78,7 +78,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |
 | RF-062 Validación previa | Parcial | idem | Conciliación entre planes (eje con otro nombre → RF-036). |
 
-**Resumen:** 15 hechos, 39 parciales y 8 faltantes (RF-015, 029, 031, 032, 033, 035, 036, 041). RF-030 queda parcial porque solo cubre la reprogramación.
+**Resumen:** 19 hechos, 38 parciales y 5 faltantes (RF-015, 033, 035, 036, 041).
 
 ## Requisitos no funcionales
 
@@ -90,4 +90,4 @@ Montos y ejecución presupuestaria, compras/PACC, M05, proyectos independientes,
 
 ## Orden de trabajo
 
-Plan por bloques en `feat/completar-gaps`: RF-019 → RF-020 → RF-050/010 → RF-029/030/032 → RF-031 → RF-033 → RF-035/036 → RF-015 → RF-041/047 → frente C (RF-018, 022–028) → frente E (RF-058/059). Este documento se actualiza al cerrar cada bloque.
+Plan por bloques en `feat/completar-gaps`: RF-019 → RF-020 → RF-050/010 → RF-029/030/031/032 (RF-031 se cerró con el mismo bloque) → RF-033 → RF-035/036 → RF-015 → RF-041/047 → frente C (RF-018, 022–028) → frente E (RF-058/059). Este documento se actualiza al cerrar cada bloque.

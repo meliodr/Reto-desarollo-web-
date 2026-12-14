@@ -42,6 +42,9 @@ internal static partial class PoaReprogramaciones
                 FROM sisplan.poa_composicion_producto cp JOIN sisplan.poa_reprogramacion r ON r.id=@solicitud WHERE cp.composicion_id=@anterior
                 """;
             if(await cmd.ExecuteNonQueryAsync(ct)==0)return Results.Conflict();
+            // RF-019/RF-020: los involucrados de la versión reprogramada siguen en la nueva.
+            cmd.CommandText="SELECT sisplan.trasladar_participaciones((SELECT version_base FROM sisplan.poa_reprogramacion WHERE id=@solicitud),@producto)";
+            await cmd.ExecuteScalarAsync(ct);
             cmd.CommandText="""
                 WITH oficial AS (INSERT INTO sisplan.poa_version_oficial(id,poa_id,numero,composiciones)
                   SELECT gen_random_uuid(),poa_id,numero+1,array_replace(composiciones,@anterior,@composicion) FROM sisplan.poa_version_oficial WHERE poa_id=@id ORDER BY numero DESC LIMIT 1 RETURNING id)

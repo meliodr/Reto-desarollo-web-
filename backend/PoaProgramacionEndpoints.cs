@@ -16,7 +16,7 @@ internal static partial class PoaProgramacionEndpoints
     private sealed record Responsable(string Emisor, string Sujeto);
     private sealed record Producto(Guid Id, string Nombre, string Estado = "borrador", Guid? VersionId = null);
     private sealed record Actividad(Guid Id, Guid ProductoId, string Nombre, string Meta, string Unidad,
-        Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla);
+        Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla, bool Excluida = false);
     private sealed record Evento(string Accion, string EstadoAnterior, string EstadoNuevo, long Revision,
         string? Motivo, string Sujeto, DateTime Fecha);
     private sealed record AreaInput(Guid DependenciaId);
@@ -63,6 +63,7 @@ internal static partial class PoaProgramacionEndpoints
         api.MapGet("/conformidades-participacion", PendingConformitiesAsync).RequireAuthorization("DecidirParticipacion");
         api.MapPost("/conformidades-participacion/{objeto}/{expediente:guid}", DecideConformityAsync).RequireAuthorization("DecidirParticipacion");
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
+        MapModificaciones(plans);
     }
 
     private static async Task<IResult> ReadAsync(Guid id, HttpResponse response, SesionInstitucional source, CancellationToken ct)
@@ -74,13 +75,19 @@ internal static partial class PoaProgramacionEndpoints
 
         const string sql = """
             SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1) FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
-            SELECT id, producto_id, nombre, meta, unidad, responsable_emisor, responsable_sujeto, fecha_inicio, fecha_fin, coalesce((
-                    SELECT actividad->'meses' FROM (SELECT composiciones FROM sisplan.poa_version_oficial WHERE poa_id=@id ORDER BY numero DESC LIMIT 1) o
-                    JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=ANY(o.composiciones) AND cp.producto_id=a.producto_id
-                    JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
-                    CROSS JOIN LATERAL jsonb_array_elements(v.contenido->'actividades') actividad WHERE actividad->>'id'=a.id::text
-                ),a.meses), regla
-                FROM sisplan.poa_actividad a WHERE poa_id=@id ORDER BY fecha_inicio, nombre, id;
+            -- RF-031: con versión oficial, la actividad se muestra como rige en ella; si la versión la excluyó, se marca.
+            SELECT a.id, a.producto_id, coalesce(o.item->>'nombre', a.nombre), coalesce((o.item->>'meta')::numeric, a.meta),
+                   coalesce(o.item->>'unidad', a.unidad), coalesce(o.item->>'responsable_emisor', a.responsable_emisor),
+                   coalesce(o.item->>'responsable_sujeto', a.responsable_sujeto), coalesce((o.item->>'fecha_inicio')::date, a.fecha_inicio),
+                   coalesce((o.item->>'fecha_fin')::date, a.fecha_fin), coalesce(o.item->'meses', a.meses), coalesce(o.item->>'regla', a.regla),
+                   o.version IS NOT NULL AND o.item IS NULL
+                FROM sisplan.poa_actividad a
+                LEFT JOIN LATERAL (
+                    SELECT v.id AS version, (SELECT x FROM jsonb_array_elements(v.contenido->'actividades') x WHERE x->>'id'=a.id::text) AS item
+                    FROM (SELECT composiciones FROM sisplan.poa_version_oficial WHERE poa_id=@id ORDER BY numero DESC LIMIT 1) ov
+                    JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=ANY(ov.composiciones) AND cp.producto_id=a.producto_id
+                    JOIN sisplan.poa_producto_version v ON v.id=cp.version_id) o ON true
+                WHERE a.poa_id=@id ORDER BY 8, 3, a.id;
             SELECT accion, estado_anterior, estado_nuevo, revision, motivo, sujeto, registrada_en
                 FROM sisplan.poa_transicion WHERE poa_id=@id ORDER BY revision DESC;
             SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
@@ -113,7 +120,8 @@ internal static partial class PoaProgramacionEndpoints
                     reader.GetDecimal(3).ToString(CultureInfo.InvariantCulture), reader.GetString(4),
                     new(reader.GetString(5), reader.GetString(6)),
                     reader.GetFieldValue<DateOnly>(7), reader.GetFieldValue<DateOnly>(8),
-                    System.Text.Json.JsonSerializer.Deserialize<string?[]>(reader.GetString(9)) ?? new string?[12], reader.IsDBNull(10) ? null : reader.GetString(10)));
+                    System.Text.Json.JsonSerializer.Deserialize<string?[]>(reader.GetString(9)) ?? new string?[12], reader.IsDBNull(10) ? null : reader.GetString(10),
+                    reader.GetBoolean(11)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 historial.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3),

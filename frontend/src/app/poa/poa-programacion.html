@@ -59,9 +59,15 @@
               [puedeSolicitar]="session.canFormulatePoa()" [puedeDecidir]="puedeDecidirParticipacion()"
               (cambiada)="participacionCambiada($event)" />
           }
+          @if (product.estado === 'aprobado_tecnico' && modificable()) {
+            <sisplan-modificaciones [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
+              [actividades]="detail.actividades" [modificaciones]="modificaciones()" [unidadesMedida]="organization()?.unidadesMedida ?? []"
+              [responsables]="detail.responsables" [rol]="session.active()?.rol" [puedeSolicitar]="session.canFormulatePoa()"
+              (cambiada)="participacionCambiada($event)" />
+          }
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
-              <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
+              <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}@if (activity.excluida) { · Excluida por modificación }</p>
               <details><summary>Cronograma mensual · {{ activity.unidad }}</summary>
                 <p>Responsable: {{ activity.responsable.sujeto }}</p>
                 @for (trimestre of trimestres; track $index; let t = $index) {

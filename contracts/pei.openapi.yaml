@@ -977,6 +977,89 @@ paths:
         '404': { description: Solicitud fuera del ámbito del Director }
         '409': { description: 'Ya resuelta, falta conformidad, versión posterior o participación modificada' }
         '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/modificaciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Solicitudes de modificación ordinaria de los productos del POA, con su historial (RF-029)
+      responses:
+        '200':
+          description: Solicitudes del POA visibles en el ámbito
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Modificacion' } }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA fuera del ámbito }
+    post:
+      summary: Solicitar la modificación de las actividades de un producto aprobado dentro de una ventana trimestral
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModificacionEntrada' }
+      responses:
+        '201': { description: Solicitud presentada sobre la versión oficial vigente del producto }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA o versión oficial del producto fuera del ámbito }
+        '409': { description: 'Ventana cerrada, trimestre cerrado, POA no publicado, otra solicitud en trámite o actividad de otro producto' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/modificaciones/{modificacion}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: modificacion, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: El solicitante actualiza su propuesta sobre la versión vigente y la presenta de nuevo (RF-032)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModificacionEntrada' }
+      responses:
+        '200': { description: Propuesta presentada de nuevo sobre la versión oficial vigente }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA fuera del ámbito }
+        '409': { description: Solo quien la presentó actualiza una solicitud en trámite }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/modificaciones/{modificacion}/retiro:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: modificacion, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: El solicitante retira la solicitud antes de su resolución, sin efectos oficiales
+      responses:
+        '200': { description: Solicitud retirada }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: Ya resuelta o presentada por otra persona }
+  /poas/{id}/modificaciones/{modificacion}/decision:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: modificacion, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: 'Revisión del Director de Área (remitir, observar, rechazar) y aprobación del Director de Planificación (aplicar, observar, rechazar)'
+      description: 'Aplicar exige que la versión oficial vigente del producto siga siendo la base; genera la versión siguiente del producto y del POA y conserva la de los demás productos (RF-030/031).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [accion], properties: { accion: { enum: [remitir, observar, rechazar, aplicar] }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+      responses:
+        '200': { description: 'Decisión registrada; al aplicar devuelve versionProducto y versionPoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA fuera del ámbito }
+        '409': { description: 'Etapa que no corresponde, solicitud ya aplicada o base desactualizada' }
+        '422': { $ref: '#/components/responses/Validacion' }
   /conformidades-participacion:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1148,6 +1231,47 @@ components:
         responsabilidad: { type: string, minLength: 1, maxLength: 500 }
         avanzar: { type: boolean, description: Atribución expresa para registrar avances }
         evidenciar: { type: boolean, description: Atribución expresa para aportar evidencias }
+    ActividadModificada:
+      type: object
+      required: [id, nombre, meta, unidad, responsable, inicio, fin, meses]
+      properties:
+        id: { type: string, format: uuid, description: 'Identificador vigente o nuevo; las actividades vigentes omitidas quedan excluidas si no tienen ejecución.' }
+        nombre: { type: string, maxLength: 250 }
+        meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }
+        unidad: { type: string }
+        responsable: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+        inicio: { type: string, format: date }
+        fin: { type: string, format: date }
+        meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
+        regla: { enum: [acumulativa, valor_final], description: No cambia para una actividad vigente }
+        nueva: { type: boolean, readOnly: true }
+    ModificacionEntrada:
+      type: object
+      required: [productoId, ventana, actividades, justificacion]
+      properties:
+        productoId: { type: string, format: uuid }
+        ventana: { type: string, format: date, description: 'Primer día del trimestre; los meses anteriores no cambian. Al actualizar se conserva la ventana presentada.' }
+        actividades: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/ActividadModificada' } }
+        justificacion: { type: string, minLength: 1, maxLength: 1000 }
+    Modificacion:
+      type: object
+      required: [id, productoId, producto, versionBase, ventana, actividades, justificacion, estado, solicitante, propia, presentadaEn, actualizadaEn, decisiones, versionResultante, versionPoa]
+      properties:
+        id: { type: string, format: uuid }
+        productoId: { type: string, format: uuid }
+        producto: { type: string }
+        versionBase: { type: object, required: [id, numero], properties: { id: { type: string, format: uuid }, numero: { type: integer } } }
+        ventana: { type: string, format: date }
+        actividades: { type: array, items: { $ref: '#/components/schemas/ActividadModificada' } }
+        justificacion: { type: string }
+        estado: { enum: [presentada, observada, remitida, aplicada, rechazada, retirada] }
+        solicitante: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+        propia: { type: boolean }
+        presentadaEn: { type: string, format: date-time }
+        actualizadaEn: { type: string, format: date-time }
+        decisiones: { type: array, items: { type: object, required: [estado, fecha, emisor, sujeto], properties: { estado: { type: string }, motivo: { type: [string, 'null'] }, fecha: { type: string, format: date-time }, emisor: { type: string }, sujeto: { type: string } } } }
+        versionResultante: { type: [object, 'null'], required: [id, numero], properties: { id: { type: string, format: uuid }, numero: { type: integer } } }
+        versionPoa: { type: [string, 'null'], format: uuid }
     CambioParticipacionEntrada:
       type: object
       required: [productoId, tipo, actividades, justificacion]
@@ -1227,9 +1351,10 @@ components:
             allOf:
               - $ref: '#/components/schemas/ActividadPoaEntrada'
               - type: object
-                required: [id]
+                required: [id, excluida]
                 properties:
                   id: { type: string, format: uuid }
+                  excluida: { type: boolean, description: 'Con versión oficial, la actividad se muestra como rige en ella; verdadero si una modificación la excluyó (RF-029/031).' }
         historial:
           type: array
           items:

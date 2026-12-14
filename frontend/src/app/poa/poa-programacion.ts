@@ -9,6 +9,7 @@ import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
 import { Participacion, PoaParticipaciones, Persona, Unidad } from './poa-participaciones';
 import { CambioParticipacion, ParticipanteVigente, PoaCambiosParticipacion } from './poa-cambios-participacion';
+import { Modificacion, PoaModificaciones } from './poa-modificaciones';
 
 interface Responsable {
   emisor: string;
@@ -26,6 +27,7 @@ interface Actividad {
   responsable: Responsable;
   meses: (string | null)[];
   regla: string;
+  excluida?: boolean;
 }
 
 interface Programacion {
@@ -78,7 +80,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion],
+  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -93,6 +95,8 @@ export class PoaProgramacion {
   readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
   readonly organization = signal<Organizacion | null>(null);
+  readonly modificaciones = signal<Modificacion[]>([]);
+  readonly modificable = computed(() => ['publicado', 'en_ejecucion'].includes(this.data()?.plan.estado ?? ''));
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -197,8 +201,10 @@ export class PoaProgramacion {
       const request = forkJoin({
         detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
         organization: this.http.get<Organizacion>('/api/v1/organizacion'),
+        modificaciones: this.http.get<Modificacion[]>(`${url}/modificaciones`),
       }).subscribe({
-        next: ({ detail, organization }) => {
+        next: ({ detail, organization, modificaciones }) => {
+          this.modificaciones.set(modificaciones);
           this.data.set(detail.body);
           const areaChanged = this.areaId !== this.savedAreaId;
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';

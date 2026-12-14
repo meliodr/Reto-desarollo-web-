@@ -126,7 +126,7 @@ internal sealed class EjeRepository(SesionInstitucional source, PeiRepository pe
 
         const string sql = """
             SELECT id, estado FROM sisplan.pei_version
-            WHERE pei_id = @id ORDER BY numero DESC LIMIT 1 FOR UPDATE
+            WHERE pei_id = @id AND estado <> 'rechazado' ORDER BY numero DESC LIMIT 1 FOR UPDATE
             """;
         await using var version = new NpgsqlCommand(sql, connection, transaction);
         version.Parameters.AddWithValue("id", peiId);

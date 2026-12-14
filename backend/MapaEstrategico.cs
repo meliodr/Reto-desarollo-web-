@@ -119,7 +119,7 @@ internal sealed class MapaEstrategicoRepository(SesionInstitucional source)
     {
         await using var command = new NpgsqlCommand("""
             SELECT id,estado FROM sisplan.pei_version
-            WHERE pei_id=@pei AND (@version IS NULL OR id=@version)
+            WHERE pei_id=@pei AND (@version IS NULL AND estado<>'rechazado' OR id=@version)
             ORDER BY numero DESC LIMIT 1
             """, connection, transaction);
         command.Parameters.AddWithValue("pei", peiId);

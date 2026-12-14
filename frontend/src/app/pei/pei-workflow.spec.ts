@@ -198,6 +198,7 @@ describe('Flujo del PEI en Angular', () => {
     http
       .expectOne('/api/v1/peis/pei-1/versiones')
       .flush([{ versionId: 'version-1', numero: 1, revision: 9, estado: 'publicado' }]);
+    http.expectOne('/api/v1/peis/pei-1/cambios').flush([]);
     http.expectOne('/api/v1/pei-versiones/version-1/historial').flush([
       {
         revision: 3,
@@ -218,7 +219,7 @@ describe('Flujo del PEI en Angular', () => {
     expect(view.textContent).toContain('director-plan');
   });
 
-  it('abre una revisión de la versión oficial con motivo y protege su vigencia', () => {
+  it('RF-015: abre un cambio estratégico justificado de la versión oficial y protege su vigencia', () => {
     activateAnalyst(true, false);
     http
       .expectOne('/api/v1/peis/pei-1')
@@ -227,14 +228,28 @@ describe('Flujo del PEI en Angular', () => {
     http.expectOne('/api/v1/peis/pei-1/ejes').flush([]);
     click('Ver versiones e historial');
     http.expectOne('/api/v1/peis/pei-1/versiones').flush([]);
+    http.expectOne('/api/v1/peis/pei-1/cambios').flush([]);
     http.expectOne('/api/v1/pei-versiones/version-1/historial').flush([]);
     fixture.detectChanges();
-    click('Crear revisión');
-    expect(button('Confirmar nueva revisión')?.disabled).toBe(true);
-    const reason = view.querySelector<HTMLTextAreaElement>('#pei-revision-reason')!;
-    reason.value = 'Actualizar los indicadores del servicio.';
-    reason.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    click('Solicitar cambio estratégico');
+    expect(button('Confirmar cambio estratégico')?.disabled).toBe(true);
+    const windows = [...view.querySelectorAll<HTMLOptionElement>('#pei-revision-window option')].map((o) => o.value);
+    expect(windows.length).toBe(16);
+    expect([windows[0], windows[15]]).toEqual(['2026-01-01', '2029-10-01']);
+    const write = (selector: string, value: string, event = 'input') => {
+      const field = view.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event(event));
+      fixture.detectChanges();
+      return field;
+    };
+    const reason = write('#pei-revision-reason', 'Actualizar los indicadores del servicio.');
+    expect(button('Confirmar cambio estratégico')?.disabled).toBe(true);
+    write('#pei-revision-window', '2026-04-01', 'change');
+    write('#pei-revision-elements', 'Indicadores del eje de atención.');
+    write('#pei-revision-evidence-type', 'url', 'change');
+    write('#pei-revision-evidence', 'https://intranet/acta-12');
+    expect(button('Confirmar cambio estratégico')?.disabled).toBe(false);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     try {
       expect(fixture.componentInstance.canLeave()).toBe(false);
@@ -243,7 +258,7 @@ describe('Flujo del PEI en Angular', () => {
     } finally {
       confirm.mockRestore();
     }
-    click('Confirmar nueva revisión');
+    click('Confirmar cambio estratégico');
     const draft = {
       ...pei,
       versionId: 'version-2',
@@ -251,7 +266,12 @@ describe('Flujo del PEI en Angular', () => {
     };
     const create = http.expectOne({ method: 'POST', url: '/api/v1/peis/pei-1/versiones' });
     expect(create.request.headers.get('If-Match')).toBe('"rev-9"');
-    expect(create.request.body).toEqual({ motivo: 'Actualizar los indicadores del servicio.' });
+    expect(create.request.body).toEqual({
+      motivo: 'Actualizar los indicadores del servicio.',
+      ventana: '2026-04-01',
+      elementos: 'Indicadores del eje de atención.',
+      evidencia: { tipo: 'url', referencia: 'https://intranet/acta-12' },
+    });
     create.flush(draft, { status: 201, statusText: 'Created', headers: { ETag: '"rev-1"' } });
     fixture.detectChanges();
     http.expectOne('/api/v1/peis/pei-1').flush(draft, { headers: { ETag: '"rev-1"' } });
@@ -264,5 +284,22 @@ describe('Flujo del PEI en Angular', () => {
     expect(form.fechaInicio.disabled).toBe(true);
     expect(form.fechaFin.disabled).toBe(true);
     expect(form.tipo.disabled).toBe(true);
+  });
+
+  it('RF-015: la Máxima Autoridad rechaza el cambio estratégico solo con motivo', () => {
+    openPlan('en_revision', ['aprobar', 'devolver', 'rechazar']);
+    click('Rechazar cambio estratégico');
+    expect(view.querySelector('label[for=pei-return-reason]')?.textContent).toBe('Motivo del rechazo');
+    expect(button('Rechazar cambio estratégico')?.disabled).toBe(true);
+    const reason = view.querySelector<HTMLTextAreaElement>('#pei-return-reason')!;
+    reason.value = 'La reorganización no está aprobada.';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('Rechazar cambio estratégico');
+    const submit = http.expectOne({ method: 'POST', url: workflowUrl });
+    expect(submit.request.body).toEqual({ accion: 'rechazar', motivo: 'La reorganización no está aprobada.' });
+    submit.flush({ ...pei, estado: 'rechazado' }, { headers: { ETag: '"rev-3"' } });
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Cambio estratégico rechazado. Sigue vigente la versión oficial anterior.');
   });
 });

@@ -21,7 +21,7 @@ internal static class PeiSucesion
     private static async Task<Propuesta?> Leer(Guid id, SesionInstitucional s, CancellationToken ct)
     {
         const string sql = """
-            WITH destino AS (SELECT * FROM sisplan.pei_version WHERE pei_id=@id ORDER BY numero DESC LIMIT 1),
+            WITH destino AS (SELECT * FROM sisplan.pei_version WHERE pei_id=@id AND estado<>'rechazado' ORDER BY numero DESC LIMIT 1),
             origen AS (SELECT h.* FROM destino d LEFT JOIN sisplan.pei_sucesion vinc ON vinc.destino=d.pei_id
                 JOIN sisplan.pei_version h ON h.pei_id<>d.pei_id AND h.estado='publicado' AND
                 ((vinc.id IS NOT NULL AND h.id=vinc.version_origen) OR (vinc.id IS NULL AND h.fecha_fin<LEAST(d.fecha_inicio,CURRENT_DATE)))

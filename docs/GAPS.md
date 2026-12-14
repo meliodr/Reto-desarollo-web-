@@ -29,7 +29,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-012 Indicadores estratégicos | Hecho | `backend/SeguimientoPeiEndpoints.cs`, `tests/f2_f3_avance.py` | — |
 | RF-013 Mapa estratégico | Parcial | `backend/MapaEstrategico.cs`, `tests/f1_mapa.py` | Riesgos, líneas y versión visible en un mismo recorrido. |
 | RF-014 Revisión del PEI | Parcial | `backend/FlujoPei*.cs`, `tests/f1_publicacion.py` | Prueba de cada transición y de la autoría de las observaciones. |
-| RF-015 Cambio estratégico justificado | **Falta** | — | Solicitud en la ventana de RF-042 con impacto operativo. La versión vigente rige hasta aplicarla (RF-030/044). |
+| RF-015 Cambio estratégico justificado | Hecho | `Migrations/0053_cambio_estrategico.sql`, `backend/PeiCambios.cs`, `FlujoPeiRepository.cs`, `PeiRepository.cs`, `frontend/src/app/pei/pei-versiones.ts`, `tests/cambio_estrategico_srs.py` | — (decisiones del equipo: toda revisión del PEI oficial es un cambio estratégico con justificación, elementos, evidencia, diferencias y efectos en POA; solo pasa a la Máxima Autoridad con la ventana abierta; la Máxima Autoridad aprueba o rechaza en firme; Planificación publica aun tras la ventana y hasta entonces rige la versión anterior). |
 | RF-016 Publicación del PEI | Parcial | `backend/FlujoPeiRepository.cs`, `tests/f1_publicacion.py` | Distinguir «aprobada pendiente» de «oficial» en todos los casos. |
 | RF-017 Evaluación estratégica | Parcial | `backend/SeguimientoPeiEndpoints.cs` | Cierre final con lecciones y riesgos. Evaluaciones de medio término y anual opcionales. |
 | RF-018 Formulación individual | Parcial | `backend/PoaProductoFlujo.cs` (`remitir` por producto), `tests/producto_individual.py` | Campos de captura de la tabla p.6 (indicador operativo, tareas). |
@@ -58,7 +58,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-041 Historial de ejecución | **Falta** (POA) | Solo historial PEI en `SeguimientoPeiEndpoints.cs` | Consulta por producto: períodos, planificación, diferencias, decisiones y autores. |
 | RF-042 Calendario trimestral | Parcial | `backend/CalendarioEndpoints.cs`, `tests/calendario_srs.py` | Aplicar las ventanas a cada trámite estratégico y operativo. |
 | RF-043 Corrección delimitada | Parcial | `PoaCorrecciones.cs`, `tests/producto_individual.py` | Datos editables distintos de la referencia de evidencia. |
-| RF-044 Solicitudes oportunas tras el cierre | Parcial | `PoaCorrecciones.cs` | Cambios estratégicos y reprogramaciones (depende de RF-015). |
+| RF-044 Solicitudes oportunas tras el cierre | Parcial | `PoaCorrecciones.cs`, `FlujoPeiRepository.cs` | Reprogramaciones tras el cierre. El cambio estratégico ya exige la ventana de solicitudes (RF-015). |
 | RF-045 Cumplimiento individual | Hecho | `tests/semaforo_srs.py` | — |
 | RF-046 Valores no evaluables | Parcial | `tests/semaforo_srs.py` | Reglas de reducción, máximos y medias. |
 | RF-047 Agregación por tipo de meta | Parcial | `frontend/src/app/avance-tablero.ts` (sin mezclar unidades), `tests/producto_individual.py` (valor final anual) | Agregación POA por área e institución en la API. |
@@ -78,7 +78,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |
 | RF-062 Validación previa | Parcial | idem | Conciliación entre planes (eje con otro nombre → RF-036). |
 
-**Resumen:** 23 hechos, 37 parciales y 2 faltantes (RF-015, 041).
+**Resumen:** 24 hechos, 37 parciales y 1 faltante (RF-041).
 
 ## Requisitos no funcionales
 

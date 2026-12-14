@@ -13,6 +13,7 @@ const actionLabels: Record<PeiAction, string> = {
   corregir: 'Marcar como corregido',
   devolver: 'Observar PEI',
   publicar: 'Publicar PEI',
+  rechazar: 'Rechazar cambio estratégico',
 };
 
 const successMessages: Record<PeiAction, string> = {
@@ -23,7 +24,10 @@ const successMessages: Record<PeiAction, string> = {
   corregir: 'Corrección registrada.',
   devolver: 'PEI observado.',
   publicar: 'PEI publicado. La versión oficial está disponible para consulta.',
+  rechazar: 'Cambio estratégico rechazado. Sigue vigente la versión oficial anterior.',
 };
+
+export const needsReason = (action: PeiAction | null) => action === 'devolver' || action === 'rechazar';
 
 @Component({
   selector: 'app-pei-workflow',
@@ -52,13 +56,14 @@ export class PeiWorkflow {
   readonly returnReason = signal<string | null>(null);
   readonly pendingDigemaps = signal<number | null>(null);
   readonly actionLabels = actionLabels;
+  readonly needsReason = needsReason;
 
   constructor() {
     effect((cleanup) => {
       const plan = this.pei();
       this.returnReason.set(null);
       this.pendingDigemaps.set(null);
-      if (!(this.session.canRead() || this.session.canPlan()) || plan.estado === 'publicado') {
+      if (!(this.session.canRead() || this.session.canPlan()) || plan.estado === 'publicado' || plan.estado === 'rechazado') {
         this.actions.set([]);
         this.loading.set(false);
         return;
@@ -84,7 +89,7 @@ export class PeiWorkflow {
 
   select(action: PeiAction) {
     if (this.dirty() || this.pending() || !this.actions().includes(action)) return;
-    if (action === 'devolver' || action === 'publicar') {
+    if (action === 'devolver' || action === 'rechazar' || action === 'publicar') {
       this.reason.set('');
       this.confirmAction.set(action);
     } else {
@@ -104,14 +109,14 @@ export class PeiWorkflow {
     )
       return;
     const reason = this.reason().trim();
-    if (action === 'devolver' && (!reason || reason.length > 4000)) return;
+    if (needsReason(action) && (!reason || reason.length > 4000)) return;
 
     this.pending.set(true);
     this.pendingChange.emit(true);
     this.notice.set('');
     this.transitionError.set('');
     this.api
-      .transition(this.pei().versionId, action, etag, action === 'devolver' ? reason : undefined)
+      .transition(this.pei().versionId, action, etag, needsReason(action) ? reason : undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (value) => {

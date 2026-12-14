@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -56,7 +57,11 @@ def run(base, tokens, comprobar_poa=False):
     session, _ = api("04", "/sesion", 200)
     if comprobar_poa:
         assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": True}
-        return comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
+        destinos = comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
+        if os.environ.get("SISPLAN_CI_INTERNA") == "1":
+            from cambio_estrategico_srs import comprobar as comprobar_cambio
+            comprobar_cambio(api)
+        return destinos
     assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": False}
     api("04", "/poas", 403)
 
@@ -260,7 +265,12 @@ def run(base, tokens, comprobar_poa=False):
     original_indicators = [i for axis in original_map["ejes"] for goal in axis["objetivos"] for i in goal["indicadores"]]
     assert len(original_indicators) == 21
     assert {i["id"] for i in original_indicators if i["listoParaMedir"]} == {ready["id"], configured["id"]}
-    revision_data = {"motivo": "Ajustar la visión del plan oficial."}
+    # RF-015: toda revisión del PEI oficial es un cambio estratégico justificado que pasa a la Máxima Autoridad
+    # dentro de la ventana de solicitudes.
+    from ventanas import abrir_ventana
+    abrir_ventana("2170-01-01")
+    revision_data = {"motivo": "Ajustar la visión del plan oficial.", "ventana": "2170-01-01",
+                     "elementos": "Visión del plan.", "evidencia": {"tipo": "acta", "referencia": "Acta del comité 2170-01"}}
     api("07", versions, 403, "POST", revision_data, published_tag)
     api("04", versions, 428, "POST", revision_data)
     api("04", versions, 422, "POST", {"motivo": " "}, published_tag)
@@ -362,7 +372,10 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     assert (original["peiVersionId"], original["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
     revisions = path + "/versiones"
-    request = {"motivo": "Actualizar el PEI después del primer POA vinculado."}
+    from ventanas import abrir_ventana
+    abrir_ventana("2260-01-01")
+    request = {"motivo": "Actualizar el PEI después del primer POA vinculado.", "ventana": "2260-01-01",
+               "elementos": "Nombre del plan.", "evidencia": {"tipo": "url", "referencia": "https://intranet/actas/2260-01"}}
     with ThreadPoolExecutor(max_workers=2) as pool:
         attempts = [pool.submit(concurrent_post, revisions, "04", request, published_tag) for _ in range(2)]
         result = sorted(attempt.result() for attempt in attempts)

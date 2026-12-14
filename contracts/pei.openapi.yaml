@@ -145,7 +145,8 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: PEI fuera del ámbito o inexistente }
     post:
-      summary: Abrir una revisión a partir de la versión oficial vigente
+      summary: Solicitar un cambio estratégico justificado con una revisión de la versión oficial vigente (RF-015)
+      description: 'La versión propuesta solo pasa a la Máxima Autoridad (acción revisar) con la ventana de solicitudes abierta; la versión oficial sigue rigiendo hasta que Planificación publica la propuesta aprobada.'
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -154,9 +155,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [motivo]
+              required: [motivo, ventana, elementos, evidencia]
               properties:
-                motivo: { type: string, minLength: 1, maxLength: 4000 }
+                motivo: { type: string, minLength: 1, maxLength: 4000, description: Justificación del cambio }
+                ventana: { type: string, format: date, description: 'Primer día del trimestre, dentro de la vigencia del PEI' }
+                elementos: { type: string, minLength: 1, maxLength: 4000, description: 'Ejes, objetivos o indicadores afectados' }
+                evidencia:
+                  type: object
+                  required: [tipo, referencia]
+                  properties:
+                    tipo: { enum: [pdf, excel, imagen, acta, contrato, url] }
+                    referencia: { type: string, minLength: 1, maxLength: 2048 }
       responses:
         '201': { $ref: '#/components/responses/PeiCreado' }
         '403': { $ref: '#/components/responses/SinPermiso' }
@@ -165,6 +174,20 @@ paths:
         '412': { $ref: '#/components/responses/VersionObsoleta' }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { $ref: '#/components/responses/IfMatchAusente' }
+  /peis/{peiId}/cambios:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - $ref: '#/components/parameters/PeiId'
+    get:
+      summary: Cambios estratégicos del PEI con diferencias frente a la versión vigente y efectos en los POA vinculados (RF-015)
+      responses:
+        '200':
+          description: Cambios del más reciente al más antiguo; el estado es el de la versión propuesta
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CambioEstrategico' } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: PEI fuera del ámbito o inexistente }
   /pei-versiones/{versionId}/historial:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -609,7 +632,7 @@ paths:
               required: [accion]
               properties:
                 accion: { $ref: '#/components/schemas/AccionPei' }
-                motivo: { type: [string, 'null'], maxLength: 4000, description: Requerido para devolver. }
+                motivo: { type: [string, 'null'], maxLength: 4000, description: Requerido para devolver y rechazar. }
       responses:
         '200': { $ref: '#/components/responses/Pei' }
         '401': { description: Sesión requerida }
@@ -617,7 +640,7 @@ paths:
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '415': { description: Se requiere application/json }
         '404': { description: Versión no encontrada }
-        '409': { description: 'Estado incompatible, estructura incompleta, indicador manual pendiente o vigencia solapada' }
+        '409': { description: 'Estado incompatible, estructura incompleta, indicador manual pendiente, vigencia solapada o ventana de solicitudes cerrada del cambio estratégico' }
         '412': { description: ETag obsoleto }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta If-Match }
@@ -1867,9 +1890,52 @@ components:
         id: { type: string, format: uuid }
         periodo: { type: string, format: date }
         valor: { $ref: '#/components/schemas/DecimalIndicador' }
+    CambioEstrategico:
+      type: object
+      required: [id, versionVigente, versionPropuesta, ventana, ventanaAbierta, justificacion, elementos, evidencia, solicitante, creadaEn, diferencias, efectosPoa, motivoRechazo]
+      properties:
+        id: { type: string, format: uuid }
+        versionVigente: { type: object, required: [id, numero], properties: { id: { type: string, format: uuid }, numero: { type: integer } } }
+        versionPropuesta:
+          type: object
+          required: [id, numero, estado]
+          properties:
+            id: { type: string, format: uuid }
+            numero: { type: integer }
+            estado: { enum: [borrador, en_revision, observado, corregido, aprobado, publicado, rechazado] }
+        ventana: { type: string, format: date }
+        ventanaAbierta: { type: boolean }
+        justificacion: { type: string }
+        elementos: { type: string }
+        evidencia: { type: object, required: [tipo, referencia], properties: { tipo: { type: string }, referencia: { type: string } } }
+        solicitante: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+        creadaEn: { type: string, format: date-time }
+        diferencias:
+          type: array
+          items:
+            type: object
+            required: [elemento, clave, nombre, cambio]
+            properties:
+              elemento: { enum: [eje, objetivo, indicador] }
+              clave: { type: string, description: 'Orden del eje, código del objetivo o código y nombre del indicador' }
+              nombre: { type: string }
+              cambio: { enum: [agregado, retirado, desactivado, activado, renombrado, modificado] }
+              detalle: { type: object, properties: { antes: {}, despues: {} } }
+        efectosPoa:
+          type: array
+          items:
+            type: object
+            required: [poaId, anio, estado, productosAfectados]
+            properties:
+              poaId: { type: string, format: uuid }
+              anio: { type: integer }
+              estado: { type: string }
+              productosAfectados: { type: integer, minimum: 0, description: Productos alineados a ejes u objetivos retirados o desactivados }
+        motivoRechazo: { type: [string, 'null'] }
     AccionPei:
       type: string
-      enum: [enviar, revisar, validar_comite, devolver, corregir, aprobar, publicar]
+      description: 'rechazar: la Máxima Autoridad rechaza en firme un cambio estratégico (RF-015), con motivo'
+      enum: [enviar, revisar, validar_comite, devolver, corregir, aprobar, publicar, rechazar]
     EstadoPoa:
       type: string
       enum: [borrador, formulacion, en_revision, observado, aprobado_area, consolidado, aprobado, publicado, rechazado, en_ejecucion, cerrado]
@@ -1975,7 +2041,7 @@ components:
             id: { type: string, format: uuid }
             versionId: { type: string, format: uuid }
             versionOrigenId: { type: [string, 'null'], format: uuid }
-            estado: { type: string, enum: [borrador, en_revision, observado, corregido, aprobado, publicado] }
+            estado: { type: string, enum: [borrador, en_revision, observado, corregido, aprobado, publicado, rechazado] }
     ProblemaValidacion:
       type: object
       required: [status, errors]

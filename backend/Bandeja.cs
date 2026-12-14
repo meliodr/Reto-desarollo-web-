@@ -199,6 +199,6 @@ internal static class Bandeja
         FROM sisplan.pei_version v CROSS JOIN LATERAL (
           SELECT max(revision) FILTER (WHERE accion='enviar') envio,(array_agg(accion ORDER BY revision DESC))[1] ultima
           FROM sisplan.pei_transicion WHERE pei_version_id=v.id AND accion IN ('enviar','revisar','validar_comite')
-        ) etapa WHERE NOT EXISTS(SELECT FROM sisplan.pei_version n WHERE n.pei_id=v.pei_id AND n.numero>v.numero)
+        ) etapa WHERE v.estado<>'rechazado' AND NOT EXISTS(SELECT FROM sisplan.pei_version n WHERE n.pei_id=v.pei_id AND n.numero>v.numero AND n.estado<>'rechazado')
         """;
 }

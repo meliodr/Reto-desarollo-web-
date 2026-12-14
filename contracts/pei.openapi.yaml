@@ -40,6 +40,28 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Organizacion' }
+  /auditoria/{id}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Comparar campos autorizados de un evento de auditoría
+      responses:
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Evento no visible en la institución activa }
+        '200':
+          description: Solo valores modificados, sin adjuntos ni expedientes completos
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [anterior, nuevo]
+                  properties:
+                    anterior: {}
+                    nuevo: {}
   /auditoria:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -599,6 +621,31 @@ paths:
         '412': { description: ETag obsoleto }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta If-Match }
+  /mis-actividades:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Actividades de la versión vigente y aportes propios del involucrado
+      responses:
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Las dos autorizaciones se comprueban de nuevo en cada escritura.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [poaId, actividadId, nombre, producto, puedeAvanzar, puedeEvidenciar, avances]
+                  properties:
+                    poaId: { type: string, format: uuid }
+                    actividadId: { type: string, format: uuid }
+                    nombre: { type: string }
+                    producto: { type: string }
+                    puedeAvanzar: { type: boolean }
+                    puedeEvidenciar: { type: boolean }
+                    avances: { type: array, items: { type: object } }
   /bandeja:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1122,7 +1169,7 @@ components:
         nombre: { type: string }
         rol:
           type: string
-          enum: [SuperAdministrador, AdministradorInstitucional, DirectorPlanificacion, AnalistaPlanificacion, ResponsableArea, DirectorArea, Auditor, MaximaAutoridad, ComiteEstrategico, Planificador]
+          enum: [SuperAdministrador, AdministradorInstitucional, DirectorPlanificacion, AnalistaPlanificacion, ResponsableArea, DirectorArea, Auditor, MaximaAutoridad, ComiteEstrategico, Planificador, Involucrado]
           description: Planificador es el alias histórico de AnalistaPlanificacion.
         dependenciaId: { type: [string, 'null'], format: uuid }
         modulos:

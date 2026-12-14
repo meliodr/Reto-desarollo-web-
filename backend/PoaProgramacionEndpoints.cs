@@ -65,6 +65,7 @@ internal static partial class PoaProgramacionEndpoints
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
         MapModificaciones(plans);
         MapDescartes(plans);
+        MapAlineacion(plans);
     }
 
     private static async Task<IResult> ReadAsync(Guid id, HttpResponse response, SesionInstitucional source, CancellationToken ct)

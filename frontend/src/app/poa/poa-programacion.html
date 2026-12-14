@@ -105,6 +105,11 @@
     </div>
   </section>
 
+  @if (session.pei() && detail.productos.length > 0) {
+    <sisplan-alineacion [url]="url()" [productos]="detail.productos" [puedeVincular]="session.canFormulatePoa()"
+      [puedeResolver]="['AnalistaPlanificacion', 'Planificador', 'DirectorPlanificacion'].includes(session.active()?.rol ?? '')" />
+  }
+
   @if (editable() && detail.productos.length > 0 && detail.responsables.length > 0) {
     <section class="panel form-section" aria-labelledby="actividad">
       <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>

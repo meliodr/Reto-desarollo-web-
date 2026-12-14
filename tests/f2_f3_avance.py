@@ -251,7 +251,10 @@ def main():
             comprobar_participacion(api)
         if os.environ.get('SISPLAN_MATRIZ_POA'):
             from poa_excel_confirmacion import probar_archivo
-            probar_archivo(api, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_POA']))
+            ruta_matriz = probar_archivo(api, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_POA']))
+            if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+                from alineacion_srs import comprobar as comprobar_alineacion
+                comprobar_alineacion(api, ruta_matriz)
     else:
         test_pei(api)
 

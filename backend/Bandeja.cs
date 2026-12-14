@@ -22,6 +22,7 @@ internal static class Bandeja
             consultas.Add(ConformidadesParticipacion);
             consultas.Add(Modificaciones);
             consultas.Add(Descartes);
+            if (activa.Modulos.Pei) consultas.Add(Alineaciones);
             if (activa.Modulos.Pei) consultas.Add(Vinculos);
         }
         if (activa.Modulos.Pei)
@@ -151,6 +152,15 @@ internal static class Bandeja
             THEN CASE d.estado WHEN 'aplicada' THEN 'Consultar descarte aplicado' WHEN 'rechazada' THEN 'Consultar descarte rechazado' END
           END accion,'POA '||p.anio||' · '||(v.contenido->>'nombre') detalle,'/poas/'||p.id ruta
         FROM sisplan.poa_descarte d JOIN sisplan.poa p ON p.id=d.poa_id JOIN sisplan.poa_producto_version v ON v.id=d.version_base
+        """;
+
+    // RF-035/RF-036: Planificación resuelve los hallazgos de alineación PEI–POA que siguen abiertos.
+    private const string Alineaciones = """
+        SELECT a.producto_id id,p.fecha_inicio fecha,'Resolver alineación PEI–POA' accion,
+          'POA '||p.anio||' · '||a.producto||' · '||(a.hallazgos->0->>'detalle') detalle,'/poas/'||p.id ruta
+        FROM sisplan.poa p CROSS JOIN LATERAL sisplan.alineacion_poa(p.id) a
+        WHERE @rol IN ('AnalistaPlanificacion','Planificador','DirectorPlanificacion') AND p.pei_version_id IS NOT NULL
+          AND p.estado<>'cerrado' AND a.pendiente
         """;
 
     // El Director de la unidad de procedencia no ve el POA; la función solo expone lo necesario para decidir.

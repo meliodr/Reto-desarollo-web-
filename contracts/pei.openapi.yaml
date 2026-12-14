@@ -1135,6 +1135,68 @@ paths:
         '404': { description: POA fuera del ámbito }
         '409': { description: 'Ya resuelto o la versión del producto cambió' }
         '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/alineacion:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: 'Alineación de cada producto con la versión del PEI del POA: hallazgos, sugerencias no asignadas y constancias (RF-034 a RF-036)'
+      responses:
+        '200':
+          description: 'Un POA autónomo devuelve peiVersionId nulo y listas vacías; no queda bloqueado'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alineacion' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { description: Módulo PEI deshabilitado o rol sin acceso }
+        '404': { description: POA fuera del ámbito }
+  /poas/{id}/alineacion/{producto}/vinculo:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Relacionar un producto en borrador u observado con un eje activo y, si procede, un objetivo activo de ese eje
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ejeId], properties: { ejeId: { type: string, format: uuid }, objetivoId: { type: [string, 'null'], format: uuid } } }
+      responses:
+        '201': { description: Vínculo registrado con constancia }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Producto o POA fuera del ámbito }
+        '409': { description: 'POA autónomo, producto descartado o ya revisado técnicamente (lo corrige Planificación)' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/alineacion/{producto}/resolucion:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Planificación resuelve los hallazgos abiertos con constancia y sin versión oficial nueva del POA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolucion, motivo]
+              properties:
+                resolucion: { enum: [equivalencia_confirmada, corregido, incompatible, sin_correspondencia, inaplicable] }
+                motivo: { type: string, minLength: 1, maxLength: 1000 }
+                ejeId: { type: [string, 'null'], format: uuid, description: Obligatorio solo al corregir }
+                objetivoId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200': { description: Resolución registrada }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Producto o POA fuera del ámbito }
+        '409': { description: 'POA autónomo, producto descartado o sin hallazgos pendientes' }
+        '422': { $ref: '#/components/responses/Validacion' }
   /conformidades-participacion:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1306,6 +1368,58 @@ components:
         responsabilidad: { type: string, minLength: 1, maxLength: 500 }
         avanzar: { type: boolean, description: Atribución expresa para registrar avances }
         evidenciar: { type: boolean, description: Atribución expresa para aportar evidencias }
+    Alineacion:
+      type: object
+      required: [peiVersionId, ejes, productos]
+      properties:
+        peiVersionId: { type: [string, 'null'], format: uuid }
+        ejes:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, activo, orden, objetivos]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              activo: { type: boolean }
+              orden: { type: integer, minimum: 1 }
+              objetivos: { type: array, items: { type: object, required: [id, codigo, nombre, activo], properties: { id: { type: string, format: uuid }, codigo: { type: string }, nombre: { type: string }, activo: { type: boolean } } } }
+        productos:
+          type: array
+          items:
+            type: object
+            required: [productoId, producto, ejeDeclarado, ejeId, objetivoId, resolucion, hallazgos, sugerencias, pendiente, historial]
+            properties:
+              productoId: { type: string, format: uuid }
+              producto: { type: string }
+              ejeDeclarado: { type: [string, 'null'], description: Eje que declara la matriz Excel }
+              ejeId: { type: [string, 'null'], format: uuid }
+              objetivoId: { type: [string, 'null'], format: uuid }
+              resolucion: { type: [string, 'null'] }
+              hallazgos:
+                type: array
+                items:
+                  type: object
+                  required: [codigo, detalle]
+                  properties:
+                    codigo: { enum: [sin_eje, referencia_inexistente, eje_inactivo, objetivo_de_otro_eje, objetivo_inactivo, denominacion_distinta, vigencia_incompatible, version_posterior] }
+                    detalle: { type: string }
+              sugerencias: { type: array, description: Nunca se asignan solas, items: { type: object, required: [ejeId, nombre, motivo], properties: { ejeId: { type: string, format: uuid }, nombre: { type: string }, motivo: { type: string } } } }
+              pendiente: { type: boolean }
+              historial:
+                type: array
+                items:
+                  type: object
+                  required: [id, tipo, ejeId, objetivoId, resolucion, motivo, hallazgos, fecha]
+                  properties:
+                    id: { type: string, format: uuid }
+                    tipo: { enum: [vinculo, resolucion] }
+                    ejeId: { type: [string, 'null'], format: uuid }
+                    objetivoId: { type: [string, 'null'], format: uuid }
+                    resolucion: { type: [string, 'null'] }
+                    motivo: { type: [string, 'null'] }
+                    hallazgos: { type: array, items: { type: object } }
+                    fecha: { type: string, format: date-time }
     DescarteEntrada:
       type: object
       required: [productoId, ventana, motivo, evidencia]

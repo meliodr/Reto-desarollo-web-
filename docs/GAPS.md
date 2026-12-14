@@ -48,9 +48,9 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-031 Composición histórica del POA | Hecho | `PoaModificaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/modificacion_srs.py` | — (la prueba verifica A1/B1 → A2/B1 → A2/B2 en versiones oficiales consecutivas). |
 | RF-032 Solicitudes simultáneas | Hecho | índice único `poa_modificacion_activa`, `PoaModificaciones.cs`, `tests/modificacion_srs.py` | — (una activa por producto, doble aplicación y base obsoleta → 409; el solicitante actualiza su propuesta; la ejecución convive con el trámite). |
 | RF-033 Exclusión y descarte | Hecho | `backend/PoaDescartes.cs`, `Migrations/0051_descarte_producto.sql`, `frontend/src/app/poa/poa-descartes.ts`, `tests/descarte_srs.py` | — (decisión del equipo: va directo al Director de Planificación, sin Área ni Máxima Autoridad; la exclusión de actividades se hace por modificación ordinaria, RF-029). |
-| RF-034 Alineación en la creación o carga | Parcial | `backend/PoaVinculoPei.cs`, `frontend/src/app/poa/poa-list.ts` | Relacionar productos y metas con objetivos concretos (hoy solo el POA con la versión). |
-| RF-035 Comprobación de referencias | **Falta** | Indicio en `tests/f1_publicacion.py` | Señalar a Planificación eje faltante, objetivo de otro eje, inactivos y nombres distintos. |
-| RF-036 Resolución de compatibilidad | **Falta** | — | Constancia de equivalencia, incompatibilidad o inaplicabilidad (caso «Eje 4»). |
+| RF-034 Alineación en la creación o carga | Hecho | `backend/PoaAlineacion.cs`, `Migrations/0052_alineacion_producto.sql`, `frontend/src/app/poa/poa-alineacion.ts`, `tests/alineacion_srs.py`, `backend/PoaExcelConfirmar.cs` | — (decisión del equipo: cada producto se relaciona con un eje y, si procede, un objetivo de la versión del PEI del POA; la carga Excel conserva el eje que declara la matriz). |
+| RF-035 Comprobación de referencias | Hecho | `backend/PoaAlineacion.cs`, `Migrations/0052_alineacion_producto.sql`, `frontend/src/app/poa/poa-alineacion.ts`, `tests/alineacion_srs.py` | — Señala eje faltante o ajeno a la versión, objetivo de otro eje, ejes u objetivos inactivos, nombres distintos, vigencia y versión posterior; sugiere coincidencias sin asignarlas. Un POA autónomo no queda bloqueado. |
+| RF-036 Resolución de compatibilidad | Hecho | `backend/PoaAlineacion.cs`, `Migrations/0052_alineacion_producto.sql`, `frontend/src/app/poa/poa-alineacion.ts`, `tests/alineacion_srs.py` | — Analista o Director de Planificación resuelven con constancia (equivalencia confirmada, corregido, incompatible, sin correspondencia, inaplicable), sin versión oficial nueva del POA. Probado con el caso real «Eje 4». |
 | RF-037 Avances de actividad | Hecho | `backend/PoaEjecucionEndpoints.cs`, `tests/reprogramacion_srs.py` | — |
 | RF-038 Registro de evidencia | Hecho | `PoaEjecucionEndpoints.cs`, `tests/evidencia_archivo_srs.py` | — |
 | RF-039 Revisión de evidencia | Parcial | `backend/PoaCorrecciones.cs`, `tests/producto_individual.py` | Otros tipos de soporte y ámbitos de revisión. |
@@ -78,7 +78,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |
 | RF-062 Validación previa | Parcial | idem | Conciliación entre planes (eje con otro nombre → RF-036). |
 
-**Resumen:** 20 hechos, 38 parciales y 4 faltantes (RF-015, 035, 036, 041).
+**Resumen:** 23 hechos, 37 parciales y 2 faltantes (RF-015, 041).
 
 ## Requisitos no funcionales
 

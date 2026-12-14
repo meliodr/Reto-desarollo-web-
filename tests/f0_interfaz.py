@@ -234,6 +234,10 @@ def verificar(page: Page, password: str, semilla: str, directory: Path | None, m
         # La batería HTTP registra cambios con el analista de Bahía.
         expect(tabla.get_by_text("30000000-0000-4000-8000-000000000010").first).to_be_visible()
         expect(tabla.get_by_text("30000000-0000-4000-8000-000000000004")).to_have_count(0)
+        with page.expect_response(lambda r: '/api/v1/auditoria/' in r.url) as detalle:
+            tabla.get_by_role('button',name='Comparar').first.click()
+        assert detalle.value.ok and detalle.value.request.headers.get('x-institucion-id')==B
+        expect(tabla.get_by_role('button',name='Ocultar')).to_be_visible()
         captura(page, directory, "02-bahia-auditor.png")
         print("Angular: la misma cuenta en Bahía sólo consulta planes y su auditoría.", flush=True)
 

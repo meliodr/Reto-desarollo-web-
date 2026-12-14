@@ -9,19 +9,19 @@ Cada bloque pasó la suite completa (`infra/ci/aceptacion-srs.sh`, salida 0) y l
 
 | Bloque | RF | Commit | Prueba principal |
 |---|---|---|---|
-| 0 | Inventario | `6bce6ba` docs(gaps), `8dbfb41` LF en scripts | — |
-| 1 | RF-019 Proponer involucrados | `3abbd13` | `tests/participacion_srs.py` |
-| 2 | RF-020 Cambio de participantes | `12d94dd` | `tests/cambio_participantes_srs.py` |
-| 3 | RF-050/010 Ámbito por expediente | `5b4339f` | `tests/alcance_srs.py` |
-| 4 | RF-029/030/031/032 Modificación ordinaria, versiones A1/B2 | `69aae0d` | `tests/modificacion_srs.py` |
-| 5 | RF-033 Descarte de producto | `196da5d` | `tests/descarte_srs.py` |
-| 6 | RF-034/035/036 Alineación PEI–POA | `0cfa440` | `tests/alineacion_srs.py` |
-| 7 | RF-015 Cambio estratégico | `bbef9c5` | `tests/cambio_estrategico_srs.py` |
-| 8 | RF-041/047 Historial e informe (ver abajo) | `378e285` | `tests/historial_informe_srs.py` |
+| 0 | Inventario | `47e503a` docs(gaps), `de403c2` LF en scripts | — |
+| 1 | RF-019 Proponer involucrados | `ce144a3` | `tests/participacion_srs.py` |
+| 2 | RF-020 Cambio de participantes | `53c6043` | `tests/cambio_participantes_srs.py` |
+| 3 | RF-050/010 Ámbito por expediente | `13fb506` | `tests/alcance_srs.py` |
+| 4 | RF-029/030/031/032 Modificación ordinaria, versiones A1/B2 | `f1eeef5` | `tests/modificacion_srs.py` |
+| 5 | RF-033 Descarte de producto | `3a79f83` | `tests/descarte_srs.py` |
+| 6 | RF-034/035/036 Alineación PEI–POA | `b3185d6` | `tests/alineacion_srs.py` |
+| 7 | RF-015 Cambio estratégico | `8197f6e` | `tests/cambio_estrategico_srs.py` |
+| 8 | RF-041/047 Historial e informe (ver abajo) | `3b8eb45` | `tests/historial_informe_srs.py` |
 
 ## Bloque 8: RF-041 historial del producto y RF-047 informe del POA
 
-Commit `378e285`. Pasó la corrida enfocada (`SISPLAN_CASO=correcciones`, salida 0) y Angular (80/80, build OK). **No se corrió la suite completa** después de este commit.
+Commit `3b8eb45`. Pasó la corrida enfocada (`SISPLAN_CASO=correcciones`, salida 0) y Angular (80/80, build OK). **No se corrió la suite completa** después de este commit.
 
 Hecho:
 - `GET /poas/{id}/productos/{producto}/historial` (`backend/PoaHistorialProducto.cs`).

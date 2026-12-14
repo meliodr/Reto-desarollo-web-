@@ -189,7 +189,10 @@ def run(base, tokens, comprobar_poa=False):
         "lineaAccion": "Registrar la prueba de aceptación.",
     })
     goal = f"{goals}/{empty_goal['id']}/estado"
+    def bandeja_pei(actor):
+        return [x['accion'] for x in api(actor, '/bandeja', 200)[0] if x['id']==plan['versionId']]
     tag = transition(version, "enviar", "04", tag)
+    assert bandeja_pei('03')==['Revisar PEI'] and bandeja_pei('08')==[]
     transition(version, "validar_comite", "09", tag, 403)
     with ThreadPoolExecutor(max_workers=2) as pool:
         attempts = [pool.submit(concurrent_post, version + "/transiciones", "03", {"accion": "revisar"}, tag)
@@ -197,6 +200,7 @@ def run(base, tokens, comprobar_poa=False):
         result = sorted(attempt.result() for attempt in attempts)
     assert [status for status, _ in result] == [200, 412], result
     tag = result[0][1]
+    assert bandeja_pei('03')==[] and bandeja_pei('08')==['Decidir PEI']
     transition(version, "validar_comite", "09", tag, 403)
     transition(version, "aprobar", "08", tag, 409)
     reason = "El objetivo de prueba todavía no tiene un indicador."

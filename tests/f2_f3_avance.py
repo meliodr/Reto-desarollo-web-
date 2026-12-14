@@ -194,9 +194,14 @@ def test_pei(api):
     first = log("Cantidad", "2320-02-15", 70, "unidad")
     assert (first["inicio"], first["fin"]) == ("2320-02-15", "2320-02-29")
     log("Cantidad", "2320-02-29", 75, "unidad", status=409)
+    def en_bandeja(actor):
+        return [t['accion'] for t in api(actor, '/bandeja', 200)[0] if t['id']==first['id']]
+    assert en_bandeja('03')==['Validar medición'] and en_bandeja('04')==en_bandeja('07')==[]
     review(first, "observada", 422)
     review(first, "observada", reason="Actualiza la evidencia.")
+    assert en_bandeja('03')==[] and en_bandeja('04')==['Consultar medición observada']
     quantity = log("Cantidad", "2320-02-29", 75, "unidad")
+    assert en_bandeja('04')==[]
     proportion = log("Proporción", "2320-06-30", 45, "porcentaje", 50)
     empty_proportion = log("Proporción", "2320-07-01", 0, "porcentaje", 0)
     good = log("Tiempo", "2320-06-30", 4, "días")

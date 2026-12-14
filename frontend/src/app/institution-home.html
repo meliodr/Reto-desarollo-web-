@@ -92,27 +92,7 @@
       <small>Selecciona un trimestre. El guion indica que no hay datos evaluables.</small>
     </section>
     <section class="box inbox">
-      <header><h2>Por atender</h2></header>
-      @if (evidencias()) {
-        <a class="task" [routerLink]="ejecucion()"
-          ><b>{{ evidencias() }}</b
-          ><span>Evidencias por revisar<small>Consultar avances del POA</small></span></a
-        >
-      }
-      @if (pendientes().length) {
-        <a class="task" [routerLink]="ejecucion()"
-          ><b>{{ pendientes().length }}</b
-          ><span
-            >Reprogramación pendiente<small>{{ pendientes()[0].motivo }}</small></span
-          ></a
-        >
-      }
-      @for (plan of attention(); track plan.id) {
-        <a class="row" [routerLink]="plan.route">{{ plan.name }} · {{ plan.label }}</a>
-      }
-      @if (!attention().length && !pendientes().length && !evidencias()) {
-        <p>No hay solicitudes ni evidencias pendientes para este año.</p>
-      }
+      <ng-container [ngTemplateOutlet]="tareas" />
       @if (session.poa()) {
         <h3>Estado operativo · T{{ quarter() }}</h3>
         @if (corte().valores.length) {
@@ -169,6 +149,41 @@
     </section>
   </div>
 }
+@if (!loading() && (session.pei() || session.poa()) && (!actuales().length || fallo())) {
+  <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
+}
+<ng-template #tareas>
+  <header>
+    <h2>Mi bandeja</h2>
+    <small>Todos los años</small>
+  </header>
+  @if (bandeja(); as items) {
+    @for (item of items.slice(0, 3); track item.ruta + item.id + item.accion) {
+      <ng-container [ngTemplateOutlet]="fila" [ngTemplateOutletContext]="{ $implicit: item }" />
+    } @empty {
+      <p>No hay avisos para tu cuenta.</p>
+    }
+    @if (items.length > 3) {
+      <details>
+        <summary>Ver {{ items.length - 3 }} avisos más</summary>
+        @for (item of items.slice(3); track item.ruta + item.id + item.accion) {
+          <ng-container [ngTemplateOutlet]="fila" [ngTemplateOutletContext]="{ $implicit: item }" />
+        }
+      </details>
+    }
+  } @else {
+    <p role="alert">
+      No se pudo consultar la bandeja. <button (click)="reload()">Reintentar</button>
+    </p>
+  }
+</ng-template>
+<ng-template #fila let-item>
+  <a class="task" [routerLink]="item.ruta"
+    ><span
+      >{{ item.accion }}<small>{{ item.fecha }} · {{ item.detalle }}</small></span
+    ></a
+  >
+</ng-template>
 <nav class="quick" aria-label="Accesos a planes">
   @if (session.pei()) {
     <a routerLink="/peis">Ver todos los PEI</a>

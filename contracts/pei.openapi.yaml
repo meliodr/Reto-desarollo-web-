@@ -599,6 +599,30 @@ paths:
         '412': { description: ETag obsoleto }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta If-Match }
+  /bandeja:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar tareas y decisiones de la identidad activa en todos los años
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Expedientes visibles por módulo, institución, rol y área. Cada operación vuelve a comprobar el acceso.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, fecha, accion, detalle, ruta]
+                  properties:
+                    id: { type: string, format: uuid }
+                    fecha: { type: string, format: date }
+                    accion: { type: string }
+                    detalle: { type: string }
+                    ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
   /poas:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

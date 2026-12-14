@@ -15,11 +15,18 @@ def solicitar(api, path, actividad):
     decision=ruta+'/'+evento['id']+'/decision'
     def decidir(actor,accion,codigo):
         api(actor,decision,codigo,'POST',dict(accion=accion,motivo='Resolución de prueba: '+accion))
+    def bandeja(actor):
+        items = api(actor, '/bandeja', 200)[0]
+        return [x['accion'] for x in items if x['id'] == evento['id']]
+    assert bandeja('04') == ['Remitir solicitud']
+    assert bandeja('08') == bandeja('07') == bandeja('12') == []
     decidir('08','rechazar',409)
     decidir('05','remitir',403)
     decidir('03','remitir',200)
+    assert bandeja('04') == [] and bandeja('08') == ['Decidir solicitud']
     decidir('03','aprobar',403)
     decidir('08','rechazar',200)
+    assert bandeja('08') == [] and bandeja('05') == ['Consultar rechazo']
     decidir('08','aprobar',409)
     registro=api('05',ruta,200)[0][0]
     assert registro['estado']=='rechazada' and [d['estado'] for d in registro['decisiones']]==['remitida','rechazada']

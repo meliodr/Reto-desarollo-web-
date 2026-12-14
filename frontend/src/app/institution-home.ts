@@ -2,10 +2,10 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { Session } from './auth/session';
-import { PeiApi, peiStateLabels } from './pei/pei-api';
-import { poaStateLabels } from './poa/poa-state';
+import { PeiApi } from './pei/pei-api';
 
 interface PlanRow {
   id: string;
@@ -13,20 +13,21 @@ interface PlanRow {
   inicio: number;
   fin: number;
   name: string;
-  detail: string;
   state: string;
-  label: string;
   route: string[];
 }
 interface OperationalPlan {
   id: string;
   anio: number;
   estado: string;
-  peiNombre: string | null;
 }
-const visible = (state: string) =>
-  ['en_revision', 'observado', 'corregido', 'aprobado', 'consolidado'].includes(state);
-
+interface Tarea {
+  id: string;
+  accion: string;
+  detalle: string;
+  fecha: string;
+  ruta: string;
+}
 import { Actividad, Avance, Medicion, resumen } from './avance-tablero';
 interface Solicitud {
   estado: string;
@@ -34,7 +35,7 @@ interface Solicitud {
   fecha: string;
 }
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, NgTemplateOutlet],
   templateUrl: './institution-home.html',
   styleUrl: './institution-home.css',
 })
@@ -81,7 +82,7 @@ export class InstitutionHome {
   readonly actuales = computed(() =>
     this.planes().filter((p) => p.inicio <= this.year() && p.fin >= this.year()),
   );
-  readonly attention = computed(() => this.actuales().filter((p) => visible(p.state)));
+  readonly bandeja = signal<Tarea[] | null>(null);
   readonly estrategico = computed(() =>
     this.actuales().find((p) => p.versionId && p.state === 'publicado'),
   );
@@ -120,18 +121,6 @@ export class InstitutionHome {
       valores.filter((v) => v < 70).length,
     ];
   });
-  readonly pendientes = computed(
-    () =>
-      this.detalle()?.solicitudes.filter((x) =>
-        ['solicitada', 'remitida', 'aprobada'].includes(x.estado),
-      ) ?? [],
-  );
-  readonly evidencias = computed(
-    () =>
-      this.detalle()
-        ?.avances.flatMap((a) => a.evidencias)
-        .filter((e) => e.estado === 'presentada').length ?? 0,
-  );
   readonly fechas = computed(() => {
     const hoy = new Date(this.hoy.getFullYear(), this.hoy.getMonth(), this.hoy.getDate());
     const fin = new Date(hoy);
@@ -177,11 +166,13 @@ export class InstitutionHome {
       const active = this.session.active();
       this.retry();
 
+      this.bandeja.set(null);
       this.pei.set(null);
       this.poa.set(null);
       if (!active) return;
       this.loading.set(true);
       const request = forkJoin({
+        tareas: this.http.get<Tarea[]>('/api/v1/bandeja').pipe(catchError(() => of(null))),
         pei: active.modulos.pei
           ? this.peiApi.list().pipe(
               map((rows) =>
@@ -191,9 +182,7 @@ export class InstitutionHome {
                   inicio: Number(x.fechaInicio.slice(0, 4)),
                   fin: Number(x.fechaFin.slice(0, 4)),
                   name: x.nombre,
-                  detail: 'PEI',
                   state: x.estado,
-                  label: peiStateLabels[x.estado],
                   route: ['/peis', x.id],
                 })),
               ),
@@ -208,16 +197,15 @@ export class InstitutionHome {
                   name: `POA ${x.anio}`,
                   inicio: x.anio,
                   fin: x.anio,
-                  detail: x.peiNombre ?? 'POA autónomo',
                   state: x.estado,
-                  label: poaStateLabels[x.estado] ?? x.estado,
                   route: ['/poas', x.id],
                 })),
               ),
               catchError(() => of(null)),
             )
           : of(null),
-      }).subscribe(({ pei, poa }) => {
+      }).subscribe(({ pei, poa, tareas }) => {
+        this.bandeja.set(tareas);
         this.pei.set(pei);
         this.poa.set(poa);
         this.loading.set(false);

@@ -195,6 +195,15 @@ def main():
             active = next(m for m in session["instituciones"] if m["id"] == A)
             assert active["modulos"] == {"pei": args.modulo == "pei", "poa": args.modulo == "poa"}
             (programar if args.modulo == "poa" else medir)(page, args.capturas)
+        if args.modulo == 'pei':
+            with etapa_chromium('abrir desde la bandeja de Dirección la medición enviada por el analista'):
+                director = browser.new_page(viewport={'width':390,'height':844})
+                entrar_como(director, os.environ['SISPLAN_F0_PASSWORD'], os.environ['SISPLAN_F0_TOTP_SEED'], 'director-plan', 'DirectorPlanificacion')
+                enlace=director.get_by_role('link',name=re.compile('Validar medición.*2320-03-31.*Cantidad'))
+                expect(enlace).to_be_visible()
+                comprobar_ancho(director)
+                enlace.click()
+                expect(director.get_by_role('article').filter(has_text='2320-03-01 a 2320-03-31')).to_be_visible()
         browser.close()
     print(f"Chromium: guardado, recarga y vista de 390 px en {args.modulo.upper()}.")
 

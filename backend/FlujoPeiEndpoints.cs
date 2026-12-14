@@ -15,6 +15,7 @@ internal static class FlujoPeiEndpoints
         api.MapPost("/peis/{peiId:guid}/versiones", CreateRevisionAsync).RequireAuthorization("EditarPei");
         api.MapGet("/pei-versiones/{versionId:guid}", ReadVersionAsync);
         api.MapGet("/pei-versiones/{versionId:guid}/historial", HistoryAsync);
+        api.MapGet("/peis/{peiId:guid}/cambios", PeiCambios.ListAsync);
         api.MapGet("/peis/{peiId:guid}/poas", ListPoasAsync).WithMetadata(new RequiereModulo(Pei: true, Poa: true));
     }
 
@@ -50,10 +51,10 @@ internal static class FlujoPeiEndpoints
         var action = input?.Accion?.Trim();
         var reason = input?.Motivo?.Trim();
         var errors = new Dictionary<string, string[]>();
-        if (action is not ("enviar" or "revisar" or "validar_comite" or "aprobar" or "devolver" or "corregir" or "publicar"))
+        if (action is not ("enviar" or "revisar" or "validar_comite" or "aprobar" or "devolver" or "corregir" or "publicar" or "rechazar"))
             errors["accion"] = ["Selecciona una acción de transición válida."];
-        if (action == "devolver" && string.IsNullOrEmpty(reason))
-            errors["motivo"] = ["Indica el motivo para observar el PEI."];
+        if (action is "devolver" or "rechazar" && string.IsNullOrEmpty(reason))
+            errors["motivo"] = [action == "rechazar" ? "Indica el motivo del rechazo del cambio estratégico." : "Indica el motivo para observar el PEI."];
         else if (reason is { Length: > 4000 } || reason?.Contains('\0') == true)
             errors["motivo"] = ["Usa hasta 4000 caracteres válidos."];
         if (errors.Count > 0)
@@ -79,6 +80,8 @@ internal static class FlujoPeiEndpoints
                 title: "Hay indicadores manuales pendientes de configuración.",
                 detail: "Devuelve el PEI para completar la fórmula, unidad, frecuencia, sentido, método y meta de cada indicador manual aplicable. Los indicadores de DIGEMAPS pueden quedar pendientes."),
             FlujoPeiStatus.OverlappingPeriod => Results.Problem(statusCode: 409, title: "El período coincide con otro PEI publicado."),
+            FlujoPeiStatus.WindowClosed => Results.Problem(statusCode: 409, title: "La ventana de solicitudes del cambio estratégico está cerrada.",
+                detail: "El cambio solo pasa a la Máxima Autoridad dentro de la ventana de solicitudes del trimestre indicado."),
             _ => throw new InvalidOperationException("Resultado de transición de PEI inesperado.")
         };
     }
@@ -117,13 +120,24 @@ internal static class FlujoPeiEndpoints
         }
 
         var reason = input?.Motivo?.Trim();
+        var elements = input?.Elementos?.Trim();
+        var evidenceType = input?.Evidencia?.Tipo?.Trim();
+        var evidenceReference = input?.Evidencia?.Referencia?.Trim();
+        var invalid = new Dictionary<string, string[]>();
         if (reason is null or { Length: 0 or > 4000 } || reason.Contains('\0'))
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["motivo"] = ["Indica un motivo válido de hasta 4000 caracteres."],
-            }, statusCode: 422);
+            invalid["motivo"] = ["Justifica el cambio estratégico en hasta 4000 caracteres."];
+        if (input?.Ventana is not { Day: 1, Month: 1 or 4 or 7 or 10 })
+            invalid["ventana"] = ["Indica el trimestre de la ventana de solicitudes (primer día del trimestre)."];
+        if (elements is null or { Length: 0 or > 4000 } || elements.Contains('\0'))
+            invalid["elementos"] = ["Describe los ejes, objetivos o indicadores afectados en hasta 4000 caracteres."];
+        if (evidenceType is not ("pdf" or "excel" or "imagen" or "acta" or "contrato" or "url")
+            || evidenceReference is null or { Length: 0 or > 2048 })
+            invalid["evidencia"] = ["Indica el tipo y la referencia de la evidencia que respalda el cambio."];
+        if (invalid.Count > 0)
+            return Results.ValidationProblem(invalid, statusCode: 422);
 
-        var result = await repository.CreateRevisionAsync(peiId, expected, reason, ct);
+        var result = await repository.CreateRevisionAsync(peiId, expected, reason!,
+            new PeiCambioDatos(input!.Ventana!.Value, elements!, evidenceType!, evidenceReference!), ct);
         if (result.Snapshot is { } saved)
         {
             response.Headers.ETag = saved.ETag;
@@ -136,6 +150,10 @@ internal static class FlujoPeiEndpoints
             PeiRevisionStatus.Stale => Results.Problem(statusCode: 412, title: "El PEI cambió. Carga su versión oficial actual."),
             PeiRevisionStatus.NotPublished => Results.Problem(statusCode: 409,
                 title: "Publica la versión en curso antes de abrir otra revisión."),
+            PeiRevisionStatus.OutsideTerm => Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["ventana"] = ["La ventana debe caer dentro de la vigencia del PEI."],
+            }, statusCode: 422),
             _ => throw new InvalidOperationException("Resultado de revisión de PEI inesperado.")
         };
     }

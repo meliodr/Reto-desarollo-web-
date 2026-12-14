@@ -1,0 +1,99 @@
+# Traspaso de `feat/completar-gaps`
+
+Estado al 14-dic-2026 de la rama que completa los requisitos del SRS v1.0 marcados como faltantes o parciales en
+[GAPS.md](GAPS.md). Base: `main` 43c3d70. Documento que manda: `SRS-v1.0.pdf` (62 RF, sin RNF medibles).
+
+## Bloques hechos y probados
+
+Cada bloque pasó la suite completa (`infra/ci/aceptacion-srs.sh`, salida 0) y los tests de Angular antes del commit.
+
+| Bloque | RF | Commit | Prueba principal |
+|---|---|---|---|
+| 0 | Inventario | `47e503a` docs(gaps), `de403c2` LF en scripts | — |
+| 1 | RF-019 Proponer involucrados | `ce144a3` | `tests/participacion_srs.py` |
+| 2 | RF-020 Cambio de participantes | `53c6043` | `tests/cambio_participantes_srs.py` |
+| 3 | RF-050/010 Ámbito por expediente | `13fb506` | `tests/alcance_srs.py` |
+| 4 | RF-029/030/031/032 Modificación ordinaria, versiones A1/B2 | `f1eeef5` | `tests/modificacion_srs.py` |
+| 5 | RF-033 Descarte de producto | `3a79f83` | `tests/descarte_srs.py` |
+| 6 | RF-034/035/036 Alineación PEI–POA | `b3185d6` | `tests/alineacion_srs.py` |
+| 7 | RF-015 Cambio estratégico | `8197f6e` | `tests/cambio_estrategico_srs.py` |
+| 8 | RF-041/047 Historial e informe (ver abajo) | `3b8eb45` | `tests/historial_informe_srs.py` |
+
+## Bloque 8: RF-041 historial del producto y RF-047 informe del POA
+
+Commit `3b8eb45`. Pasó la corrida enfocada (`SISPLAN_CASO=correcciones`, salida 0) y Angular (80/80, build OK). **No se corrió la suite completa** después de este commit.
+
+Hecho:
+- `GET /poas/{id}/productos/{producto}/historial` (`backend/PoaHistorialProducto.cs`).
+  - Ejecución por mes con la programación aplicable: con resultado, la versión del producto vigente al declararlo; sin resultado, la última versión que entró en un POA oficial (un descarte la conserva).
+  - Por mes da lo programado, declarado y verificado, la situación, la verificación, las explicaciones, las evidencias y los cierres trimestrales.
+  - La planificación va aparte: versiones, diferencias entre versiones consecutivas por actividad y decisiones de modificación, reprogramación y descarte, con fechas y autores.
+- `GET /poas/informe?anio=&trimestre=` (`backend/InformePoa.cs`), con la versión oficial vigente.
+  - Agrupa por área e institución y por (unidad, regla).
+  - Las acumulativas suman; el valor final usa el último corte y no se suma.
+  - Da la distribución por semáforo (umbrales 90/70, como los cierres) sin promedio global. El alcance lo fija la RLS.
+- Angular: `frontend/src/app/poa/poa-historial.ts`, que se abre por producto desde la programación, con su spec.
+- Prueba: `tests/historial_informe_srs.py`, encadenada en `participacion_srs.py` después del descarte.
+
+Falta:
+- Documentar las dos rutas y sus esquemas en `contracts/pei.openapi.yaml`.
+- La pantalla Angular del informe, con filtros por año y trimestre. Va con RF-058 (bloque 10).
+- Correr la suite completa sin `SISPLAN_CASO`.
+
+No falla nada conocido.
+
+## Bloques pendientes
+
+### Bloque 9 · frente C: RF-018, RF-022 a RF-028
+
+Todos existen en `main` y están **parciales**; el trabajo es verificar contra el SRS y cerrar huecos. Lo que falta, según GAPS.md:
+
+- RF-018: campos de captura de la tabla p.6 (indicador operativo, tareas).
+- RF-022: validar la programación según la regla del indicador (cobertura, tasa, valor final).
+- RF-023: probar que un producto rechazado queda fuera de la consolidación.
+- RF-024: exigir una nueva aprobación del área si cambia la selección o la versión antes de incorporarla.
+- RF-025: distinguir «seleccionado» de «publicado» en la vista.
+- RF-026: vista de decisión por área con productos y versiones.
+- RF-027: probar que la aprobación de una sola área no activa el POA.
+- RF-028: eliminar un borrador de POA según sus dependencias.
+
+Recorrido sugerido con `POA TI 2026 V2 (1).xlsx`: en él aparece un «Producto 8» duplicado y hay actividades vacías.
+
+### Bloque 10 · frente E: RF-058, RF-059, RF-003
+
+- RF-058: informes por área e institución. El backend de RF-047 (`GET /poas/informe`) ya da los totales; falta la pantalla con filtros. Decisión 08 del equipo: informes internos, **sin exportación**. Por eso no se tocó `feat/avances-poa-revision`, que exporta a Excel.
+- RF-059: recuperar borradores en los formularios POA y en las solicitudes cuya ventana venció. Hoy solo lo hacen la visión del PEI, `mis-actividades` y la programación.
+- RF-003: extender la prueba del Auditor a los expedientes PEI.
+
+## Decisiones de negocio ya tomadas (no volver a discutir)
+
+- **RF-019:** el Responsable propone a los involucrados en el producto en borrador y el Director de Área los autoriza al `elevar`. La participación queda ligada a la versión aprobada del producto.
+- **RF-020:** el cambio de participantes se pide sobre esa misma versión. Lo decide el Director de Área, con la conformidad de la otra unidad cuando la persona viene de otra. Solo surte efecto al aplicarse; quien se retira conserva su autoría.
+- **RF-050:** los dos roles administrativos quedan bloqueados en todos los expedientes POA.
+- **RF-029/030:** el Director de Área revisa y el Director de Planificación aprueba y aplica. Solo cambian actividades y solo los meses futuros. Una sola solicitud activa por producto; la base obsoleta se detecta y se actualiza.
+- **RF-033:** el descarte va directo al Director de Planificación, sin revisión de Área ni de la Máxima Autoridad. La evidencia es una URL o un archivo de hasta 5 MiB.
+- **RF-034/035/036:** cada producto se vincula a un eje y, de forma opcional, a un objetivo. El sistema sugiere coincidencias pero nunca las asigna. Planificación resuelve con constancia (equivalencia confirmada, corregido, incompatible, sin correspondencia o inaplicable), sin crear una versión nueva del POA. Un POA autónomo no se bloquea.
+- **RF-015:** reutiliza el flujo de versiones del PEI. Toda revisión de un PEI oficial es una solicitud de cambio estratégico: lleva ventana, justificación, elementos y evidencia. Solo pasa a la Máxima Autoridad con la ventana de solicitudes abierta. La MA aprueba, devuelve o **rechaza en firme**; una versión rechazada queda como historia y no bloquea solicitudes nuevas. Planificación publica aun después de cerrar la ventana, y hasta entonces rige la versión oficial anterior.
+
+## Cómo correr las pruebas en Windows
+
+1. Abre **Docker Desktop** y espera a que el daemon esté listo. La suite levanta PostgreSQL, Keycloak y Chromium en contenedores.
+2. El repo debe usar finales de línea LF, o los scripts de `infra/ci` fallan dentro de Linux:
+   ```
+   git config core.autocrlf false
+   git config core.eol lf
+   ```
+   Si el clon se hizo con otro valor, vuelve a extraer los archivos: `git rm --cached -r . && git reset --hard`.
+3. Frontend: `npm --prefix frontend ci`, luego `npm --prefix frontend test -- --watch=false` y `npm --prefix frontend run build`.
+4. Backend: `dotnet build backend`.
+5. Suite de aceptación, desde Git Bash en la raíz del repo, con las matrices de la carpeta del proyecto:
+   ```
+   SISPLAN_MATRIZ_POA="../POA TI 2026 V2 (1).xlsx" \
+   SISPLAN_MATRIZ_PEI="../Ejes y Objetivos DIGEMAPS (1).xlsx" \
+   bash infra/ci/aceptacion-srs.sh
+   ```
+   La corrida completa tarda varios minutos y termina con salida 0. Para una corrida enfocada, define `SISPLAN_CASO`:
+   - `correcciones`: POA con el PEI deshabilitado; incluye la cadena de participación → modificación → descarte → historial/informe.
+   - `alineacion`: los dos módulos; incluye `f1_publicacion` con RF-015 y la alineación.
+6. El runner toma una instantánea del árbol al arrancar. Lo que cambies después no entra en esa corrida.
+7. Las pruebas usan años propios para no chocar: el período de un PEI publicado no puede solaparse con otro. En uso: 2002, 2026, 2090, 2170, 2260, 2312–2320, 2340–2343. Para un caso nuevo, elige un año libre.

@@ -67,6 +67,12 @@ export const routes: Routes = [
     loadComponent: () => import('./poa/poa-pendientes').then(m => m.PoaPendientes),
   },
   {
+    path: 'poas/conformidades',
+    canActivate: [allow(s => s.poa() && s.active()?.rol === 'DirectorArea')],
+    title: 'Conformidad de participación · SISPLAN',
+    loadComponent: () => import('./poa/conformidades-participacion').then(m => m.ConformidadesParticipacion),
+  },
+  {
     path: 'poas/:id/continuidad',
     canActivate: [allow(s => s.poa() && s.canFormulatePoa())],
     title: 'Continuidad entre años · SISPLAN',

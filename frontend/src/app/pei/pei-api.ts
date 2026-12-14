@@ -11,7 +11,7 @@ export interface PeiWrite {
   valores: string;
 }
 export type PeiState =
-  'borrador' | 'en_revision' | 'observado' | 'corregido' | 'aprobado' | 'publicado';
+  'borrador' | 'en_revision' | 'observado' | 'corregido' | 'aprobado' | 'publicado' | 'rechazado';
 export const peiStateLabels: Record<PeiState, string> = {
   borrador: 'Borrador',
   en_revision: 'En revisión',
@@ -19,6 +19,7 @@ export const peiStateLabels: Record<PeiState, string> = {
   corregido: 'Corregido',
   aprobado: 'Aprobado',
   publicado: 'Publicado',
+  rechazado: 'Rechazado',
 };
 
 export interface Pei extends PeiWrite {

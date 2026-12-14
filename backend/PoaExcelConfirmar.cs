@@ -40,7 +40,10 @@ internal static partial class PoaProgramacionEndpoints
             if(await cmd.ExecuteScalarAsync(ct) is not true)return Err("correspondencia","Responsable o unidad sin correspondencia, o el producto ya existe en este POA.");
             var prod=Guid.NewGuid();var actividad=Guid.NewGuid();cmd.Parameters.AddWithValue("prod",prod);cmd.Parameters.AddWithValue("act",actividad);cmd.Parameters.AddWithValue("titulo",act);cmd.Parameters.AddWithValue("meta",meta);cmd.Parameters.AddWithValue("ini",inicio);cmd.Parameters.AddWithValue("fin",fin);cmd.Parameters.AddWithValue("meses",JsonSerializer.Serialize(meses));
             cmd.Parameters.AddWithValue("regla", f.Regla);
-            cmd.CommandText="INSERT INTO sisplan.poa_producto(id,poa_id,nombre) VALUES(@prod,@id,@nombre); INSERT INTO sisplan.poa_actividad(id,poa_id,producto_id,nombre,meta,unidad,responsable_emisor,responsable_sujeto,fecha_inicio,fecha_fin,meses,regla) VALUES(@act,@id,@prod,@titulo,@meta,@unidad,@emisor,@sujeto,@ini,@fin,@meses::jsonb,@regla)";
+            // RF-034: el eje que declara la matriz se conserva para alinearlo cuando el POA se vincule a un PEI.
+            var eje=original.Filas.First(o=>o.FilaExcel==f.FilaExcel).Eje?.Trim();
+            cmd.Parameters.AddWithValue("eje",string.IsNullOrEmpty(eje)?DBNull.Value:eje.Length>250?eje[..250]:eje);
+            cmd.CommandText="INSERT INTO sisplan.poa_producto(id,poa_id,nombre,eje_declarado) VALUES(@prod,@id,@nombre,@eje); INSERT INTO sisplan.poa_actividad(id,poa_id,producto_id,nombre,meta,unidad,responsable_emisor,responsable_sujeto,fecha_inicio,fecha_fin,meses,regla) VALUES(@act,@id,@prod,@titulo,@meta,@unidad,@emisor,@sujeto,@ini,@fin,@meses::jsonb,@regla)";
             await cmd.ExecuteNonQueryAsync(ct);incorporadas.Add(new{fila=f,productoId=prod,actividadId=actividad});
         }
         cmd.Parameters.Clear();cmd.Parameters.AddWithValue("carga",importacion);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("datos",JsonSerializer.Serialize(incorporadas,ExcelJson));cmd.CommandText="UPDATE sisplan.poa_importacion SET confirmacion=@datos::jsonb,confirmada_en=clock_timestamp() WHERE id=@carga AND poa_id=@id AND confirmada_en IS NULL";

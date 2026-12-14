@@ -11,7 +11,7 @@ internal sealed class PeiRepository(SesionInstitucional source)
                v.mision, v.vision, v.valores, v.estado, v.revision, v.version_origen_id
         FROM sisplan.pei p
         JOIN LATERAL (
-            SELECT * FROM sisplan.pei_version WHERE pei_id = p.id AND (NOT @oficiales OR estado = 'publicado')
+            SELECT * FROM sisplan.pei_version WHERE pei_id = p.id AND estado <> 'rechazado' AND (NOT @oficiales OR estado = 'publicado')
             ORDER BY numero DESC LIMIT 1
         ) v ON true
         """;
@@ -105,7 +105,7 @@ internal sealed class PeiRepository(SesionInstitucional source)
     }
 
     public async Task<PeiRevisionResult> CreateRevisionAsync(Guid peiId, string expectedTag, string reason,
-        CancellationToken ct)
+        PeiCambioDatos change, CancellationToken ct)
     {
         var connection = source.Conexion;
         await using var transaction = await connection.BeginTransactionAsync(ct);
@@ -126,13 +126,16 @@ internal sealed class PeiRepository(SesionInstitucional source)
             return new(PeiRevisionStatus.NotPublished);
         if (!string.Equals(current.ETag, expectedTag, StringComparison.Ordinal))
             return new(PeiRevisionStatus.Stale);
+        if (change.Ventana < current.Pei.FechaInicio || change.Ventana > current.Pei.FechaFin)
+            return new(PeiRevisionStatus.OutsideTerm);
 
         var versionId = Guid.NewGuid();
         var sql = $"""
             INSERT INTO sisplan.pei_version
                 (id, pei_id, numero, nombre, tipo, fecha_inicio, fecha_fin, mision, vision, valores,
                  catalogo_digemaps_cargado, version_origen_id, motivo_revision, creada_por_emisor, creada_por_sujeto)
-            SELECT @id, pei_id, numero + 1, nombre, tipo, fecha_inicio, fecha_fin, mision, vision, valores,
+            SELECT @id, pei_id, (SELECT max(numero) + 1 FROM sisplan.pei_version WHERE pei_id = @pei), nombre, tipo,
+                   fecha_inicio, fecha_fin, mision, vision, valores,
                    catalogo_digemaps_cargado, id, @motivo, @emisor, @sujeto
             FROM sisplan.pei_version WHERE id = @origen
             RETURNING {Fields}
@@ -140,6 +143,7 @@ internal sealed class PeiRepository(SesionInstitucional source)
         await using var create = new NpgsqlCommand(sql, connection, transaction);
         create.Parameters.AddWithValue("id", versionId);
         create.Parameters.AddWithValue("origen", current.Pei.VersionId);
+        create.Parameters.AddWithValue("pei", peiId);
         create.Parameters.AddWithValue("motivo", reason);
         create.Parameters.AddWithValue("emisor", source.Emisor);
         create.Parameters.AddWithValue("sujeto", source.Sujeto);
@@ -147,6 +151,22 @@ internal sealed class PeiRepository(SesionInstitucional source)
             ?? throw new InvalidOperationException("La revisión no se devolvió al crearla.");
 
         await CopyStructureAsync(current.Pei.VersionId, versionId, connection, transaction, ct);
+        await using (var record = new NpgsqlCommand("""
+            INSERT INTO sisplan.pei_cambio (id, pei_id, version_vigente, version_propuesta, ventana, justificacion, elementos,
+                evidencia_tipo, evidencia_referencia)
+            VALUES (gen_random_uuid(), @pei, @vigente, @propuesta, @ventana, @justificacion, @elementos, @tipo, @referencia)
+            """, connection, transaction))
+        {
+            record.Parameters.AddWithValue("pei", peiId);
+            record.Parameters.AddWithValue("vigente", current.Pei.VersionId);
+            record.Parameters.AddWithValue("propuesta", versionId);
+            record.Parameters.AddWithValue("ventana", change.Ventana);
+            record.Parameters.AddWithValue("justificacion", reason);
+            record.Parameters.AddWithValue("elementos", change.Elementos);
+            record.Parameters.AddWithValue("tipo", change.EvidenciaTipo);
+            record.Parameters.AddWithValue("referencia", change.EvidenciaReferencia);
+            await record.ExecuteNonQueryAsync(ct);
+        }
         await transaction.CommitAsync(ct);
         return new(PeiRevisionStatus.Saved, saved);
     }
@@ -213,7 +233,7 @@ internal sealed class PeiRepository(SesionInstitucional source)
             SELECT v.revision FROM sisplan.pei_version v
             WHERE v.id = @id AND v.estado IN ('borrador', 'observado')
               AND NOT EXISTS (SELECT 1 FROM sisplan.pei_version posterior
-                  WHERE posterior.pei_id = v.pei_id AND posterior.numero > v.numero)
+                  WHERE posterior.pei_id = v.pei_id AND posterior.numero > v.numero AND posterior.estado <> 'rechazado')
             FOR UPDATE OF v
             """, connection, transaction))
         {

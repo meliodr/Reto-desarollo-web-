@@ -128,7 +128,7 @@ pei.MapMapaEstrategico();
 pei.MapCatalogoPei();
 pei.MapPeiExcel();
 pei.MapSucesion();
-var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true));
+var poa = api.MapGroup("").WithMetadata(new RequiereModulo(Poa: true)).AddEndpointFilter<AlcancePoa>();
 poa.MapPoas();
 poa.MapGet("/mis-actividades", Participacion.Consultar).WithMetadata(new PermiteInvolucrado());
 poa.MapPoaEjecucion();
@@ -136,6 +136,7 @@ poa.MapPoaCorrecciones();
 poa.MapReprogramaciones();
 poa.MapContinuidad();
 poa.MapPoaPendientesCierre();
+poa.MapInformePoa();
 pei.MapFlujoPei();
 pei.MapSeguimientoPei();
 pei.MapGet("/peis", async (bool? oficiales, PeiRepository repository, CancellationToken cancellationToken) =>

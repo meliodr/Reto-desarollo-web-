@@ -123,6 +123,12 @@ internal sealed class ContextoInstitucionalMiddleware(RequestDelegate next)
             return;
         }
         var modulos = context.GetEndpoint()!.Metadata.GetOrderedMetadata<RequiereModulo>();
+        // RF-050 (tabla p.13): la facultad administrativa no concede consulta de expedientes PEI ni POA.
+        if (modulos.Count > 0 && activa.Rol is "SuperAdministrador" or "AdministradorInstitucional")
+        {
+            await Results.Problem(statusCode: 403, title: "La función administrativa no concede consulta de expedientes.").ExecuteAsync(context);
+            return;
+        }
         if (modulos.Any(m => (m.Pei && !activa.Modulos.Pei) || (m.Poa && !activa.Modulos.Poa)))
         {
             await Results.Problem(statusCode: 403, title: "La institución no tiene habilitado el módulo requerido.").ExecuteAsync(context);

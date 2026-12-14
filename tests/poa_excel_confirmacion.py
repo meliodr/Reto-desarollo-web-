@@ -22,6 +22,7 @@ def probar_archivo(api, base, token, archivo):
     assert all(any(i['fila']==f['filaExcel'] and i['campo']=='actividad' for i in revision['incidencias']) for f in revision['filas'] if not f['actividad'])
     assert any(i['campo']=='código' for i in revision['incidencias'])
     comprobar(api, path, carga, etag)
+    return path
 
 def comprobar(api,path,carga,etag):
     detalle,_=api('04',path+'/programacion',200)

@@ -3,7 +3,10 @@ using System.Text.Json.Serialization;
 namespace Sisplan.Api;
 
 internal sealed record FlujoPeiInput(string? Accion, string? Motivo);
-internal sealed record PeiRevisionInput(string? Motivo);
+// RF-015: toda revisión de un PEI oficial es una solicitud de cambio estratégico justificada.
+internal sealed record PeiEvidenciaCambio(string? Tipo, string? Referencia);
+internal sealed record PeiRevisionInput(string? Motivo, DateOnly? Ventana, string? Elementos, PeiEvidenciaCambio? Evidencia);
+internal sealed record PeiCambioDatos(DateOnly Ventana, string Elementos, string EvidenciaTipo, string EvidenciaReferencia);
 internal sealed record FlujoPeiActor(string Emisor, string Sujeto, bool Analista, bool Director, bool Comite, bool Autoridad);
 internal sealed record FlujoPeiOpciones(IReadOnlyList<string> Acciones, string? MotivoDevolucion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? IndicadoresDigemapsPendientes);
@@ -22,7 +25,8 @@ internal enum FlujoPeiStatus
     Forbidden,
     IncompleteStructure,
     PendingManualIndicators,
-    OverlappingPeriod
+    OverlappingPeriod,
+    WindowClosed
 }
 
 internal sealed record FlujoPeiResult(FlujoPeiStatus Status, PeiSnapshot? Snapshot = null);

@@ -26,9 +26,9 @@
     } @else if (!actions().length) {
       <p>En esta sesión no hay acciones disponibles para el estado del PEI.</p>
     } @else if (confirmAction(); as action) {
-      @if (action === 'devolver') {
+      @if (needsReason(action)) {
         <div class="field">
-          <label for="pei-return-reason">Motivo de devolución</label>
+          <label for="pei-return-reason">{{ action === 'rechazar' ? 'Motivo del rechazo' : 'Motivo de devolución' }}</label>
           <textarea
             id="pei-return-reason"
             rows="3"
@@ -74,7 +74,7 @@
           type="button"
           class="button button-primary"
           [disabled]="
-            pending() || dirty() || !etag() || (action === 'devolver' && !reason().trim())
+            pending() || dirty() || !etag() || (needsReason(action) && !reason().trim())
           "
           (click)="transition(action)"
         >
@@ -96,8 +96,8 @@
           <button
             type="button"
             class="button"
-            [class.button-secondary]="action === 'devolver'"
-            [class.button-primary]="action !== 'devolver'"
+            [class.button-secondary]="needsReason(action)"
+            [class.button-primary]="!needsReason(action)"
             [disabled]="pending() || dirty() || !etag()"
             (click)="select(action)"
           >

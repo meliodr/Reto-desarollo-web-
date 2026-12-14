@@ -30,7 +30,26 @@
               @if (version.publicadoEn; as date) {
                 <small> · {{ date | date: 'dd/MM/yyyy, HH:mm' : '-0400' }} (UTC−4)</small>
               }
-              @if (version.motivoRevision; as reason) {
+              @if (changeOf(version); as change) {
+                <section class="detail-item" [attr.aria-label]="'Cambio estratégico de la versión ' + version.numero">
+                  <p><strong>Cambio estratégico</strong> sobre la versión {{ change.versionVigente.numero }} ·
+                    ventana {{ change.ventana }} ({{ change.ventanaAbierta ? 'abierta' : 'cerrada' }})</p>
+                  <p><strong>Justificación</strong> {{ change.justificacion }}</p>
+                  <p><strong>Elementos afectados</strong> {{ change.elementos }}</p>
+                  <p><strong>Evidencia</strong> {{ change.evidencia.tipo }} · {{ change.evidencia.referencia }}</p>
+                  @if (change.motivoRechazo) { <p><strong>Motivo del rechazo</strong> {{ change.motivoRechazo }}</p> }
+                  @if (change.diferencias.length) {
+                    <ul [attr.aria-label]="'Diferencias de la versión ' + version.numero">
+                      @for (d of change.diferencias; track d.elemento + d.clave) {
+                        <li>{{ d.elemento }} {{ d.nombre }} · {{ changeLabels[d.cambio] || d.cambio }}</li>
+                      }
+                    </ul>
+                  } @else { <p class="muted">Sin diferencias con la versión vigente.</p> }
+                  @for (e of change.efectosPoa; track e.poaId) {
+                    <p>POA {{ e.anio }} ({{ e.estado }}): {{ e.productosAfectados }} producto(s) alineado(s) a elementos retirados o desactivados.</p>
+                  }
+                </section>
+              } @else if (version.motivoRevision; as reason) {
                 <p><strong>Motivo de revisión</strong> {{ reason }}</p>
               }
             </li>
@@ -43,8 +62,32 @@
       <app-pei-historial [versionId]="pei().versionId" [refreshKey]="refreshKey()" />
       @if (session.canPlan() && pei().estado === 'publicado') {
         @if (editRevision()) {
+          <p>Toda revisión del PEI oficial es un cambio estratégico: solo pasa a la Máxima Autoridad dentro de la ventana
+            de solicitudes y la versión oficial actual sigue vigente hasta que Planificación aplique el cambio.</p>
           <div class="field">
-            <label for="pei-revision-reason">Motivo de la nueva revisión</label>
+            <label for="pei-revision-window">Ventana de solicitudes</label>
+            <select id="pei-revision-window" [value]="window()" [disabled]="saving()" (change)="window.set($any($event.target).value)">
+              @for (w of windows(); track w) { <option [value]="w">Trimestre que inicia el {{ w }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="pei-revision-elements">Elementos afectados</label>
+            <textarea id="pei-revision-elements" rows="2" maxlength="4000" required [value]="elements()" [disabled]="saving()"
+              (input)="elements.set($any($event.target).value)"></textarea>
+          </div>
+          <div class="field">
+            <label for="pei-revision-evidence-type">Tipo de evidencia</label>
+            <select id="pei-revision-evidence-type" [value]="evidenceType()" [disabled]="saving()" (change)="evidenceType.set($any($event.target).value)">
+              @for (t of evidenceTypes; track t) { <option [value]="t">{{ t }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="pei-revision-evidence">Referencia de la evidencia</label>
+            <input id="pei-revision-evidence" maxlength="2048" required [value]="evidenceReference()" [disabled]="saving()"
+              (input)="evidenceReference.set($any($event.target).value)" />
+          </div>
+          <div class="field">
+            <label for="pei-revision-reason">Justificación del cambio estratégico</label>
             <textarea
               id="pei-revision-reason"
               rows="3"
@@ -66,10 +109,10 @@
             <button
               type="button"
               class="button button-primary"
-              [disabled]="!reason().trim() || !refreshKey() || saving()"
+              [disabled]="!revisionReady() || !refreshKey() || saving()"
               (click)="createRevision()"
             >
-              {{ saving() ? 'Creando revisión…' : 'Confirmar nueva revisión' }}
+              {{ saving() ? 'Registrando cambio…' : 'Confirmar cambio estratégico' }}
             </button>
           }
           <button
@@ -87,7 +130,7 @@
             [disabled]="reloadRequired()"
             (click)="startRevision()"
           >
-            Crear revisión
+            Solicitar cambio estratégico
           </button>
           @if (reloadRequired()) {
             <button type="button" class="button button-secondary" (click)="refreshPlan.emit()">

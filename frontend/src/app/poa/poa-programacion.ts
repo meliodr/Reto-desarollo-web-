@@ -7,6 +7,12 @@ import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
 import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
+import { Participacion, PoaParticipaciones, Persona, Unidad } from './poa-participaciones';
+import { CambioParticipacion, ParticipanteVigente, PoaCambiosParticipacion } from './poa-cambios-participacion';
+import { Modificacion, PoaModificaciones } from './poa-modificaciones';
+import { Descarte, PoaDescartes } from './poa-descartes';
+import { PoaAlineacion } from './poa-alineacion';
+import { PoaHistorial } from './poa-historial';
 
 interface Responsable {
   emisor: string;
@@ -24,6 +30,7 @@ interface Actividad {
   responsable: Responsable;
   meses: (string | null)[];
   regla: string;
+  excluida?: boolean;
 }
 
 interface Programacion {
@@ -41,6 +48,11 @@ interface Programacion {
   responsables: Responsable[];
   composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
+  participaciones: Participacion[];
+  involucrados: Persona[];
+  unidades: Unidad[];
+  cambiosParticipacion: CambioParticipacion[];
+  participantesVigentes: ParticipanteVigente[];
 }
 
 interface Organizacion {
@@ -71,7 +83,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa],
+  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -79,13 +91,16 @@ type Action = keyof typeof actions;
 export class PoaProgramacion {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly session = inject(Session);
+  protected readonly session = inject(Session);
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
   private readonly refresh = signal(0);
   readonly etag = signal('');
   readonly data = signal<Programacion | null>(null);
   readonly organization = signal<Organizacion | null>(null);
+  readonly modificaciones = signal<Modificacion[]>([]);
+  readonly descartes = signal<Descarte[]>([]);
+  readonly modificable = computed(() => ['publicado', 'en_ejecucion'].includes(this.data()?.plan.estado ?? ''));
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -190,8 +205,12 @@ export class PoaProgramacion {
       const request = forkJoin({
         detail: this.http.get<Programacion>(`${url}/programacion`, { observe: 'response' }),
         organization: this.http.get<Organizacion>('/api/v1/organizacion'),
+        modificaciones: this.http.get<Modificacion[]>(`${url}/modificaciones`),
+        descartes: this.http.get<Descarte[]>(`${url}/descartes`),
       }).subscribe({
-        next: ({ detail, organization }) => {
+        next: ({ detail, organization, modificaciones, descartes }) => {
+          this.modificaciones.set(modificaciones);
+          this.descartes.set(descartes);
           this.data.set(detail.body);
           const areaChanged = this.areaId !== this.savedAreaId;
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
@@ -285,6 +304,17 @@ export class PoaProgramacion {
     );
   }
 
+  readonly puedeDecidirParticipacion = computed(() => this.session.active()?.rol === 'DirectorArea');
+
+  actividadesDe(productoId: string) {
+    return (this.data()?.actividades ?? []).filter((a) => a.productoId === productoId).map(({ id, nombre }) => ({ id, nombre }));
+  }
+
+  participacionCambiada(mensaje: string) {
+    this.message.set(mensaje);
+    this.reload();
+  }
+
   readonly seleccion = new Set<string>();
   productActions(state: string): string[] {
     if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];
@@ -294,7 +324,7 @@ export class PoaProgramacion {
     if (state === 'en_revision_tecnica' && role === 'DirectorPlanificacion') return ['aprobar_tecnico','observar','rechazar'];
     return [];
   }
-  readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente'};
+  readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente',descartado:'Descartado'};
   productTransition(id:string, accion:string, motivo:string) {
     if (this.busy()) return;
     this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), 'Decisión registrada.');

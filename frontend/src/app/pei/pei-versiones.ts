@@ -5,7 +5,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Session } from '../auth/session';
 import { Pei, peiStateLabels } from './pei-api';
-import { PeiAction, PeiHistoryEntry, PeiVersion, PeiWorkflowApi } from './pei-workflow-api';
+import { forkJoin } from 'rxjs';
+import { CambioEstrategico, PeiAction, PeiHistoryEntry, PeiVersion, PeiWorkflowApi } from './pei-workflow-api';
 
 const historyLabels: Record<PeiAction, string> = {
   enviar: 'Envío a revisión',
@@ -15,6 +16,12 @@ const historyLabels: Record<PeiAction, string> = {
   corregir: 'Corrección',
   aprobar: 'Aprobación',
   publicar: 'Publicación oficial',
+  rechazar: 'Rechazo del cambio estratégico',
+};
+
+const changeLabels: Record<string, string> = {
+  agregado: 'agregado', retirado: 'retirado', desactivado: 'desactivado', activado: 'reactivado',
+  renombrado: 'renombrado', modificado: 'modificado',
 };
 
 @Component({
@@ -145,6 +152,13 @@ export class PeiVersiones {
   readonly reloadRequired = signal(false);
   readonly reason = signal('');
   readonly revisionError = signal('');
+  readonly changes = signal<CambioEstrategico[]>([]);
+  readonly window = signal('');
+  readonly elements = signal('');
+  readonly evidenceType = signal('acta');
+  readonly evidenceReference = signal('');
+  readonly evidenceTypes = ['acta', 'pdf', 'contrato', 'excel', 'imagen', 'url'];
+  readonly changeLabels = changeLabels;
 
   constructor() {
     effect((cleanup) => {
@@ -153,9 +167,10 @@ export class PeiVersiones {
       this.retry();
       this.loading.set(true);
       this.error.set(false);
-      const request = this.api.versions(this.pei().id).subscribe({
-        next: (versions) => {
+      const request = forkJoin([this.api.versions(this.pei().id), this.api.changes(this.pei().id)]).subscribe({
+        next: ([versions, changes]) => {
           this.versions.set(versions);
+          this.changes.set(changes);
           this.loading.set(false);
         },
         error: () => {
@@ -171,7 +186,31 @@ export class PeiVersiones {
     this.retry.update((value) => value + 1);
   }
 
+  // Trimestres de la vigencia del PEI con ventana de solicitudes posible (RF-042).
+  windows() {
+    const start = this.pei().fechaInicio, end = this.pei().fechaFin, result: string[] = [];
+    if (!start || !end) return result;
+    for (let year = Number(start.slice(0, 4)); year <= Number(end.slice(0, 4)); year++)
+      for (const month of ['01', '04', '07', '10']) {
+        const value = `${year}-${month}-01`;
+        if (value >= start && value <= end) result.push(value);
+      }
+    return result;
+  }
+
+  changeOf(version: PeiVersion) {
+    return this.changes().find((change) => change.versionPropuesta.id === version.versionId) ?? null;
+  }
+
+  revisionReady() {
+    return !!(this.reason().trim() && this.window() && this.elements().trim() && this.evidenceReference().trim());
+  }
+
   startRevision() {
+    this.window.set(this.windows()[0] ?? '');
+    this.elements.set('');
+    this.evidenceType.set('acta');
+    this.evidenceReference.set('');
     this.reason.set('');
     this.revisionError.set('');
     this.editRevision.set(true);
@@ -186,6 +225,7 @@ export class PeiVersiones {
       !etag ||
       !reason ||
       reason.length > 4000 ||
+      !this.revisionReady() ||
       this.saving() ||
       this.reloadRequired()
     )
@@ -194,7 +234,16 @@ export class PeiVersiones {
     this.creating.emit(true);
     this.revisionError.set('');
     this.api
-      .createRevision(this.pei().id, reason, etag)
+      .createRevision(
+        this.pei().id,
+        {
+          motivo: reason,
+          ventana: this.window(),
+          elementos: this.elements().trim(),
+          evidencia: { tipo: this.evidenceType(), referencia: this.evidenceReference().trim() },
+        },
+        etag,
+      )
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: () => {
@@ -211,7 +260,8 @@ export class PeiVersiones {
             error.error?.detail ??
               (this.reloadRequired()
                 ? 'Actualiza el PEI para consultar la revisión que está disponible.'
-                : 'No pudimos crear la revisión. Revisa el motivo e inténtalo de nuevo.'),
+                : (Object.values((error.error?.errors ?? {}) as Record<string, string[]>)[0]?.[0] ??
+                  'No pudimos registrar el cambio estratégico. Revisa los datos e inténtalo de nuevo.')),
           );
         },
       });

@@ -4,7 +4,7 @@ import { map } from 'rxjs';
 import { Pei, PeiState, VersionedPei } from './pei-api';
 
 export type PeiAction =
-  'enviar' | 'revisar' | 'validar_comite' | 'aprobar' | 'devolver' | 'corregir' | 'publicar';
+  'enviar' | 'revisar' | 'validar_comite' | 'aprobar' | 'devolver' | 'corregir' | 'publicar' | 'rechazar';
 
 export interface PoaPeriod {
   id: string;
@@ -22,6 +22,29 @@ export interface PeiPoa {
   fechaFin: string;
   vigente: boolean;
   evaluaciones: PoaPeriod[];
+}
+
+export interface CambioEstrategicoEntrada {
+  motivo: string;
+  ventana: string;
+  elementos: string;
+  evidencia: { tipo: string; referencia: string };
+}
+
+export interface CambioEstrategico {
+  id: string;
+  versionVigente: { id: string; numero: number };
+  versionPropuesta: { id: string; numero: number; estado: PeiState };
+  ventana: string;
+  ventanaAbierta: boolean;
+  justificacion: string;
+  elementos: string;
+  evidencia: { tipo: string; referencia: string };
+  creadaEn: string;
+  diferencias: { elemento: 'eje' | 'objetivo' | 'indicador'; clave: string; nombre: string; cambio: string;
+    detalle?: { antes: unknown; despues: unknown } }[];
+  efectosPoa: { poaId: string; anio: number; estado: string; productosAfectados: number }[];
+  motivoRechazo: string | null;
 }
 
 export interface PeiVersion {
@@ -89,11 +112,12 @@ export class PeiWorkflowApi {
     return this.http.get<PeiVersion[]>(this.versionsUrl(peiId));
   }
 
-  createRevision(peiId: string, motivo: string, etag: string) {
+  // RF-015: toda revisión de la versión oficial es una solicitud de cambio estratégico justificada.
+  createRevision(peiId: string, cambio: CambioEstrategicoEntrada, etag: string) {
     return this.http
       .post<Pei>(
         this.versionsUrl(peiId),
-        { motivo },
+        cambio,
         {
           headers: { 'If-Match': etag },
           observe: 'response',
@@ -105,6 +129,10 @@ export class PeiWorkflowApi {
           etag: response.headers.get('ETag'),
         })),
       );
+  }
+
+  changes(peiId: string) {
+    return this.http.get<CambioEstrategico[]>(`/api/v1/peis/${encodeURIComponent(peiId)}/cambios`);
   }
 
   private versionsUrl(peiId: string) {

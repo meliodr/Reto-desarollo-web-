@@ -28,8 +28,12 @@ export class Session {
   readonly name = signal('');
   readonly error = signal('');
   readonly canRead = computed(() => this.active() !== null && this.active()?.rol !== 'Involucrado');
-  readonly pei = computed(() => this.canRead() && this.active()?.modulos.pei === true);
-  readonly poa = computed(() => this.canRead() && this.active()?.modulos.poa === true);
+  // RF-050: las funciones administrativas no consultan expedientes PEI ni POA.
+  readonly consultaExpedientes = computed(
+    () => this.canRead() && !['SuperAdministrador', 'AdministradorInstitucional'].includes(this.active()?.rol ?? ''),
+  );
+  readonly pei = computed(() => this.consultaExpedientes() && this.active()?.modulos.pei === true);
+  readonly poa = computed(() => this.consultaExpedientes() && this.active()?.modulos.poa === true);
   readonly canAudit = computed(() => {
     const role = this.active()?.rol;
     return role === 'Auditor' || role === 'AdministradorInstitucional';

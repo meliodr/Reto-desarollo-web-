@@ -27,7 +27,7 @@ import { peiPeriodValidator, trimmedMinLength, trimmedRequired } from './pei-val
 import { Feedback } from './feedback';
 import { PeiEjes } from './pei-ejes';
 import { Session } from '../auth/session';
-import { PeiWorkflow } from './pei-workflow';
+import { PeiWorkflow, needsReason } from './pei-workflow';
 import { PeiPoas } from './pei-poas';
 import { PeiMapa } from './pei-mapa';
 import { PeiVersiones } from './pei-versiones';
@@ -449,7 +449,7 @@ export class PeiForm implements OnInit {
     return (
       this.workflowPending() ||
       this.workflowBlocked() ||
-      (this.workflow?.confirmAction() === 'devolver' && !!this.workflow.reason().trim()) ||
+      (needsReason(this.workflow?.confirmAction() ?? null) && !!this.workflow?.reason().trim()) ||
       (!!this.versions?.editRevision() && !!this.versions.reason().trim())
     );
   }

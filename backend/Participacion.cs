@@ -9,7 +9,7 @@ internal static class Participacion
         await using var cmd = sesion.CreateCommand("""
             SELECT coalesce(jsonb_agg(jsonb_build_object(
               'poaId',x.poa_id,'actividadId',x.actividad_id,'producto',x.producto,'nombre',x.actividad,'unidad',x.unidad,
-              'meses',x.meses,'anio',p.anio,'puedeAvanzar',x.avanzar,'puedeEvidenciar',x.evidenciar,
+              'meses',x.meses,'anio',p.anio,'responsabilidad',x.responsabilidad,'puedeAvanzar',x.avanzar,'puedeEvidenciar',x.evidenciar,
               'avances',(SELECT coalesce(jsonb_agg(jsonb_build_object(
                 'id',e.id,'periodo',e.periodo,'resultado',e.resultado,'valor',e.valor,
                 'evidencias',(SELECT coalesce(jsonb_agg(jsonb_build_object('referencia',v.referencia,

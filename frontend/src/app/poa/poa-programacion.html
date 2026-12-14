@@ -52,9 +52,30 @@
             }
           }
           <p>Presupuesto: Por definir</p>
+          @if (product.estado === 'aprobado_tecnico') {
+            <sisplan-cambios-participacion [url]="url()" [productoId]="product.id" [producto]="product.nombre"
+              [actividades]="actividadesDe(product.id)" [cambios]="detail.cambiosParticipacion"
+              [participantes]="detail.participantesVigentes" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
+              [puedeSolicitar]="session.canFormulatePoa()" [puedeDecidir]="puedeDecidirParticipacion()"
+              (cambiada)="participacionCambiada($event)" />
+          }
+          @if (product.estado === 'aprobado_tecnico' && modificable()) {
+            <sisplan-modificaciones [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
+              [actividades]="detail.actividades" [modificaciones]="modificaciones()" [unidadesMedida]="organization()?.unidadesMedida ?? []"
+              [responsables]="detail.responsables" [rol]="session.active()?.rol" [puedeSolicitar]="session.canFormulatePoa()"
+              (cambiada)="participacionCambiada($event)" />
+          }
+          @if (['aprobado_tecnico', 'descartado'].includes(product.estado) && modificable()) {
+            <sisplan-descartes [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
+              [descartes]="descartes()" [puedeSolicitar]="session.canFormulatePoa() && product.estado === 'aprobado_tecnico'"
+              [puedeResolver]="session.active()?.rol === 'DirectorPlanificacion'" (cambiada)="participacionCambiada($event)" />
+          }
+          @if (product.versionId && session.active()?.rol !== 'Involucrado') {
+            <sisplan-historial-producto [url]="url()" [productoId]="product.id" [producto]="product.nombre" />
+          }
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
-              <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}</p>
+              <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}@if (activity.excluida) { · Excluida por modificación }</p>
               <details><summary>Cronograma mensual · {{ activity.unidad }}</summary>
                 <p>Responsable: {{ activity.responsable.sujeto }}</p>
                 @for (trimestre of trimestres; track $index; let t = $index) {
@@ -64,6 +85,10 @@
                   }
                 }
               </details>
+              <sisplan-participaciones [url]="url()" [etag]="etag()" [actividadId]="activity.id" [actividad]="activity.nombre"
+                [participaciones]="detail.participaciones" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
+                [editable]="editable() && ['borrador','observado'].includes(product.estado)"
+                (cambiada)="participacionCambiada($event)" />
               @if (editable()) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
@@ -82,6 +107,11 @@
       }
     </div>
   </section>
+
+  @if (session.pei() && detail.productos.length > 0) {
+    <sisplan-alineacion [url]="url()" [productos]="detail.productos" [puedeVincular]="session.canFormulatePoa()"
+      [puedeResolver]="['AnalistaPlanificacion', 'Planificador', 'DirectorPlanificacion'].includes(session.active()?.rol ?? '')" />
+  }
 
   @if (editable() && detail.productos.length > 0 && detail.responsables.length > 0) {
     <section class="panel form-section" aria-labelledby="actividad">

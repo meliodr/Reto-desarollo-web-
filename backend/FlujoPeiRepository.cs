@@ -101,8 +101,21 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
             "corregir" => "corregido",
             "aprobar" => "aprobado",
             "publicar" => "publicado",
+            "rechazar" => "rechazado",
             _ => state,
         };
+
+        // RF-015: un cambio estratégico solo pasa a la Máxima Autoridad con la ventana de solicitudes abierta.
+        // La decisión de la Máxima Autoridad y la aplicación por Planificación no dependen de la ventana.
+        if (action == "revisar")
+        {
+            await using var window = new NpgsqlCommand("""
+                SELECT sisplan.ventana_abierta(c.ventana, true) FROM sisplan.pei_cambio c WHERE c.version_propuesta = @id
+                """, connection, transaction);
+            window.Parameters.AddWithValue("id", versionId);
+            if (await window.ExecuteScalarAsync(ct) is false)
+                return new(FlujoPeiStatus.WindowClosed);
+        }
 
         if (action is "aprobar" or "publicar")
         {
@@ -184,7 +197,7 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
             SELECT {PeiRepository.Fields} FROM sisplan.pei_version v WHERE id = @versionId
             AND ((@includePublished AND v.estado = 'publicado') OR
                 NOT EXISTS (SELECT 1 FROM sisplan.pei_version posterior
-                    WHERE posterior.pei_id = v.pei_id AND posterior.numero > v.numero))
+                    WHERE posterior.pei_id = v.pei_id AND posterior.numero > v.numero AND posterior.estado <> 'rechazado'))
             """;
         if (transaction is not null)
             sql += " FOR UPDATE";
@@ -200,7 +213,7 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
     {
         "borrador" or "corregido" => action == "enviar",
         "observado" => action == "corregir",
-        "en_revision" => action is "revisar" or "validar_comite" or "aprobar" or "devolver",
+        "en_revision" => action is "revisar" or "validar_comite" or "aprobar" or "devolver" or "rechazar",
         "aprobado" => action == "publicar",
         _ => false,
     };
@@ -227,24 +240,29 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
         command.Parameters.AddWithValue("id", versionId);
         command.Parameters.AddWithValue("emisor", actor.Emisor);
         command.Parameters.AddWithValue("sujeto", actor.Sujeto);
-        await using var reader = await command.ExecuteReaderAsync(ct);
         string? stage = null;
-        while (await reader.ReadAsync(ct))
+        await using (var reader = await command.ExecuteReaderAsync(ct))
         {
-            var step = reader.GetString(0);
-            stage ??= step;
-            if (reader.GetBoolean(1))
-                return [];
-            if (step == "enviar")
-                break;
+            while (await reader.ReadAsync(ct))
+            {
+                var step = reader.GetString(0);
+                stage ??= step;
+                if (reader.GetBoolean(1))
+                    return [];
+                if (step == "enviar")
+                    break;
+            }
         }
 
-        return stage switch
+        if (stage is "revisar" or "validar_comite" && actor.Autoridad)
         {
-            "enviar" when actor.Director => ["revisar", "devolver"],
-            "revisar" or "validar_comite" when actor.Autoridad => ["aprobar", "devolver"],
-            _ => [],
-        };
+            // Solo una revisión de un PEI oficial (cambio estratégico, RF-015) puede rechazarse en firme.
+            await using var change = new NpgsqlCommand(
+                "SELECT EXISTS (SELECT FROM sisplan.pei_cambio WHERE version_propuesta = @id)", connection, transaction);
+            change.Parameters.AddWithValue("id", versionId);
+            return await change.ExecuteScalarAsync(ct) is true ? ["aprobar", "devolver", "rechazar"] : ["aprobar", "devolver"];
+        }
+        return stage == "enviar" && actor.Director ? ["revisar", "devolver"] : [];
     }
 
     private static async Task<FlujoPeiStatus?> CheckStructureAsync(Guid versionId, NpgsqlConnection connection,

@@ -246,6 +246,9 @@ def main():
             from semaforo_srs import comprobar_semaforo
             comprobar_semaforo(api)
         test_poa(api, args.base, tokens)
+        if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+            from participacion_srs import comprobar as comprobar_participacion
+            comprobar_participacion(api)
         if os.environ.get('SISPLAN_MATRIZ_POA'):
             from poa_excel_confirmacion import probar_archivo
             probar_archivo(api, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_POA']))

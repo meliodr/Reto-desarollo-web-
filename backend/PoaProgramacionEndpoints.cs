@@ -55,6 +55,8 @@ internal static partial class PoaProgramacionEndpoints
         plans.MapPost("/productos", CreateProductAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/actividades/{activityId:guid}", SaveActivityAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/productos/{producto:guid}/transiciones", ProductTransitionAsync).RequireAuthorization("TransitarPoa");
+        plans.MapPost("/participaciones", ProposeParticipationAsync).RequireAuthorization("FormularPoa");
+        plans.MapPost("/participaciones/{participacion:guid}/retiro", WithdrawParticipationAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/transiciones", TransitionAsync).RequireAuthorization("TransitarPoa");
     }
 
@@ -82,7 +84,7 @@ internal static partial class PoaProgramacionEndpoints
             JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
             LEFT JOIN sisplan.poa_version_oficial o ON o.poa_id=c.poa_id AND c.id=ANY(o.composiciones)
             WHERE c.poa_id=@id ORDER BY c.creada_en DESC,v.contenido->>'nombre',v.id;
-            """;
+            """ + ParticipationsSql;
         await using var command = new NpgsqlCommand(sql, source.Conexion, transaction);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
@@ -91,6 +93,8 @@ internal static partial class PoaProgramacionEndpoints
         var composiciones = new List<object>();
         var historial = new List<Evento>();
         var responsables = new List<Responsable>();
+        var participaciones = new List<Participation>();
+        var involucrados = new List<Responsable>();
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
@@ -112,10 +116,16 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6) });
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                participaciones.Add(ReadParticipation(reader));
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                involucrados.Add(new(reader.GetString(0), reader.GetString(1)));
         }
         await transaction.CommitAsync(ct);
         response.Headers.ETag = plan.ETag;
-        return Results.Ok(new { plan, productos, actividades, historial, responsables, composiciones });
+        return Results.Ok(new { plan, productos, actividades, historial, responsables, composiciones, participaciones, involucrados });
     }
 
     private static async Task<IResult> AssignAreaAsync(Guid id, AreaInput input, HttpRequest request,

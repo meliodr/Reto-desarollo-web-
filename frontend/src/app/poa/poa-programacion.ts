@@ -7,6 +7,7 @@ import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
 import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
+import { Participacion, PoaParticipaciones, Persona } from './poa-participaciones';
 
 interface Responsable {
   emisor: string;
@@ -41,6 +42,8 @@ interface Programacion {
   responsables: Responsable[];
   composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
+  participaciones: Participacion[];
+  involucrados: Persona[];
 }
 
 interface Organizacion {
@@ -71,7 +74,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa],
+  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones],
   templateUrl: './poa-programacion.html',
   styleUrl: '../plan-detail.css',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -283,6 +286,11 @@ export class PoaProgramacion {
       'Actividad guardada.',
       () => this.discardActivity(),
     );
+  }
+
+  participacionCambiada(mensaje: string) {
+    this.message.set(mensaje);
+    this.reload();
   }
 
   readonly seleccion = new Set<string>();

@@ -645,6 +645,7 @@ paths:
                     producto: { type: string }
                     puedeAvanzar: { type: boolean }
                     puedeEvidenciar: { type: boolean }
+                    responsabilidad: { type: [string, 'null'], description: Responsabilidad autorizada (RF-019); nula en asignaciones anteriores }
                     avances: { type: array, items: { type: object } }
   /bandeja:
     parameters:
@@ -875,6 +876,54 @@ paths:
         '422': { $ref: '#/components/responses/Validacion' }
         '412': { description: El ETag corresponde a una revisión anterior }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/participaciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Proponer un involucrado y su responsabilidad en una actividad de un producto en borrador u observado (RF-019)
+      description: La propuesta no concede acceso. El Director de Área la autoriza al elevar el producto y la participación nace con la versión técnica aprobada.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PropuestaParticipacionEntrada' }
+      responses:
+        '201':
+          description: Propuesta registrada
+          headers:
+            ETag: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Actividad o POA fuera del ámbito activo }
+        '409': { description: Producto fuera de formulación o propuesta vigente duplicada }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/participaciones/{participacion}/retiro:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: participacion, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Retirar una propuesta antes de la aprobación técnica del producto; después rige RF-020
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Propuesta retirada; conserva su historial
+          headers:
+            ETag: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Recurso fuera del ámbito activo o inexistente }
+        '409': { description: Ya retirada o producto fuera de borrador u observado }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
   /pei-versiones/{versionId}/seguimiento:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -985,10 +1034,41 @@ components:
         responsable: { $ref: '#/components/schemas/ResponsablePoa' }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
+    PropuestaParticipacionEntrada:
+      type: object
+      required: [actividadId, emisor, sujeto, responsabilidad, avanzar, evidenciar]
+      properties:
+        actividadId: { type: string, format: uuid }
+        emisor: { type: string, maxLength: 2048 }
+        sujeto: { type: string, maxLength: 255 }
+        responsabilidad: { type: string, minLength: 1, maxLength: 500 }
+        avanzar: { type: boolean, description: Atribución expresa para registrar avances }
+        evidenciar: { type: boolean, description: Atribución expresa para aportar evidencias }
     ProgramacionPoa:
       type: object
-      required: [plan, productos, actividades, historial, responsables]
+      required: [plan, productos, actividades, historial, responsables, participaciones, involucrados]
       properties:
+        participaciones:
+          type: array
+          items:
+            type: object
+            required: [id, actividadId, persona, responsabilidad, avanzar, evidenciar, estado, propuestaPor, propuestaEn, decididaPor, decididaEn]
+            properties:
+              id: { type: string, format: uuid }
+              actividadId: { type: string, format: uuid }
+              persona: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+              responsabilidad: { type: string }
+              avanzar: { type: boolean }
+              evidenciar: { type: boolean }
+              estado: { enum: [propuesta, autorizada, retirada] }
+              propuestaPor: { type: string }
+              propuestaEn: { type: string, format: date-time }
+              decididaPor: { type: [string, 'null'] }
+              decididaEn: { type: [string, 'null'], format: date-time }
+        involucrados:
+          type: array
+          description: Personas con acceso activo de Involucrado que se pueden proponer
+          items: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
         plan:
           type: object
           required: [id, anio, estado, inicio, fin, dependenciaId, presupuestoReferencia, revision]

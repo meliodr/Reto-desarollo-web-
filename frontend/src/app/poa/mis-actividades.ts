@@ -19,6 +19,7 @@ interface Asignacion {
   unidad: string;
   puedeAvanzar: boolean;
   puedeEvidenciar: boolean;
+  responsabilidad: string | null;
   avances: Aporte[];
 }
 
@@ -37,6 +38,7 @@ interface Asignacion {
       <section class="panel">
         <h2>{{ a.nombre }}</h2>
         <p>{{ a.producto }} · POA {{ a.anio }}</p>
+        @if (a.responsabilidad) { <p>Responsabilidad: {{ a.responsabilidad }}</p> }
         @if (a.puedeAvanzar) {
           <form #avance (submit)="$event.preventDefault(); guardar(a, avance)">
             <fieldset [disabled]="busy()">

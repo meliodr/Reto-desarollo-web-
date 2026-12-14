@@ -64,6 +64,10 @@
                   }
                 }
               </details>
+              <sisplan-participaciones [url]="url()" [etag]="etag()" [actividadId]="activity.id" [actividad]="activity.nombre"
+                [participaciones]="detail.participaciones" [involucrados]="detail.involucrados"
+                [editable]="editable() && ['borrador','observado'].includes(product.estado)"
+                (cambiada)="participacionCambiada($event)" />
               @if (editable()) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>

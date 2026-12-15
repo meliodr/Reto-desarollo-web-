@@ -216,6 +216,7 @@ export class PoaProgramacion {
         this.savedAreaId = this.areaId = '';
         this.clearProduct();
         this.reason = '';
+        this.seleccion.clear();
         this.clearActivity();
       }
       this.loading.set(true);
@@ -229,6 +230,10 @@ export class PoaProgramacion {
           this.modificaciones.set(modificaciones);
           this.descartes.set(descartes);
           this.data.set(detail.body);
+          const vigentes = new Set((detail.body?.productos ?? [])
+            .filter(producto => producto.estado === 'aprobado_tecnico' && producto.versionId)
+            .map(producto => producto.versionId));
+          for (const version of this.seleccion) if (!vigentes.has(version)) this.seleccion.delete(version);
           const areaChanged = this.areaId !== this.savedAreaId;
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
           if (!areaChanged) this.areaId = this.savedAreaId;

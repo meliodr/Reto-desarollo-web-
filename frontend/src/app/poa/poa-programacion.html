@@ -114,7 +114,7 @@
                 [participaciones]="detail.participaciones" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
                 [editable]="editable() && ['borrador','observado'].includes(product.estado)"
                 (cambiada)="participacionCambiada($event)" />
-              @if (editable()) {
+              @if (editable() && ['borrador','observado'].includes(product.estado)) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
               }
@@ -154,7 +154,7 @@
       [puedeResolver]="['AnalistaPlanificacion', 'Planificador', 'DirectorPlanificacion'].includes(session.active()?.rol ?? '')" />
   }
 
-  @if (editable() && detail.productos.length > 0 && detail.responsables.length > 0) {
+  @if (editable() && productosEditables().length > 0 && detail.responsables.length > 0) {
     <section class="panel form-section" aria-labelledby="actividad">
       <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>
       @if(draftMessage()){<p role="status">{{draftMessage()}}</p>}
@@ -162,7 +162,7 @@
         <div class="field"><label for="act-producto">Producto</label>
           <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" required>
             <option value="">Seleccionar producto</option>
-            @for (product of detail.productos; track product.id) { <option [value]="product.id">{{ product.nombre }}</option> }
+            @for (product of productosEditables(); track product.id) { <option [value]="product.id">{{ product.nombre }}</option> }
           </select>
         </div>
         <div class="field"><label for="act-nombre">Nombre de la actividad</label>

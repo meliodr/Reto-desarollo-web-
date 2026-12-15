@@ -125,6 +125,8 @@ export class PoaProgramacion {
   readonly editable = computed(() =>
     this.session.canFormulatePoa() && ['borrador', 'formulacion', 'observado'].includes(this.data()?.plan.estado ?? ''),
   );
+  readonly productosEditables = computed(() => (this.data()?.productos ?? [])
+    .filter(producto => ['borrador', 'observado'].includes(producto.estado)));
   readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
   readonly allowedActions = computed<Action[]>(() => {
     const role = this.session.active()?.rol;
@@ -350,6 +352,12 @@ export class PoaProgramacion {
     if(this.draftTag && this.draftTag!==this.etag() &&
         !window.confirm('El POA cambió. ¿Aplicar esta propuesta sobre la versión actual?')) return;
     const { id, responsableKey, ...values } = this.activity;
+    const origin = id ? this.data()?.actividades.find(item => item.id === id)?.productoId : values.productoId;
+    if (!origin || !this.productosEditables().some(product => product.id === origin) ||
+        !this.productosEditables().some(product => product.id === values.productoId)) {
+      this.error.set('Solo se pueden programar actividades en productos en borrador u observados.');
+      return;
+    }
     const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === responsableKey);
     if (!responsable) return;
     this.write(

@@ -43,3 +43,36 @@ it('conserva solo versiones técnicas vigentes y limpia la selección al cambiar
   expect(component.seleccion.size).toBe(0);
   http.verify();
 });
+
+it('solo ofrece editar y programar actividades en productos en borrador u observados', async () => {
+  const params = new BehaviorSubject(convertToParamMap({id: 'a'}));
+  TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+    {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}}]});
+  TestBed.inject(Session).active.set({id: 'institucion', nombre: 'Institución', rol: 'AnalistaPlanificacion', dependenciaId: null, modulos: {pei: false, poa: true}});
+  const fixture = TestBed.createComponent(PoaProgramacion);
+  const http = TestBed.inject(HttpTestingController);
+  fixture.detectChanges();
+  const responsable = {emisor: 'kc', sujeto: 'responsable'};
+  const producto = (id: string, estado: string) => ({id, nombre: id, estado, versionId: estado === 'aprobado_tecnico' ? 'v1' : null, descripcion: null, responsablePrincipal: null});
+  const actividad = (id: string, productoId: string) => ({id, productoId, nombre: id, meta: '1', unidad: 'unidad', inicio: '2026-01-01', fin: '2026-12-31', responsable, meses: Array(12).fill(null), regla: 'acumulativa', indicadorOperativo: null, medioVerificacion: null, tareas: null});
+  http.expectOne('/api/v1/poas/a/programacion').flush({plan: {anio: 2026, estado: 'borrador', revision: 1, inicio: '2026-01-01', fin: '2026-12-31', dependenciaId: 'area'},
+    productos: [producto('Aprobado', 'aprobado_tecnico'), producto('Borrador', 'borrador')], actividades: [actividad('Actividad aprobada', 'Aprobado'), actividad('Actividad borrador', 'Borrador')],
+    responsables: [responsable], composiciones: [], historial: [], participaciones: [], involucrados: [], unidades: [], cambiosParticipacion: [], participantesVigentes: []}, {headers: {ETag: '"r1"'}});
+  http.expectOne('/api/v1/organizacion').flush({unidadesMedida: [], dependencias: []});
+  http.expectOne('/api/v1/poas/a/modificaciones').flush([]);
+  http.expectOne('/api/v1/poas/a/descartes').flush([]);
+  fixture.detectChanges();
+  http.expectOne('/api/v1/poas/a/excel').flush(null, {status: 204, statusText: 'No Content'});
+  fixture.detectChanges(); await fixture.whenStable();
+  const view: HTMLElement = fixture.nativeElement;
+  expect(view.textContent).toContain('Actividad aprobada');
+  expect(view.querySelector('[aria-label="Editar actividad Actividad aprobada"]')).toBeNull();
+  expect(view.querySelector('[aria-label="Editar actividad Actividad borrador"]')).not.toBeNull();
+  const options = Array.from(view.querySelectorAll<HTMLOptionElement>('#act-producto option')).map(o => o.value);
+  expect(options).toEqual(['', 'Borrador']);
+  fixture.componentInstance.activity.productoId = 'Aprobado';
+  fixture.componentInstance.saveActivity();
+  expect(fixture.componentInstance.error()).toContain('Solo se pueden programar actividades');
+  http.expectNone(req => req.method === 'PUT' && req.url.includes('/actividades/'));
+  http.verify();
+});

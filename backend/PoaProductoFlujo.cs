@@ -46,7 +46,7 @@ internal static partial class PoaProgramacionEndpoints
         if (next == "aprobado_tecnico") {
             cmd.CommandText = """
                 INSERT INTO sisplan.poa_producto_version(id,poa_id,producto_id,numero,contenido)
-                SELECT @version,p.poa_id,p.id,1,jsonb_build_object('nombre',p.nombre,'descripcion',p.descripcion,
+                SELECT @version,p.poa_id,p.id,1,jsonb_build_object('nombre',p.nombre,'descripcion',p.descripcion,'dependencia_id',p.dependencia_id,
                     'responsable_principal_emisor',p.responsable_principal_emisor,'responsable_principal_sujeto',p.responsable_principal_sujeto,'actividades',
                     (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM sisplan.poa_actividad a WHERE a.producto_id=p.id AND a.poa_id=p.poa_id))
                 FROM sisplan.poa_producto p WHERE p.poa_id=@id AND p.id=@producto

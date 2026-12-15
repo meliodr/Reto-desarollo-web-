@@ -923,7 +923,7 @@ paths:
             schema: { $ref: '#/components/schemas/FichaProductoPoa' }
       responses:
         '201':
-          description: Producto agregado
+          description: Producto agregado con la dependencia de formulación del expediente
           headers:
             ETag: { schema: { type: string } }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
@@ -2093,10 +2093,11 @@ components:
           type: array
           items:
             type: object
-            required: [id, nombre]
+            required: [id, nombre, dependenciaId]
             properties:
               id: { type: string, format: uuid }
               nombre: { type: string }
+              dependenciaId: { type: [string, 'null'], format: uuid, description: Área del producto o nulo mientras se asigna }
         actividades:
           type: array
           items:

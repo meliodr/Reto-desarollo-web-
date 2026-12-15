@@ -1,5 +1,21 @@
 # SISPLAN · entrega al equipo
 
+## POA multiárea · área del producto
+
+La migración `0058` conserva en los productos existentes la dependencia del POA.
+Las fichas nuevas y las importadas también guardan su área. El contrato devuelve
+`dependenciaId` por producto y la API usa ese dato para validar responsables,
+remitir fichas y seleccionar versiones técnicas para la composición. Una ficha
+sin área recibe la dependencia al asignarla al POA, antes de programar actividades.
+Las versiones ya aprobadas conservan su contenido.
+
+Este bloque prepara el expediente multiárea sin ampliar todavía su visibilidad.
+Quedan pendientes la inscripción de áreas en el expediente, el aislamiento de
+sus subrecursos, la interfaz para formular por área y las aprobaciones separadas.
+La prueba F2 comprueba el área de la ficha, la asignación inicial, el responsable
+de otra área y la conservación del ámbito. La importación integrada verifica que
+todos los productos queden asignados al área de formulación.
+
 ## Experiencia, demo y preparación de aceptación
 
 El tablero ofrece accesos por responsabilidad a planes, informes y auditoría.

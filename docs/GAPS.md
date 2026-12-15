@@ -25,7 +25,7 @@ matrices y SQL de la aceptación aislada no se sustituyen por capturas simuladas
 | Requisito | Estado | Dónde está en el código | Qué falta exactamente |
 |---|---|---|---|
 | RF-001 Registro de PEI | Hecho | `backend/Pei.cs`, `PeiRepository.cs`, `tests/pei_smoke.py`, `tests/flujo_smoke.py` | `tests/registro_pei_srs.py` verifica por HTTP cuatro/cinco años, rechazos sin alta parcial, estrategia estructurada, borradores e independencia con POA deshabilitado. PASS en Actions `49556958603`; alcance y evidencia en [RF-001](auditoria/RF-001.md). |
-| RF-002 Formulación de POA | Parcial | `backend/PoaEndpoints.cs`, `PoaProgramacionEndpoints.cs`, `tests/f2_f3_avance.py` | Probar la captura por el Responsable de Área en el expediente anual único con todos los permisos. |
+| RF-002 Formulación de POA | Parcial | `backend/PoaEndpoints.cs`, `PoaProgramacionEndpoints.cs`, `tests/f2_f3_avance.py` | Captura autónoma por Responsable y Analista e aislamiento verificados por HTTP en Actions `49598120580`. Brecha multiárea confirmada (otra área sin acceso y alta del mismo año 409). Falta resolver el expediente común y verificar períodos abiertos; ver [RF-002](auditoria/RF-002.md). |
 | RF-003 Auditor consulta evidencias | Hecho | `backend/AccesoInstitucional.cs`, `tests/producto_individual.py` | Extender la prueba a los expedientes PEI. |
 | RF-004 Alta institucional | Parcial | `backend/InstitucionEndpoints.cs`, `SesionInstitucional.cs`, `tests/f0_organizacion.py` | Suscripción y habilitación de módulos por el Superadministrador sin SQL. |
 | RF-005 Consulta organizacional | Parcial | `GET /organizacion`, `tests/f0_organizacion.py` | Elegir involucrados entre unidades desde la consulta (depende de RF-019). |

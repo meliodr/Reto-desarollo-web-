@@ -11,7 +11,7 @@ Para cerrar cada fila: rol e institución, datos iniciales, pasos, esperado, obs
 | RF y criterio | Estado declarado | Evidencia a revisar | Pendiente declarado | QA individual en esta revisión |
 |---|---|---|---|---|
 | RF-001 Registro de PEI | Hecho | `backend/Pei.cs`, `PeiRepository.cs`, `tests/registro_pei_srs.py`, `tests/f1_publicacion.py` | Registro independiente verificado; ver alcance en [RF-001](auditoria/RF-001.md). | PASS · HTTP real [Actions 49556958603](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/49556958603) |
-| RF-002 Formulación de POA | Parcial | `backend/PoaEndpoints.cs`, `PoaProgramacionEndpoints.cs`, `tests/f2_f3_avance.py` | Probar la captura por el Responsable de Área en el expediente anual único con todos los permisos. | NOT VERIFIED |
+| RF-002 Formulación de POA | Parcial | `tests/formulacion_autonoma_srs.py`, [ficha RF-002](auditoria/RF-002.md) | Resolver trabajo multiárea en el expediente anual y verificar períodos abiertos. | PASS captura autónoma; FAIL multiárea · Actions 49598120580 |
 | RF-003 Auditor consulta evidencias | Hecho | `backend/AccesoInstitucional.cs`, `tests/producto_individual.py` | Extender la prueba a los expedientes PEI. | NOT VERIFIED |
 | RF-004 Alta institucional | Parcial | `backend/InstitucionEndpoints.cs`, `SesionInstitucional.cs`, `tests/f0_organizacion.py` | Suscripción y habilitación de módulos por el Superadministrador sin SQL. | NOT VERIFIED |
 | RF-005 Consulta organizacional | Parcial | `GET /organizacion`, `tests/f0_organizacion.py` | Elegir involucrados entre unidades desde la consulta (depende de RF-019). | NOT VERIFIED |

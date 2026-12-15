@@ -1315,6 +1315,85 @@ paths:
         '404': { description: POA fuera del ámbito }
         '409': { description: 'Ya resuelto o la versión del producto cambió' }
         '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/excel:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar la última revisión Excel y los ejes de la versión vinculada del PEI
+      responses:
+        '200':
+          description: 'Datos de origen conservados; estrategia nula en modo autónomo o sin módulo PEI'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionExcelPoa' }
+        '204': { description: No hay una matriz en revisión }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente fuera del ámbito }
+    post:
+      summary: Previsualizar la matriz institucional sin incorporar ni aprobar productos
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Revisión identificada por la huella del archivo con incidencias de origen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionExcelPoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente fuera del ámbito }
+        '409': { description: POA fuera de formulación }
+        '412': { description: Revisión del expediente obsoleta }
+        '413': { description: Archivo mayor de 3 MB }
+        '415': { description: Tipo de archivo no admitido }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { description: Falta If-Match }
+  /poas/{id}/excel/{importacion}/confirmar:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: importacion, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Incorporar atómicamente todas las filas revisadas al borrador del POA
+      description: |
+        En modo integrado exige un eje activo de la versión vinculada por fila y comprueba el objetivo opcional.
+        Las diferencias con el eje de origen requieren revisión y constancia de Planificación; quedan en el historial de alineación.
+        No asigna coincidencias ni aprueba productos. Cualquier error revierte filas, referencias y confirmación.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filas]
+              properties:
+                filas: { type: array, minItems: 1, maxItems: 1000, items: { $ref: '#/components/schemas/FilaConfirmacionExcelPoa' } }
+      responses:
+        '200':
+          description: Filas incorporadas una sola vez sin aprobar su contenido
+          headers:
+            ETag: { description: Nueva revisión del POA, schema: { type: string } }
+          content:
+            application/json:
+              schema: { type: object, required: [incorporadas], properties: { incorporadas: { type: integer, minimum: 1 } } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente o revisión fuera del ámbito }
+        '409': { description: 'Matriz ya incorporada, POA fuera de formulación o versión estratégica por revisar' }
+        '412': { description: Revisión del expediente obsoleta }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { description: Falta If-Match }
   /poas/{id}/alineacion:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1588,6 +1667,94 @@ components:
               required: [contexto]
               properties:
                 contexto: { type: array, items: { $ref: '#/components/schemas/ObjetivoContextoFinalPei' } }
+    RevisionExcelPoa:
+      type: object
+      required: [id, confirmada, revision, estrategia]
+      properties:
+        id: { type: string, format: uuid }
+        confirmada: { type: boolean }
+        estrategia:
+          type: [object, 'null']
+          required: [versionId, nombre, numero, ejes]
+          properties:
+            versionId: { type: string, format: uuid }
+            nombre: { type: string }
+            numero: { type: integer, minimum: 1 }
+            ejes:
+              type: array
+              items:
+                type: object
+                required: [id, nombre, activo, objetivos]
+                properties:
+                  id: { type: string, format: uuid }
+                  nombre: { type: string }
+                  activo: { type: boolean }
+                  objetivos:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, codigo, nombre, activo]
+                      properties:
+                        id: { type: string, format: uuid }
+                        codigo: { type: string }
+                        nombre: { type: string }
+                        activo: { type: boolean }
+        revision:
+          type: object
+          required: [institucion, area, periodo, filas, incidencias]
+          properties:
+            institucion: { type: string }
+            area: { type: string }
+            periodo: { type: string }
+            filas:
+              type: array
+              items:
+                type: object
+                required: [filaExcel, codigo, producto, actividad, unidad, meta, meses, responsable, involucrados, eje, medio]
+                properties:
+                  filaExcel: { type: integer }
+                  codigo: { type: string }
+                  producto: { type: string }
+                  actividad: { type: string }
+                  unidad: { type: string }
+                  meta: { type: string }
+                  meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
+                  responsable: { type: string }
+                  involucrados: { type: string }
+                  eje: { type: string }
+                  medio: { type: string }
+            incidencias:
+              type: array
+              items:
+                type: object
+                required: [fila, campo, causa]
+                properties:
+                  fila: { type: integer }
+                  campo: { type: string }
+                  causa: { type: string }
+    FilaConfirmacionExcelPoa:
+      type: object
+      required: [filaExcel, codigo, producto, actividad, unidad, meta, meses, responsable, inicio, fin, regla]
+      properties:
+        filaExcel: { type: integer }
+        codigo: { type: string, minLength: 1, maxLength: 40 }
+        producto: { type: string, minLength: 1, maxLength: 250 }
+        actividad: { type: string, minLength: 1, maxLength: 250 }
+        unidad: { type: string }
+        meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }
+        meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
+        responsable:
+          type: object
+          required: [emisor, sujeto]
+          properties:
+            emisor: { type: string, minLength: 1, maxLength: 2048 }
+            sujeto: { type: string, minLength: 1, maxLength: 255 }
+        inicio: { type: string, format: date }
+        fin: { type: string, format: date }
+        regla: { enum: [acumulativa, valor_final] }
+        ejeId: { type: [string, 'null'], format: uuid, description: Obligatorio en modo integrado }
+        objetivoId: { type: [string, 'null'], format: uuid }
+        motivoAlineacion: { type: [string, 'null'], maxLength: 1000 }
     ContextoEvaluacionFinalPei:
       type: object
       required: [plan, objetivos, evaluacion, puedeRegistrar]

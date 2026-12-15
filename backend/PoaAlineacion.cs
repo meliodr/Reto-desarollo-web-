@@ -176,7 +176,7 @@ internal static partial class PoaProgramacionEndpoints
 
     // RF-035: solo referencias activas de la versión del PEI del POA; el objetivo debe pertenecer al eje.
     private static async Task<IResult?> ReferenceErrorAsync(Guid version, Guid eje, Guid? objetivo,
-        SesionInstitucional source, NpgsqlTransaction tx, CancellationToken ct)
+        SesionInstitucional source, NpgsqlTransaction tx, CancellationToken ct, string prefix = "")
     {
         await using var command = new NpgsqlCommand("""
             SELECT EXISTS (SELECT FROM sisplan.eje e
@@ -188,8 +188,8 @@ internal static partial class PoaProgramacionEndpoints
         command.Parameters.Add(new NpgsqlParameter("objetivo", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)objetivo ?? DBNull.Value });
         await using var reader = await command.ExecuteReaderAsync(ct);
         await reader.ReadAsync(ct);
-        if (!reader.GetBoolean(0)) return FieldError("ejeId", "El eje no existe, está inactivo o no pertenece a la versión del PEI de este POA.");
-        if (!reader.GetBoolean(1)) return FieldError("objetivoId", "El objetivo no existe, está inactivo o pertenece a otro eje.");
+        if (!reader.GetBoolean(0)) return FieldError(prefix + "ejeId", "El eje no existe, está inactivo o no pertenece a la versión del PEI de este POA.");
+        if (!reader.GetBoolean(1)) return FieldError(prefix + "objetivoId", "El objetivo no existe, está inactivo o pertenece a otro eje.");
         return null;
     }
 }

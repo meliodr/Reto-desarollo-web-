@@ -22,6 +22,19 @@ matrices y SQL de la aceptación aislada no se sustituyen por capturas simuladas
 
 ## Matriz RF
 
+**Auditoría institucional, 15-dic-2026:** se revisaron conjuntamente RF-004 a RF-008
+contra el SRS y las rutas/pantallas de main `4fdeb19`. RF-005 tiene PASS del
+subconjunto de consulta de solo lectura en Actions `49607055861`, sin certificar
+todo el directorio organizacional. RF-004/006/008 tienen FAIL de los flujos de
+gestión requeridos por inspección: las tablas, roles y consultas existentes no
+implementan esas operaciones ni sus aprobaciones. RF-007 sigue NOT VERIFIED para
+la baja de usuario con conservación de todo su historial. Las fichas
+[RF-004](auditoria/RF-004.md), [RF-005](auditoria/RF-005.md),
+[RF-006](auditoria/RF-006.md), [RF-007](auditoria/RF-007.md) y
+[RF-008](auditoria/RF-008.md) registran criterios, evidencia y límites.
+Estos resultados no modifican el conteo histórico Hecho/Parcial de la tabla;
+la aceptación individual se sigue en la matriz de auditoría.
+
 | Requisito | Estado | Dónde está en el código | Qué falta exactamente |
 |---|---|---|---|
 | RF-001 Registro de PEI | Hecho | `backend/Pei.cs`, `PeiRepository.cs`, `tests/pei_smoke.py`, `tests/flujo_smoke.py` | `tests/registro_pei_srs.py` verifica por HTTP cuatro/cinco años, rechazos sin alta parcial, estrategia estructurada, borradores e independencia con POA deshabilitado. PASS en Actions `49556958603`; alcance y evidencia en [RF-001](auditoria/RF-001.md). |

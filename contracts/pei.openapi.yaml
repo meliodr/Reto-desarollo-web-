@@ -776,6 +776,22 @@ paths:
         '401': { description: Sesión requerida }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: PEI no encontrado }
+  /poas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Eliminar un borrador de POA sin dependencias
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Borrador eliminado }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA inexistente o fuera de ámbito }
+        '409': { description: POA fuera de borrador o con registros asociados }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
   /poas/{id}/programacion:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -832,7 +848,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [nombre], properties: { nombre: { type: string, maxLength: 250 } } }
+            schema: { $ref: '#/components/schemas/FichaProductoPoa' }
       responses:
         '201':
           description: Producto agregado
@@ -845,6 +861,29 @@ paths:
         '409': { description: Conflicto con el recurso o el estado del flujo }
         '422': { $ref: '#/components/responses/Validacion' }
         '412': { description: El ETag corresponde a una revisión anterior }
+        '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/productos/{producto}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Editar la ficha de un producto en borrador u observado
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FichaProductoPoa' }
+      responses:
+        '200': { description: Ficha del producto actualizada }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA inexistente o fuera del ámbito }
+        '409': { description: La etapa del producto o del POA impide la edición }
+        '412': { description: El ETag corresponde a una revisión anterior }
+        '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta el encabezado If-Match }
   /poas/{id}/actividades/{activityId}:
     parameters:
@@ -1369,10 +1408,23 @@ components:
       properties:
         emisor: { type: string }
         sujeto: { type: string }
+    FichaProductoPoa:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 250 }
+        descripcion: { type: [string, 'null'], maxLength: 2000 }
+        responsablePrincipal:
+          anyOf:
+            - { $ref: '#/components/schemas/ResponsablePoa' }
+            - { type: 'null' }
     ActividadPoaEntrada:
       type: object
       required: [productoId, nombre, meta, unidad, responsable, inicio, fin]
       properties:
+        indicadorOperativo: { type: [string, 'null'], maxLength: 250 }
+        medioVerificacion: { type: [string, 'null'], maxLength: 500 }
+        tareas: { type: [string, 'null'], maxLength: 2000 }
         productoId: { type: string, format: uuid }
         nombre: { type: string, maxLength: 250 }
         meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }

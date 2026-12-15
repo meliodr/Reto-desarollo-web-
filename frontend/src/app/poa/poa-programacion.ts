@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
 import { RevisionExcelPoa } from './revision-excel-poa';
@@ -31,6 +31,18 @@ interface Actividad {
   meses: (string | null)[];
   regla: string;
   excluida?: boolean;
+  indicadorOperativo: string | null;
+  medioVerificacion: string | null;
+  tareas: string | null;
+}
+
+interface Producto {
+  id: string;
+  nombre: string;
+  estado: string;
+  versionId: string | null;
+  descripcion: string | null;
+  responsablePrincipal: Responsable | null;
 }
 
 interface Programacion {
@@ -43,10 +55,10 @@ interface Programacion {
     dependenciaId: string | null;
     presupuestoReferencia: string | null;
   };
-  productos: { id: string; nombre: string; estado: string; versionId: string | null }[];
+  productos: Producto[];
   actividades: Actividad[];
   responsables: Responsable[];
-  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null}[];
+  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
   participaciones: Participacion[];
   involucrados: Persona[];
@@ -91,6 +103,7 @@ type Action = keyof typeof actions;
 export class PoaProgramacion {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly session = inject(Session);
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
@@ -133,6 +146,9 @@ export class PoaProgramacion {
   private savedActivity = this.emptyActivity();
   areaId = '';
   productName = '';
+  productDescription = '';
+  productResponsibleKey = '';
+  productEditingId = '';
   reason = '';
   activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
 
@@ -198,7 +214,8 @@ export class PoaProgramacion {
         this.error.set('');
         this.message.set('');
         this.savedAreaId = this.areaId = '';
-        this.productName = this.reason = '';
+        this.clearProduct();
+        this.reason = '';
         this.clearActivity();
       }
       this.loading.set(true);
@@ -235,6 +252,29 @@ export class PoaProgramacion {
     this.refresh.update((counter) => counter + 1);
   }
 
+  puedeEliminar() {
+    const detail = this.data();
+    return this.session.canFormulatePoa() && !!detail
+      && ['borrador', 'formulacion'].includes(detail.plan.estado)
+      && detail.productos.length === 0 && !this.hasPendingChanges();
+  }
+
+  eliminarBorrador() {
+    if (this.busy() || !this.puedeEliminar() || !window.confirm('¿Eliminar este borrador del POA?')) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.http.delete(this.url(), this.headers()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.busy.set(false);
+        void this.router.navigate(['/poas']);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.showError(error);
+      },
+    });
+  }
+
   canLeave() {
     if (this.busy()) return false;
     return !this.hasPendingChanges() || window.confirm('¿Salir y descartar los cambios de este POA?');
@@ -248,7 +288,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+    return this.areaId !== this.savedAreaId || !!this.productName || !!this.productDescription || !!this.productResponsibleKey || !!this.reason ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 
@@ -262,13 +302,27 @@ export class PoaProgramacion {
     );
   }
 
+  editProduct(producto: Producto) {
+    this.productEditingId = producto.id;
+    this.productName = producto.nombre;
+    this.productDescription = producto.descripcion ?? '';
+    this.productResponsibleKey = producto.responsablePrincipal ? this.responsibleKey(producto.responsablePrincipal) : '';
+  }
+
+  clearProduct() {
+    this.productEditingId = this.productName = this.productDescription = this.productResponsibleKey = '';
+  }
+
   saveProduct() {
     if (!this.editable() || this.busy() || !this.productName.trim()) return;
-    this.write(
-      this.http.post(`${this.url()}/productos`, { nombre: this.productName }, this.headers()),
-      'Producto agregado.',
-      () => (this.productName = ''),
-    );
+    const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === this.productResponsibleKey);
+    if (this.productResponsibleKey && !responsable) return;
+    const ficha = { nombre: this.productName, descripcion: this.productDescription, responsablePrincipal: responsable ?? null };
+    const url = `${this.url()}/productos`;
+    const request = this.productEditingId
+      ? this.http.put(`${url}/${this.productEditingId}`, ficha, this.headers())
+      : this.http.post(url, ficha, this.headers());
+    this.write(request, 'Ficha del producto guardada.', () => this.clearProduct());
   }
 
   editActivity({ responsable, ...activity }: Actividad) {
@@ -315,6 +369,21 @@ export class PoaProgramacion {
     this.reload();
   }
 
+  readonly composicionLabels: Record<string, string> = {
+    pendiente: 'Pendiente de aprobación', aprobada: 'Aprobada por Máxima Autoridad',
+    observada: 'Observada', rechazada: 'Rechazada', publicada: 'Publicada',
+  };
+  readonly estadoEnComposicion = computed(() => {
+    const result = new Map<string, string>();
+    for (const entry of this.data()?.composiciones ?? []) {
+      if (entry.poaVersion) {
+        result.set(entry.versionId, 'Publicado en el POA');
+      } else if (['pendiente', 'aprobada'].includes(entry.estado) && !result.has(entry.versionId)) {
+        result.set(entry.versionId, 'Seleccionado para consolidación');
+      }
+    }
+    return result;
+  });
   readonly seleccion = new Set<string>();
   productActions(state: string): string[] {
     if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];
@@ -348,7 +417,7 @@ export class PoaProgramacion {
   }
 
   private emptyActivity() {
-    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', meses: Array<string | null>(12).fill(null), responsableKey: '' };
+    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', indicadorOperativo: null as string | null, medioVerificacion: null as string | null, tareas: null as string | null, meses: Array<string | null>(12).fill(null), responsableKey: '' };
   }
 
   private write(request: Observable<unknown>, message: string, done?: () => void) {

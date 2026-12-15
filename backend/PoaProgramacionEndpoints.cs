@@ -14,15 +14,18 @@ internal static partial class PoaProgramacionEndpoints
     }
 
     private sealed record Responsable(string Emisor, string Sujeto);
-    private sealed record Producto(Guid Id, string Nombre, string Estado = "borrador", Guid? VersionId = null);
+    private sealed record Producto(Guid Id, string Nombre, string Estado = "borrador", Guid? VersionId = null,
+        string? Descripcion = null, Responsable? ResponsablePrincipal = null);
     private sealed record Actividad(Guid Id, Guid ProductoId, string Nombre, string Meta, string Unidad,
-        Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla, bool Excluida = false);
+        Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla, bool Excluida = false,
+        string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
     private sealed record Evento(string Accion, string EstadoAnterior, string EstadoNuevo, long Revision,
         string? Motivo, string Sujeto, DateTime Fecha);
     private sealed record AreaInput(Guid DependenciaId);
-    private sealed record ProductInput(string? Nombre);
+    private sealed record ProductInput(string? Nombre, string? Descripcion, Responsable? ResponsablePrincipal);
     private sealed record ActivityInput(Guid ProductoId, string? Nombre, string? Meta, string? Unidad,
-        Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin, string?[]? Meses, string? Regla = "acumulativa");
+        Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin, string?[]? Meses, string? Regla = "acumulativa",
+        string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
     private sealed record TransitionInput(string? Accion, string? Motivo, Guid[]? Versiones = null);
     private sealed record Transition(string Estado, string Rol, string Destino, bool Motivo = false);
 
@@ -47,12 +50,14 @@ internal static partial class PoaProgramacionEndpoints
     {
         var plans = api.MapGroup("/poas/{id:guid}");
         plans.MapGet("/programacion", ReadAsync);
+        plans.MapDelete("", DeleteDraftAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/excel", PrepararExcel).RequireAuthorization("FormularPoa");
         plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).RequireAuthorization("FormularPoa");
         plans.MapGet("/excel", RevisionesExcel).RequireAuthorization("FormularPoa");
         plans.MapPut("/dependencia", AssignAreaAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/pei", VincularPei).RequireAuthorization("FormularPoa");
         plans.MapPost("/productos", CreateProductAsync).RequireAuthorization("FormularPoa");
+        plans.MapPut("/productos/{producto:guid}", UpdateProductAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/actividades/{activityId:guid}", SaveActivityAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/productos/{producto:guid}/transiciones", ProductTransitionAsync).RequireAuthorization("TransitarPoa");
         plans.MapPost("/participaciones", ProposeParticipationAsync).RequireAuthorization("FormularPoa");
@@ -69,6 +74,29 @@ internal static partial class PoaProgramacionEndpoints
         MapHistorialProducto(plans);
     }
 
+    private static async Task<IResult> DeleteDraftAsync(Guid id, HttpRequest request, SesionInstitucional source, CancellationToken ct)
+    {
+        await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
+        var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
+        if (error is not null) return error;
+        if (plan!.Estado is not ("borrador" or "formulacion"))
+            return Conflict("Solo se puede eliminar un POA en borrador.");
+
+        await using var command = new NpgsqlCommand("DELETE FROM sisplan.poa WHERE id=@id", source.Conexion, transaction);
+        command.Parameters.AddWithValue("id", id);
+        try
+        {
+            if (await command.ExecuteNonQueryAsync(ct) == 0)
+                return MissingPlan();
+            await transaction.CommitAsync(ct);
+            return Results.NoContent();
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return Conflict("El borrador tiene productos, historial u otros registros asociados.");
+        }
+    }
+
     private static async Task<IResult> ReadAsync(Guid id, HttpResponse response, SesionInstitucional source, CancellationToken ct)
     {
         await using var transaction = await source.Conexion.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
@@ -77,13 +105,15 @@ internal static partial class PoaProgramacionEndpoints
             return MissingPlan();
 
         const string sql = """
-            SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1) FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
+            SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1), p.descripcion, p.responsable_principal_emisor, p.responsable_principal_sujeto FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
             -- RF-031: con versión oficial, la actividad se muestra como rige en ella; si la versión la excluyó, se marca.
             SELECT a.id, a.producto_id, coalesce(o.item->>'nombre', a.nombre), coalesce((o.item->>'meta')::numeric, a.meta),
                    coalesce(o.item->>'unidad', a.unidad), coalesce(o.item->>'responsable_emisor', a.responsable_emisor),
                    coalesce(o.item->>'responsable_sujeto', a.responsable_sujeto), coalesce((o.item->>'fecha_inicio')::date, a.fecha_inicio),
                    coalesce((o.item->>'fecha_fin')::date, a.fecha_fin), coalesce(o.item->'meses', a.meses), coalesce(o.item->>'regla', a.regla),
-                   o.version IS NOT NULL AND o.item IS NULL
+                   o.version IS NOT NULL AND o.item IS NULL,
+                   coalesce(o.item->>'indicador_operativo', a.indicador_operativo),
+                   coalesce(o.item->>'medio_verificacion', a.medio_verificacion), coalesce(o.item->>'tareas', a.tareas)
                 FROM sisplan.poa_actividad a
                 LEFT JOIN LATERAL (
                     SELECT v.id AS version, (SELECT x FROM jsonb_array_elements(v.contenido->'actividades') x WHERE x->>'id'=a.id::text) AS item
@@ -94,7 +124,10 @@ internal static partial class PoaProgramacionEndpoints
             SELECT accion, estado_anterior, estado_nuevo, revision, motivo, sujeto, registrada_en
                 FROM sisplan.poa_transicion WHERE poa_id=@id ORDER BY revision DESC;
             SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
-            SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero FROM sisplan.poa_composicion_area c
+            SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero,
+                   d.nombre
+            FROM sisplan.poa_composicion_area c
+            JOIN sisplan.dependencia d ON d.id=c.dependencia_id AND d.institucion_id=c.institucion_id
             JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
             JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
             LEFT JOIN sisplan.poa_version_oficial o ON o.poa_id=c.poa_id AND c.id=ANY(o.composiciones)
@@ -116,7 +149,8 @@ internal static partial class PoaProgramacionEndpoints
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
-                productos.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetGuid(3)));
+                productos.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetGuid(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+                    reader.IsDBNull(5) ? null : new Responsable(reader.GetString(5), reader.GetString(6))));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 actividades.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
@@ -124,7 +158,8 @@ internal static partial class PoaProgramacionEndpoints
                     new(reader.GetString(5), reader.GetString(6)),
                     reader.GetFieldValue<DateOnly>(7), reader.GetFieldValue<DateOnly>(8),
                     System.Text.Json.JsonSerializer.Deserialize<string?[]>(reader.GetString(9)) ?? new string?[12], reader.IsDBNull(10) ? null : reader.GetString(10),
-                    reader.GetBoolean(11)));
+                    reader.GetBoolean(11), reader.IsDBNull(12) ? null : reader.GetString(12),
+                    reader.IsDBNull(13) ? null : reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 historial.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3),
@@ -134,7 +169,8 @@ internal static partial class PoaProgramacionEndpoints
                 responsables.Add(new(reader.GetString(0), reader.GetString(1)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
-                composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6) });
+                composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6),
+                    area=reader.GetString(7) });
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 participaciones.Add(ReadParticipation(reader));
@@ -197,11 +233,26 @@ internal static partial class PoaProgramacionEndpoints
         return Results.Ok(updated);
     }
 
-    private static async Task<IResult> CreateProductAsync(Guid id, ProductInput input, HttpRequest request,
+    private static Task<IResult> CreateProductAsync(Guid id, ProductInput input, HttpRequest request,
+        HttpResponse response, SesionInstitucional source, CancellationToken ct) =>
+        SaveProductAsync(id, null, input, request, response, source, ct);
+
+    private static Task<IResult> UpdateProductAsync(Guid id, Guid producto, ProductInput input, HttpRequest request,
+        HttpResponse response, SesionInstitucional source, CancellationToken ct) =>
+        SaveProductAsync(id, producto, input, request, response, source, ct);
+
+    private static async Task<IResult> SaveProductAsync(Guid id, Guid? producto, ProductInput input, HttpRequest request,
         HttpResponse response, SesionInstitucional source, CancellationToken ct)
     {
         if (Name(input.Nombre) is not { } name)
             return FieldError("nombre", "Indica un nombre de producto de hasta 250 caracteres.");
+        var descripcion = input.Descripcion?.Trim();
+        if (descripcion is { Length: > 2000 } || descripcion?.Contains('\0') == true)
+            return FieldError("descripcion", "Usa hasta 2.000 caracteres.");
+        var principal = input.ResponsablePrincipal;
+        if (principal is not null && (principal.Emisor?.Length is not (> 0 and <= 2048)
+            || principal.Sujeto?.Length is not (> 0 and <= 255) || principal.Emisor.Contains('\0') || principal.Sujeto.Contains('\0')))
+            return FieldError("responsablePrincipal", "Selecciona un responsable de la dependencia.");
 
         await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
@@ -210,18 +261,45 @@ internal static partial class PoaProgramacionEndpoints
         if (!Editable(plan!.Estado))
             return Conflict("La programación solo se puede editar en formulación o al recibir observaciones.");
 
-        var product = new Producto(Guid.NewGuid(), name);
-        await using var command = new NpgsqlCommand("""
-            INSERT INTO sisplan.poa_producto(id, poa_id, nombre) VALUES (@producto, @id, @nombre)
-            """, source.Conexion, transaction);
-        command.Parameters.AddWithValue("producto", product.Id);
+        var productId = producto ?? Guid.NewGuid();
+        await using var command = new NpgsqlCommand { Connection = source.Conexion, Transaction = transaction };
         command.Parameters.AddWithValue("id", id);
-        command.Parameters.AddWithValue("nombre", product.Nombre);
-        await command.ExecuteNonQueryAsync(ct);
+        command.Parameters.AddWithValue("producto", productId);
+        if (principal is not null)
+        {
+            command.CommandText = "SELECT EXISTS(SELECT FROM sisplan.responsables_poa(@area) WHERE emisor=@emisor AND sujeto=@sujeto)";
+            command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
+            command.Parameters.AddWithValue("emisor", principal.Emisor);
+            command.Parameters.AddWithValue("sujeto", principal.Sujeto);
+            if (await command.ExecuteScalarAsync(ct) is not true)
+                return FieldError("responsablePrincipal", "Elige un responsable activo de la dependencia.");
+        }
+        else
+        {
+            command.Parameters.AddWithValue("emisor", NpgsqlDbType.Text, DBNull.Value);
+            command.Parameters.AddWithValue("sujeto", NpgsqlDbType.Text, DBNull.Value);
+        }
+
+        command.Parameters.AddWithValue("nombre", name);
+        command.Parameters.AddWithValue("descripcion", NpgsqlDbType.Text, string.IsNullOrEmpty(descripcion) ? DBNull.Value : descripcion);
+        command.CommandText = producto is null ? """
+            INSERT INTO sisplan.poa_producto(id, poa_id, nombre, descripcion, responsable_principal_emisor, responsable_principal_sujeto)
+            VALUES (@producto, @id, @nombre, @descripcion, @emisor, @sujeto)
+            RETURNING 'borrador'::text
+            """ : """
+            UPDATE sisplan.poa_producto p SET nombre=@nombre, descripcion=@descripcion,
+                responsable_principal_emisor=@emisor, responsable_principal_sujeto=@sujeto
+            WHERE p.id=@producto AND p.poa_id=@id AND NOT EXISTS (
+                SELECT FROM sisplan.poa_producto_flujo f WHERE f.producto_id=p.id AND f.estado NOT IN ('borrador','observado')
+            ) RETURNING coalesce((SELECT estado FROM sisplan.poa_producto_flujo WHERE producto_id=p.id), 'borrador')
+            """;
+        if (await command.ExecuteScalarAsync(ct) is not string estado)
+            return Conflict("El producto no está disponible para editar su ficha.");
         await AdvanceAsync(plan, plan.Estado, transaction, ct);
         await transaction.CommitAsync(ct);
         response.Headers.ETag = (plan with { Revision = plan.Revision + 1 }).ETag;
-        return Results.Json(product, statusCode: 201);
+        return Results.Json(new Producto(productId, name, estado, Descripcion: descripcion, ResponsablePrincipal: principal),
+            statusCode: producto is null ? 201 : 200);
     }
 
     private static async Task<IResult> SaveActivityAsync(Guid id, Guid activityId, ActivityInput input, HttpRequest request,
@@ -250,6 +328,17 @@ internal static partial class PoaProgramacionEndpoints
             return Conflict("La programación solo se puede editar en formulación o al recibir observaciones.");
         if (start < plan.Inicio || end > plan.Fin)
             return FieldError("inicio", "Las fechas deben estar dentro de la vigencia del POA.");
+        if (months.Where((value, index) => value is not null && (index + 1 < start.Month || index + 1 > end.Month)).Any())
+            return FieldError("meses", "Deja en blanco los meses fuera de las fechas de la actividad.");
+        var indicador = input.IndicadorOperativo?.Trim();
+        var medio = input.MedioVerificacion?.Trim();
+        var tareas = input.Tareas?.Trim();
+        if (indicador is { Length: > 250 } || indicador?.Contains('\0') == true)
+            return FieldError("indicadorOperativo", "Usa hasta 250 caracteres.");
+        if (medio is { Length: > 500 } || medio?.Contains('\0') == true)
+            return FieldError("medioVerificacion", "Usa hasta 500 caracteres.");
+        if (tareas is { Length: > 2000 } || tareas?.Contains('\0') == true)
+            return FieldError("tareas", "Usa hasta 2.000 caracteres.");
 
         await using var command = new NpgsqlCommand("""
             SELECT EXISTS(SELECT FROM sisplan.poa_producto WHERE id=@producto AND poa_id=@id),
@@ -287,13 +376,18 @@ internal static partial class PoaProgramacionEndpoints
         command.Parameters.AddWithValue("regla", input.Regla);
         command.CommandText = """
             INSERT INTO sisplan.poa_actividad(id, poa_id, producto_id, nombre, meta, unidad, responsable_emisor,
-                responsable_sujeto, fecha_inicio, fecha_fin, meses, regla)
-            VALUES (@actividad, @id, @producto, @nombre, @meta, @unidad, @emisor, @sujeto, @inicio, @fin, @meses::jsonb, @regla)
+                responsable_sujeto, fecha_inicio, fecha_fin, meses, regla, indicador_operativo, medio_verificacion, tareas)
+            VALUES (@actividad, @id, @producto, @nombre, @meta, @unidad, @emisor, @sujeto, @inicio, @fin, @meses::jsonb, @regla,
+                nullif(@indicador,''), nullif(@medio,''), nullif(@tareas,''))
             ON CONFLICT (id) DO UPDATE SET producto_id=excluded.producto_id, nombre=excluded.nombre,
                 meta=excluded.meta, unidad=excluded.unidad, responsable_emisor=excluded.responsable_emisor,
                 responsable_sujeto=excluded.responsable_sujeto, fecha_inicio=excluded.fecha_inicio, fecha_fin=excluded.fecha_fin,
-                meses=excluded.meses, regla=excluded.regla
+                meses=excluded.meses, regla=excluded.regla,
+                indicador_operativo=CASE WHEN @indicador IS NULL THEN poa_actividad.indicador_operativo ELSE excluded.indicador_operativo END,
+                medio_verificacion=CASE WHEN @medio IS NULL THEN poa_actividad.medio_verificacion ELSE excluded.medio_verificacion END,
+                tareas=CASE WHEN @tareas IS NULL THEN poa_actividad.tareas ELSE excluded.tareas END
             WHERE poa_actividad.poa_id=excluded.poa_id AND poa_actividad.institucion_id=excluded.institucion_id
+            RETURNING indicador_operativo, medio_verificacion, tareas
             """;
         command.Parameters.AddWithValue("actividad", activityId);
         command.Parameters.AddWithValue("nombre", name);
@@ -301,10 +395,17 @@ internal static partial class PoaProgramacionEndpoints
         command.Parameters.AddWithValue("inicio", start);
         command.Parameters.AddWithValue("fin", end);
         command.Parameters.AddWithValue("meses", System.Text.Json.JsonSerializer.Serialize(months));
+        command.Parameters.AddWithValue("indicador", NpgsqlDbType.Text, (object?)indicador ?? DBNull.Value);
+        command.Parameters.AddWithValue("medio", NpgsqlDbType.Text, (object?)medio ?? DBNull.Value);
+        command.Parameters.AddWithValue("tareas", NpgsqlDbType.Text, (object?)tareas ?? DBNull.Value);
         try
         {
-            if (await command.ExecuteNonQueryAsync(ct) == 0)
+            await using var saved = await command.ExecuteReaderAsync(ct);
+            if (!await saved.ReadAsync(ct))
                 return ActivityUnavailable();
+            indicador = saved.IsDBNull(0) ? null : saved.GetString(0);
+            medio = saved.IsDBNull(1) ? null : saved.GetString(1);
+            tareas = saved.IsDBNull(2) ? null : saved.GetString(2);
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
         {
@@ -315,7 +416,7 @@ internal static partial class PoaProgramacionEndpoints
         await transaction.CommitAsync(ct);
         response.Headers.ETag = (plan with { Revision = plan.Revision + 1 }).ETag;
         return Results.Ok(new Actividad(activityId, input.ProductoId, name,
-            meta.ToString(CultureInfo.InvariantCulture), unit, responsible, start, end, months, input.Regla));
+            meta.ToString(CultureInfo.InvariantCulture), unit, responsible, start, end, months, input.Regla, IndicadorOperativo: indicador, MedioVerificacion: medio, Tareas: tareas));
     }
 
     private static async Task<IResult> TransitionAsync(Guid id, TransitionInput input, HttpRequest request,
@@ -341,6 +442,9 @@ internal static partial class PoaProgramacionEndpoints
         var reason = input.Motivo?.Trim();
         if ((rule.Motivo && string.IsNullOrEmpty(reason)) || reason is { Length: > 1000 } || reason?.Contains('\0') == true)
             return FieldError("motivo", "Indica un motivo de hasta 1.000 caracteres para la decisión.");
+
+        if (action != "enviar" && input.Versiones is not null)
+            return Conflict("Los cambios de selección deben enviarse como una nueva composición para aprobación.");
 
         var compositionError = await ApplyCompositionAsync(plan!, action, input.Versiones, reason, transaction, ct);
         if (compositionError is not null) return compositionError;

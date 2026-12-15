@@ -20,6 +20,12 @@
   @if (nextSteps[detail.plan.estado]; as nextStep) {
     <p class="poa-next-step">{{ nextStep }}</p>
   }
+  @if (puedeEliminar()) {
+    <button type="button" class="button button-secondary" [disabled]="busy()" (click)="eliminarBorrador()">
+      Eliminar borrador
+    </button>
+  }
+
   @if (canAssignArea()) {
     <form class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="assignArea()">
       <div class="field"><label for="poa-dependencia">Dependencia del POA</label>
@@ -44,12 +50,22 @@
         <div class="detail-item">
           <h3>{{ product.nombre }}</h3>
           <p>Estado del producto: {{ productLabels[product.estado] || 'Borrador' }}</p>
+          @if (product.estado === 'aprobado_tecnico' && product.versionId && estadoEnComposicion().get(product.versionId); as inclusion) {
+            <p>{{ inclusion }}</p>
+          }
           @if (productActions(product.estado); as actions) {
             @if (actions.length) {
               <div><input #motivo [hidden]="!actions.includes('observar')" maxlength="1000" aria-label="Motivo de la decisión" placeholder="Motivo de observación o rechazo" />
               @for (accion of actions; track accion) { <button type="button" class="button button-secondary" [disabled]="busy()" (click)="productTransition(product.id,accion,motivo.value)">{{ productLabels[accion] }}</button> }
               </div>
             }
+          }
+          @if (product.descripcion) { <p>{{ product.descripcion }}</p> }
+          @if (product.responsablePrincipal; as principal) { <p>Responsable principal: {{ principal.sujeto }}</p> }
+          @if (editable() && ['borrador', 'observado'].includes(product.estado)) {
+            <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editProduct(product)">
+              Editar ficha del producto
+            </button>
           }
           <p>Presupuesto: Por definir</p>
           @if (product.estado === 'aprobado_tecnico') {
@@ -76,6 +92,15 @@
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}@if (activity.excluida) { · Excluida por modificación }</p>
+              @if (activity.indicadorOperativo) { <p>Indicador operativo: {{ activity.indicadorOperativo }}</p> }
+              @if (activity.medioVerificacion) { <p>Medio de verificación: {{ activity.medioVerificacion }}</p> }
+              @if (activity.tareas) {
+                <ul aria-label="Tareas de la actividad">
+                  @for (tarea of activity.tareas.split('\n'); track $index) {
+                    @if (tarea.trim()) { <li>{{ tarea }}</li> }
+                  }
+                </ul>
+              }
               <details><summary>Cronograma mensual · {{ activity.unidad }}</summary>
                 <p>Responsable: {{ activity.responsable.sujeto }}</p>
                 @for (trimestre of trimestres; track $index; let t = $index) {
@@ -102,7 +127,23 @@
           <div class="field"><label for="producto-nombre">Nombre del producto</label>
             <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
           </div>
-          <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">Agregar producto</button>
+          <div class="field"><label for="producto-descripcion">Descripción del producto</label>
+            <textarea id="producto-descripcion" name="descripcion" maxlength="2000" [(ngModel)]="productDescription"></textarea>
+          </div>
+          <div class="field"><label for="producto-principal">Responsable principal</label>
+            <select id="producto-principal" name="principal" [(ngModel)]="productResponsibleKey">
+              <option value="">Sin asignar</option>
+              @for (persona of detail.responsables; track responsibleKey(persona)) {
+                <option [value]="responsibleKey(persona)">{{ persona.sujeto }}</option>
+              }
+            </select>
+          </div>
+          <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">
+            {{ productEditingId ? 'Guardar ficha del producto' : 'Agregar producto' }}
+          </button>
+          @if (productEditingId) {
+            <button type="button" class="button button-secondary" [disabled]="busy()" (click)="clearProduct()">Cancelar edición de la ficha</button>
+          }
         </form>
       }
     </div>
@@ -126,6 +167,15 @@
         </div>
         <div class="field"><label for="act-nombre">Nombre de la actividad</label>
           <input id="act-nombre" name="actividad" [(ngModel)]="activity.nombre" maxlength="250" required />
+        </div>
+        <div class="field"><label for="act-indicador">Indicador operativo</label>
+          <input id="act-indicador" name="indicador" maxlength="250" [(ngModel)]="activity.indicadorOperativo" />
+        </div>
+        <div class="field"><label for="act-medio">Medio de verificación</label>
+          <input id="act-medio" name="medio" maxlength="500" [(ngModel)]="activity.medioVerificacion" />
+        </div>
+        <div class="field"><label for="act-tareas">Tareas (una por línea)</label>
+          <textarea id="act-tareas" name="tareas" maxlength="2000" [(ngModel)]="activity.tareas"></textarea>
         </div>
         <div class="field"><label for="act-regla">Cómo se mide la meta</label>
           <select id="act-regla" name="regla" [(ngModel)]="activity.regla" required>
@@ -179,16 +229,30 @@
   <section class="panel form-section" aria-labelledby="aprobacion">
     <header class="form-section-heading"><h2 id="aprobacion">Revisión y publicación</h2></header>
     <div class="form-section-body detail-stack">
-      @for (entry of detail.composiciones; track entry.composicionId + entry.versionId) {
-        <p>{{ entry.producto }} · versión {{ entry.numero }} · composición {{ entry.estado }}
-          @if (entry.poaVersion) { · POA oficial v{{ entry.poaVersion }} }
-          @if (entry.motivo) { · {{ entry.motivo }} }
-        </p>
+      @if (detail.composiciones.length) {
+        <div class="table-scroll" role="region" aria-label="Decisiones por área" tabindex="0">
+          <table>
+            <thead><tr><th>Área</th><th>Producto</th><th>Versión</th><th>Revisión técnica</th><th>Decisión de la composición</th></tr></thead>
+            <tbody>
+              @for (entry of detail.composiciones; track entry.composicionId + entry.versionId + entry.poaVersion) {
+                <tr>
+                  <td>{{ entry.area }}</td><td>{{ entry.producto }}</td><td>{{ entry.numero }}</td>
+                  <td>Versión aprobada</td>
+                  <td>
+                    {{ composicionLabels[entry.estado] }}
+                    @if (entry.poaVersion) { · POA oficial v{{ entry.poaVersion }} }
+                    @if (entry.motivo) { · {{ entry.motivo }} }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @if (allowedActions().includes('enviar')) {
         <fieldset><legend>Versiones técnicas que se presentarán a aprobación</legend>
           @for (product of detail.productos; track product.id) {
-            @if (product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
+            @if (product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
           }
         </fieldset>
       }

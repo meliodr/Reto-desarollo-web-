@@ -23,6 +23,14 @@ def test_poa(api, base, tokens):
     api("04", "/peis", 403)
     other, _ = api("12", "/poas", 201, "POST", {"anio": 2314})
     api("06", f"/poas/{other['id']}/programacion", 404)
+    borrador, _ = api("05", "/poas", 201, "POST", {"anio": 2347, "dependenciaId": AREA_1})
+    borrador_path = f"/poas/{borrador['id']}"
+    revision = api("05", borrador_path + "/programacion", 200)[1]["ETag"]
+    api("07", borrador_path, 403, "DELETE", etag=revision)
+    api("12", borrador_path, 404, "DELETE", etag=revision)
+    api("05", borrador_path, 428, "DELETE")
+    api("05", borrador_path, 204, "DELETE", etag=revision)
+    api("05", borrador_path + "/programacion", 404)
     for year in (2312, 2313, 2315):
         create = {"anio": year}
         if year != 2312:
@@ -56,6 +64,7 @@ def test_poa(api, base, tokens):
         product, head = api(actor, path + "/productos", 201, "POST", {"nombre": "Producto de prueba"}, tag)
         api(actor, path + "/productos", 412, "POST", {"nombre": "Producto obsoleto"}, tag)
         tag = head["ETag"]
+        api(actor, path, 409, "DELETE", etag=tag)
         transition("enviar", actor, tag, 403)
         activity_path = path + f"/actividades/{uuid4()}"
         activity = {"productoId": product["id"], "nombre": "Actividad de prueba", "meta": "2.4500",
@@ -63,6 +72,7 @@ def test_poa(api, base, tokens):
                     "inicio": f"{year}-01-01", "fin": f"{year}-12-31"}
         api(actor, activity_path, 422, "PUT", dict(activity, fin=f"{year + 1}-01-01"), tag)
         api(actor, activity_path, 422, "PUT", dict(activity, meta="0.00001"), tag)
+        api(actor, activity_path, 422, "PUT", dict(activity, inicio=f"{year}-02-01"), tag)
         api(actor, activity_path, 400, "PUT", dict(activity, productoId="producto-invalido"), tag)
         api(actor, activity_path, 404, "PUT", dict(activity, productoId=str(uuid4())), tag)
         invalid = dict(activity["responsable"], sujeto="30000000-0000-4000-8000-000000000012")
@@ -81,16 +91,37 @@ def test_poa(api, base, tokens):
         assert found["actividades"][0]["meta"] == "2.4500"
         assert found["actividades"][0]["meses"] == ["0", None, "2.45"] + [None] * 9
 
+        ficha_producto = path + '/productos/' + product['id']
+        ficha = {'nombre': product['nombre'], 'descripcion': 'Programa de formación',
+                 'responsablePrincipal': data['responsables'][0]}
+        api(actor, ficha_producto, 422, 'PUT', dict(ficha, responsablePrincipal=invalid), tag)
+        ficha_guardada, h = api(actor, ficha_producto, 200, 'PUT', ficha, tag)
+        assert ficha_guardada['descripcion'] == ficha['descripcion']
+        assert ficha_guardada['responsablePrincipal'] == ficha['responsablePrincipal']
+        tag = h['ETag']
         flujo = path + '/productos/' + product['id'] + '/transiciones'
         def decidir(accion, quien, revision, motivo=None, status=200):
             return api(quien, flujo, status, 'POST', {'accion':accion,'motivo':motivo},revision)[1].get('ETag')
         tag = decidir('remitir',actor,tag)
         decidir('observar','06',tag,status=422)
         tag = decidir('observar','06',tag,'Verificar el objetivo operativo.')
-        _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida'),tag)
+        _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida', indicadorOperativo='Talleres impartidos',
+                                                          medioVerificacion='Acta', tareas='Convocar\nImpartir'),tag)
         tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
-        detalle,_ = api('03',path+'/programacion',200); version=detalle['productos'][0]['versionId']
-        seleccion={'accion':'enviar','versiones':[version]}
+        api(actor, ficha_producto, 409, 'PUT', ficha, tag)
+        detalle, _ = api('03', path + '/programacion', 200)
+        version = next(p['versionId'] for p in detalle['productos'] if p['id'] == product['id'])
+        seleccion = {'accion': 'enviar', 'versiones': [version]}
+        if year == 2312:
+            rechazado, h = api(actor, path + '/productos', 201, 'POST', {'nombre': 'Producto rechazado'}, tag)
+            _, h = api(actor, path + f'/actividades/{uuid4()}', 200, 'PUT',
+                       dict(activity, productoId=rechazado['id'], nombre='Z actividad rechazada'), h['ETag'])
+            url_rechazado = path + '/productos/' + rechazado['id'] + '/transiciones'
+            _, h = api(actor, url_rechazado, 200, 'POST', {'accion': 'remitir'}, h['ETag'])
+            _, h = api('06', url_rechazado, 200, 'POST', {'accion': 'rechazar', 'motivo': 'Fuera de alcance'}, h['ETag'])
+            tag = h['ETag']
+            api('03', path + '/transiciones', 409, 'POST',
+                dict(seleccion, versiones=[version, rechazado['id']]), tag)
         if year == 2312:
             def concurrent():
                 req = Request(base + path + "/transiciones", method="POST", data=json.dumps(seleccion).encode(),
@@ -112,14 +143,26 @@ def test_poa(api, base, tokens):
         _,tag=transition('devolver','08',tag,reason='Verificar el objetivo operativo.')
         _,head=api('03',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
         _,tag=transition('aprobar_area','08',tag)
+        if year == 2312:
+            aprobado, _ = api('07', path + '/programacion', 200)
+            assert aprobado['plan']['estado'] == 'aprobado_area'
+            assert not any(c['poaVersion'] for c in aprobado['composiciones'])
+            assert any(c['area'] and c['estado'] == 'aprobada' for c in aprobado['composiciones'])
+            transition('publicar', '03', tag, 409)
+            api('03', path + '/transiciones', 409, 'POST',
+                {'accion': 'consolidar', 'versiones': [str(uuid4())]}, tag)
         _, tag = transition("consolidar", "03", tag)
         _, tag = transition("aprobar", "08", tag)
         official, tag = transition("publicar", "03", tag)
         assert official["estado"] == "publicado"
+        api(actor, path, 409, "DELETE", etag=tag)
         api(actor, activity_path, 409, "PUT", activity, tag)
         saved, _ = api("07", path + "/programacion", 200)
         assert saved["plan"]["estado"] == "publicado"
-        assert saved["actividades"][0]["nombre"] == "Actividad corregida"
+        publicada = next(a for a in saved['actividades'] if a['id'] == activity_path.rsplit('/', 1)[-1])
+        assert (publicada['nombre'], publicada['indicadorOperativo'], publicada['medioVerificacion'], publicada['tareas']) == (
+            "Actividad corregida", "Talleres impartidos", "Acta", "Convocar\nImpartir")
+        assert {c['versionId'] for c in saved['composiciones'] if c['poaVersion'] == 1} == {version}
         assert [e["accion"] for e in saved["historial"]] == [
             "publicar", "aprobar", "consolidar", "aprobar_area", "enviar", "devolver", "enviar",
         ]

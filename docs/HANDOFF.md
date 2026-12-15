@@ -1,5 +1,30 @@
 # Traspaso de `feat/completar-gaps`
 
+## Continuación del 15-dic-2026 · carga Excel integrada
+
+La revisión de la matriz POA devuelve también los ejes y objetivos de la versión
+del PEI vinculada. Cada fila requiere una selección humana de eje; el objetivo
+es opcional y debe pertenecer a él. Las referencias ajenas, inactivas o de otra
+versión se rechazan. No se asignan coincidencias por nombre o numeración. Si la
+denominación original difiere, Planificación deja constancia de la corrección
+antes de confirmar; se conservan el texto original, los hallazgos y la resolución.
+
+La confirmación incorpora productos, actividades y referencias en una sola
+transacción. Un error en la última fila revierte todo, incluida la confirmación
+de la matriz y la revisión del POA. La carga no aprueba productos ni completa por
+inferencia las fichas requeridas para su remisión. El modo autónomo continúa
+admitido y no acepta referencias estratégicas mientras no se vincule al PEI.
+
+Validación local: 99 pruebas Angular, backend sin advertencias, compilación de
+producción y OpenAPI de 61 rutas y 79 operaciones. La prueba HTTP nueva
+`tests/poa_excel_integrada_srs.py` construye un libro ficticio, sin adjuntos del
+usuario, y se ejecuta en F1 normal de Actions con ambos módulos habilitados.
+Comprueba selección expresa, referencias inválidas, reversión de la última fila,
+corrección por Planificación, conservación de cero y ausencia, y doble confirmación.
+Pendiente de su ejecución real antes del merge de este bloque. Chromium a 390 y
+1280 px, con respuestas simuladas, comprobó selección manual, ausencia de
+desbordamiento y conservación de las correcciones tras un rechazo 422.
+
 ## Continuación del 15-dic-2026 · evaluación final del PEI
 
 RF-017 dispone de una evaluación final por expediente, sobre la última versión
@@ -20,9 +45,10 @@ Verificación local: backend sin advertencias, 97 pruebas Angular, compilación 
 producción, contrato OpenAPI de 59 rutas y 76 operaciones. Chromium a 390 y 1280 px
 comprueba recuperación sin envío, registro explícito y consulta posterior mediante
 respuestas simuladas. La prueba HTTP `tests/evaluacion_pei_srs.py`, incorporada al
-flujo normal F1, comprobará en Actions migraciones, permisos, separación institucional,
-validaciones, unicidad, auditoría y conservación de las mediciones 75/100. Estos
-resultados locales no sustituyen la ejecución real de esa prueba antes del merge.
+flujo normal F1, pasó en Actions migraciones, permisos, separación institucional,
+validaciones, unicidad, auditoría y conservación de las mediciones 75/100. El
+PR #22 se fusionó en `a01178d` tras los checks de API y Angular satisfactorios
+del commit `303a2412` (ejecución `49483388259`).
 
 ## Continuación del 15-dic-2026 · interfaz de programación
 

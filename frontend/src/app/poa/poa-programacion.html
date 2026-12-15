@@ -85,6 +85,15 @@
           @for (activity of detail.actividades; track activity.id) {
             @if (activity.productoId === product.id) {
               <p>{{ activity.nombre }} · {{ activity.meta }} {{ activity.unidad }} · {{ activity.inicio }} a {{ activity.fin }}@if (activity.excluida) { · Excluida por modificación }</p>
+              @if (activity.indicadorOperativo) { <p>Indicador operativo: {{ activity.indicadorOperativo }}</p> }
+              @if (activity.medioVerificacion) { <p>Medio de verificación: {{ activity.medioVerificacion }}</p> }
+              @if (activity.tareas) {
+                <ul aria-label="Tareas de la actividad">
+                  @for (tarea of activity.tareas.split('\n'); track $index) {
+                    @if (tarea.trim()) { <li>{{ tarea }}</li> }
+                  }
+                </ul>
+              }
               <details><summary>Cronograma mensual · {{ activity.unidad }}</summary>
                 <p>Responsable: {{ activity.responsable.sujeto }}</p>
                 @for (trimestre of trimestres; track $index; let t = $index) {
@@ -135,6 +144,15 @@
         </div>
         <div class="field"><label for="act-nombre">Nombre de la actividad</label>
           <input id="act-nombre" name="actividad" [(ngModel)]="activity.nombre" maxlength="250" required />
+        </div>
+        <div class="field"><label for="act-indicador">Indicador operativo</label>
+          <input id="act-indicador" name="indicador" maxlength="250" [(ngModel)]="activity.indicadorOperativo" />
+        </div>
+        <div class="field"><label for="act-medio">Medio de verificación</label>
+          <input id="act-medio" name="medio" maxlength="500" [(ngModel)]="activity.medioVerificacion" />
+        </div>
+        <div class="field"><label for="act-tareas">Tareas (una por línea)</label>
+          <textarea id="act-tareas" name="tareas" maxlength="2000" [(ngModel)]="activity.tareas"></textarea>
         </div>
         <div class="field"><label for="act-regla">Cómo se mide la meta</label>
           <select id="act-regla" name="regla" [(ngModel)]="activity.regla" required>

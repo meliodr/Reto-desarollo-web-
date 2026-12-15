@@ -72,6 +72,7 @@ def test_poa(api, base, tokens):
                     "inicio": f"{year}-01-01", "fin": f"{year}-12-31"}
         api(actor, activity_path, 422, "PUT", dict(activity, fin=f"{year + 1}-01-01"), tag)
         api(actor, activity_path, 422, "PUT", dict(activity, meta="0.00001"), tag)
+        api(actor, activity_path, 422, "PUT", dict(activity, inicio=f"{year}-02-01"), tag)
         api(actor, activity_path, 400, "PUT", dict(activity, productoId="producto-invalido"), tag)
         api(actor, activity_path, 404, "PUT", dict(activity, productoId=str(uuid4())), tag)
         invalid = dict(activity["responsable"], sujeto="30000000-0000-4000-8000-000000000012")
@@ -96,7 +97,8 @@ def test_poa(api, base, tokens):
         tag = decidir('remitir',actor,tag)
         decidir('observar','06',tag,status=422)
         tag = decidir('observar','06',tag,'Verificar el objetivo operativo.')
-        _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida'),tag)
+        _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida', indicadorOperativo='Talleres impartidos',
+                                                          medioVerificacion='Acta', tareas='Convocar\nImpartir'),tag)
         tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
         detalle, _ = api('03', path + '/programacion', 200)
         version = next(p['versionId'] for p in detalle['productos'] if p['id'] == product['id'])
@@ -148,7 +150,9 @@ def test_poa(api, base, tokens):
         api(actor, activity_path, 409, "PUT", activity, tag)
         saved, _ = api("07", path + "/programacion", 200)
         assert saved["plan"]["estado"] == "publicado"
-        assert next(a['nombre'] for a in saved['actividades'] if a['id'] == activity_path.rsplit('/', 1)[-1]) == "Actividad corregida"
+        publicada = next(a for a in saved['actividades'] if a['id'] == activity_path.rsplit('/', 1)[-1])
+        assert (publicada['nombre'], publicada['indicadorOperativo'], publicada['medioVerificacion'], publicada['tareas']) == (
+            "Actividad corregida", "Talleres impartidos", "Acta", "Convocar\nImpartir")
         assert {c['versionId'] for c in saved['composiciones'] if c['poaVersion'] == 1} == {version}
         assert [e["accion"] for e in saved["historial"]] == [
             "publicar", "aprobar", "consolidar", "aprobar_area", "enviar", "devolver", "enviar",

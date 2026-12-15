@@ -1389,6 +1389,9 @@ components:
       type: object
       required: [productoId, nombre, meta, unidad, responsable, inicio, fin]
       properties:
+        indicadorOperativo: { type: [string, 'null'], maxLength: 250 }
+        medioVerificacion: { type: [string, 'null'], maxLength: 500 }
+        tareas: { type: [string, 'null'], maxLength: 2000 }
         productoId: { type: string, format: uuid }
         nombre: { type: string, maxLength: 250 }
         meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }

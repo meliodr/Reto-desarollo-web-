@@ -31,6 +31,9 @@ interface Actividad {
   meses: (string | null)[];
   regla: string;
   excluida?: boolean;
+  indicadorOperativo: string | null;
+  medioVerificacion: string | null;
+  tareas: string | null;
 }
 
 interface Programacion {
@@ -387,7 +390,7 @@ export class PoaProgramacion {
   }
 
   private emptyActivity() {
-    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', meses: Array<string | null>(12).fill(null), responsableKey: '' };
+    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', indicadorOperativo: null as string | null, medioVerificacion: null as string | null, tareas: null as string | null, meses: Array<string | null>(12).fill(null), responsableKey: '' };
   }
 
   private write(request: Observable<unknown>, message: string, done?: () => void) {

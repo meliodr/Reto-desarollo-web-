@@ -286,6 +286,8 @@ def test_pei(api):
     assert rows[good["id"]]["cumple"] and not rows[bad["id"]]["cumple"]
     assert rows[empty["id"]]["cumplimientoPorcentual"] is None
     assert rows[variation["id"]]["valorCalculado"] == "25"
+    from auditor_evidencia_pei_srs import comprobar as comprobar_auditor_pei
+    comprobar_auditor_pei(api, follow, first['id'], ids['Cantidad'])
     print("F3: cuatro frecuencias, límites, cálculos, observación, evidencia URL y aislamiento comprobados.")
 
 

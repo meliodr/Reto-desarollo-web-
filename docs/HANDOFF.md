@@ -1,4 +1,55 @@
-# Traspaso de `feat/completar-gaps`
+# SISPLAN · entrega al equipo
+
+## Punto de entrega · 15-dic-2026
+
+La base compartida es `main`. Los PR #18–#23 están fusionados; el último bloque
+funcional está en `c506822` (Excel POA integrado). No hace falta reanudar este chat
+ni recuperar trabajo local para continuar desde esa base. El proyecto conserva
+pendientes funcionales: esta entrega cierra los bloques incorporados, no certifica
+los 62 requisitos del SRS.
+
+Para actualizar un checkout limpio y comenzar un cambio independiente:
+
+```sh
+git switch main
+git pull --ff-only origin main
+git switch -c feat/nombre-del-requisito
+```
+
+Contrato vigente: **SRS v1.0**, con el orden de fuentes de
+[GAPS.md](GAPS.md). El presupuesto permanece «Por definir»; no se admiten montos
+ni exportación de planes o informes. La documentación histórica de v2 no modifica
+ese alcance. La [guía del equipo](EQUIPO-SRS-V1.md) reúne los recorridos de aceptación;
+el [README de la API](../backend/README.md#arranque-local-de-f0) y el
+[README de Angular](../frontend/README.md#ejecución-local) explican el arranque.
+Las credenciales se configuran en cada entorno, fuera del repositorio.
+
+Verificación del último bloque funcional: [Actions 49485393724](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/49485393724)
+completó satisfactoriamente API y Angular sobre `7eb7524424f08799b87e7ce39dbff43a0345f138`,
+antes de fusionar el [PR #23](https://github.com/meliodr/Reto-desarollo-web-/pull/23).
+Incluye 99 pruebas Angular, compilación de producción, OpenAPI, migraciones,
+PostgreSQL, Keycloak y Chromium. El recorrido HTTP confirmó la carga integrada,
+la reversión completa de una fila inválida y la constancia de Planificación.
+La aceptación adicional con las matrices originales sigue siendo una ejecución
+separada: no se presenta como cubierta por las capturas visuales simuladas.
+
+### Pendientes que puede tomar el equipo
+
+- **Expediente POA con varias áreas (RF-002/009/018/026):** actualmente la
+  dependencia y el estado pertenecen al POA global. Separar el área del producto
+  y la aprobación de cada composición, manteniendo RLS y versiones históricas.
+- **Administración institucional (RF-004/006/008):** completar suscripción,
+  habilitación y aprobación de accesos desde la aplicación, sin SQL manual.
+- **Recuperación (RF-059):** las fichas de producto, descartes y evaluación final
+  ya conservan propuestas locales. Faltan modificaciones, reprogramaciones,
+  continuidad, participación y otros formularios de ejecución.
+- **Consultas y aceptación:** integrar filtros históricos por versión y estado,
+  y completar los casos pendientes detallados en [GAPS.md](GAPS.md).
+
+El ensayo incompleto de recuperación de modificaciones se retiró del árbol de
+trabajo y no se publicó. Existe un respaldo local fuera del repositorio; no es
+una dependencia de esta entrega ni un bloque aprobado. Los apartados siguientes
+son la bitácora histórica del trabajo incorporado.
 
 ## Continuación del 15-dic-2026 · carga Excel integrada
 
@@ -21,7 +72,7 @@ producción y OpenAPI de 61 rutas y 79 operaciones. La prueba HTTP nueva
 usuario, y se ejecuta en F1 normal de Actions con ambos módulos habilitados.
 Comprueba selección expresa, referencias inválidas, reversión de la última fila,
 corrección por Planificación, conservación de cero y ausencia, y doble confirmación.
-Pendiente de su ejecución real antes del merge de este bloque. Chromium a 390 y
+La prueba HTTP pasó en Actions `49485393724` antes del merge del PR #23. Chromium a 390 y
 1280 px, con respuestas simuladas, comprobó selección manual, ausencia de
 desbordamiento y conservación de las correcciones tras un rechazo 422.
 

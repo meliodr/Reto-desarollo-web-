@@ -10,14 +10,16 @@
   <section class="page-heading">
     <div>
       <h1>POA {{ detail.plan.anio }}</h1>
-      <p>{{ area() || (detail.plan.dependenciaId ? 'Dependencia asignada' : 'Institucional') }} · Revisión {{ detail.plan.revision }}</p>
+      <p>{{ detail.plan.multiArea && canAddArea() ? 'Expediente de varias áreas' : area() || (detail.plan.dependenciaId ? 'Dependencia asignada' : 'Institucional') }} · Revisión {{ detail.plan.revision }}</p>
     </div>
     <span class="badge-draft">{{ labels[detail.plan.estado] }}</span>
   </section>
   @if (['publicado','en_ejecucion','cerrado'].includes(detail.plan.estado)) {
     <a class="button button-secondary" routerLink="ejecucion">Consultar avances, evidencias y cierres</a>
   }
-  @if (nextSteps[detail.plan.estado]; as nextStep) {
+  @if (detail.plan.multiArea) {
+    <p class="poa-next-step">Cada área puede registrar sus productos y actividades. El trámite de la composición por área está pendiente.</p>
+  } @else if (nextSteps[detail.plan.estado]; as nextStep) {
     <p class="poa-next-step">{{ nextStep }}</p>
   }
   @if (puedeEliminar()) {
@@ -41,7 +43,21 @@
     </form>
   }
 
-  @if (editable()) { <sisplan-revision-excel [url]="url()" [etag]="etag()" [responsables]="detail.responsables" (incorporada)="reload()" /> }
+  @if (canAddArea() && availableAreas().length) {
+    <form class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="addArea()">
+      <div class="field"><label for="poa-area-adicional">Área que se incorpora al POA</label>
+        <select id="poa-area-adicional" name="areaAdicional" [(ngModel)]="additionalAreaId">
+          <option value="">Seleccionar área</option>
+          @for (item of availableAreas(); track item.id) { <option [value]="item.id">{{ item.nombre }}</option> }
+        </select>
+      </div>
+      <button type="submit" class="button button-secondary" [disabled]="busy() || !additionalAreaId">Agregar área</button>
+    </form>
+  }
+  @if (detail.plan.multiArea && canAddArea()) {
+    <p>Áreas participantes: @for (item of detail.areasFormulacion; track item.id; let last = $last) { {{item.nombre}}{{last ? '' : ', '}} }</p>
+  }
+  @if (editable() && !detail.plan.multiArea) { <sisplan-revision-excel [url]="url()" [etag]="etag()" [responsables]="detail.responsables" (incorporada)="reload()" /> }
   <section class="panel form-section" aria-labelledby="productos">
     <header class="form-section-heading"><h2 id="productos">Productos y actividades</h2></header>
     <div class="form-section-body detail-stack">
@@ -52,6 +68,9 @@
       @for (product of detail.productos; track product.id) {
         <div class="detail-item">
           <h3>{{ product.nombre }}</h3>
+          @if (detail.plan.multiArea && product.dependenciaId; as productArea) {
+            <p>Área: {{ areaName(productArea) }}</p>
+          }
           <p>Estado del producto: {{ productLabels[product.estado] || 'Borrador' }}</p>
           @if (product.estado === 'aprobado_tecnico' && product.versionId && estadoEnComposicion().get(product.versionId); as inclusion) {
             <p>{{ inclusion }}</p>
@@ -71,7 +90,7 @@
             </button>
           }
           <p>Presupuesto: Por definir</p>
-          @if (product.estado === 'aprobado_tecnico') {
+          @if (product.estado === 'aprobado_tecnico' && !detail.plan.multiArea) {
             <sisplan-cambios-participacion [url]="url()" [productoId]="product.id" [producto]="product.nombre"
               [actividades]="actividadesDe(product.id)" [cambios]="detail.cambiosParticipacion"
               [participantes]="detail.participantesVigentes" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
@@ -115,7 +134,7 @@
               </details>
               <sisplan-participaciones [url]="url()" [etag]="etag()" [actividadId]="activity.id" [actividad]="activity.nombre"
                 [participaciones]="detail.participaciones" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
-                [editable]="editable() && ['borrador','observado'].includes(product.estado)"
+                [editable]="editable() && !detail.plan.multiArea && ['borrador','observado'].includes(product.estado)"
                 (cambiada)="participacionCambiada($event)" />
               @if (editable() && ['borrador','observado'].includes(product.estado)) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
@@ -134,10 +153,18 @@
           <div class="field"><label for="producto-nombre">Nombre del producto</label>
             <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
           </div>
+          @if (detail.plan.multiArea && canAddArea() && !productEditingId) {
+            <div class="field"><label for="producto-area">Área del producto</label>
+              <select id="producto-area" name="areaProducto" [(ngModel)]="productAreaId" (ngModelChange)="productResponsibleKey = ''">
+                <option value="">Área inicial del POA</option>
+                @for (item of detail.areasFormulacion; track item.id) { <option [value]="item.id">{{ item.nombre }}</option> }
+              </select>
+            </div>
+          }
           <div class="field"><label for="producto-principal">Responsable principal</label>
             <select id="producto-principal" name="principal" [(ngModel)]="productResponsibleKey">
               <option value="">Sin asignar</option>
-              @for (persona of detail.responsables; track responsibleKey(persona)) {
+              @for (persona of membersOf(productAreaId); track responsibleKey(persona)) {
                 <option [value]="responsibleKey(persona)">{{ persona.sujeto }}</option>
               }
             </select>
@@ -163,13 +190,13 @@
       [puedeResolver]="['AnalistaPlanificacion', 'Planificador', 'DirectorPlanificacion'].includes(session.active()?.rol ?? '')" />
   }
 
-  @if (editable() && productosEditables().length > 0 && detail.responsables.length > 0) {
+  @if (editable() && productosEditables().length > 0 && (detail.plan.multiArea || detail.responsables.length > 0)) {
     <section class="panel form-section" aria-labelledby="actividad">
       <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>
       @if(draftMessage()){<p role="status">{{draftMessage()}}</p>}
       <form #actividad="ngForm" (input)="rememberActivity()" (change)="rememberActivity()" class="form-section-body detail-fields poa-form-actividad" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
         <div class="field"><label for="act-producto">Producto</label>
-          <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" required>
+          <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" (ngModelChange)="activity.responsableKey = ''" required>
             <option value="">Seleccionar producto</option>
             @for (product of productosEditables(); track product.id) { <option [value]="product.id">{{ product.nombre }}</option> }
           </select>
@@ -204,7 +231,7 @@
         <div class="field"><label for="act-responsable">Responsable de área</label>
           <select id="act-responsable" name="responsable" [(ngModel)]="activity.responsableKey" required>
             <option value="">Seleccionar responsable</option>
-            @for (responsible of detail.responsables; track responsibleKey(responsible); let i = $index) {
+            @for (responsible of activityMembers(); track responsibleKey(responsible); let i = $index) {
               <option [value]="responsibleKey(responsible)">Responsable {{ i + 1 }} · {{ responsible.sujeto }}</option>
             }
           </select>

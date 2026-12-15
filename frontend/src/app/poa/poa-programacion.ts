@@ -20,7 +20,7 @@ interface Responsable {
   sujeto: string;
 }
 
-interface FichaLocal { id: string; nombre: string; descripcion: string; responsable: string; }
+interface FichaLocal { id: string; nombre: string; descripcion: string; responsable: string; area?: string; }
 
 interface Actividad {
   id: string;
@@ -46,6 +46,7 @@ interface Producto {
   versionId: string | null;
   descripcion: string | null;
   responsablePrincipal: Responsable | null;
+  dependenciaId?: string | null;
 }
 
 interface Programacion {
@@ -57,10 +58,12 @@ interface Programacion {
     fin: string;
     dependenciaId: string | null;
     presupuestoReferencia: string | null;
+    multiArea?: boolean;
   };
   productos: Producto[];
   actividades: Actividad[];
   responsables: Responsable[];
+  areasFormulacion?: { id: string; nombre: string; responsables: Responsable[] }[];
   composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
   participaciones: Participacion[];
@@ -136,6 +139,7 @@ export class PoaProgramacion {
     .filter(producto => ['borrador', 'observado'].includes(producto.estado)));
   readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
   readonly allowedActions = computed<Action[]>(() => {
+    if (this.data()?.plan.multiArea) return [];
     const role = this.session.active()?.rol;
     const state = this.data()?.plan.estado;
     if (this.editable() && role === 'DirectorPlanificacion') return ['enviar'];
@@ -149,11 +153,14 @@ export class PoaProgramacion {
   readonly canAssignArea = computed(() =>
     this.editable() &&
     this.session.active()?.rol !== 'ResponsableArea' &&
+    !this.data()?.plan.multiArea &&
     this.data()?.actividades.length === 0,
   );
   private savedAreaId = '';
   private savedActivity = this.emptyActivity();
   areaId = '';
+  additionalAreaId = '';
+  productAreaId = '';
   productName = '';
   productDescription = '';
   productResponsibleKey = '';
@@ -225,6 +232,7 @@ export class PoaProgramacion {
         this.error.set('');
         this.message.set('');
         this.savedAreaId = this.areaId = '';
+        this.additionalAreaId = '';
         this.clearProduct();
         this.reason = '';
         this.seleccion.clear();
@@ -272,6 +280,7 @@ export class PoaProgramacion {
   puedeEliminar() {
     const detail = this.data();
     return this.session.canFormulatePoa() && !!detail
+      && !detail.plan.multiArea
       && ['borrador', 'formulacion'].includes(detail.plan.estado)
       && detail.productos.length === 0 && !this.hasPendingChanges();
   }
@@ -319,6 +328,33 @@ export class PoaProgramacion {
     );
   }
 
+  readonly canAddArea = computed(() => this.editable() && this.session.active()?.rol !== 'ResponsableArea' &&
+    !!this.data()?.plan.dependenciaId && ['borrador', 'formulacion'].includes(this.data()?.plan.estado ?? ''));
+
+  readonly availableAreas = computed(() => {
+    const enrolled = new Set(this.data()?.areasFormulacion?.map(area => area.id));
+    return this.organization()?.dependencias.filter(area => area.activa && area.id !== this.data()?.plan.dependenciaId && !enrolled.has(area.id)) ?? [];
+  });
+
+  addArea() {
+    if (!this.canAddArea() || this.busy() || !this.availableAreas().some(area => area.id === this.additionalAreaId)) return;
+    this.write(this.http.put(`${this.url()}/areas/${encodeURIComponent(this.additionalAreaId)}`, {}, this.headers()),
+      'Área incorporada al expediente.', () => { this.additionalAreaId = ''; });
+  }
+
+  membersOf(area?: string | null) {
+    const detail = this.data();
+    return detail?.areasFormulacion?.find(item => item.id === area)?.responsables ?? detail?.responsables ?? [];
+  }
+
+  areaName(id: string) {
+    return this.organization()?.dependencias.find(area => area.id === id)?.nombre ?? 'Dependencia asignada';
+  }
+
+  activityMembers() {
+    return this.membersOf(this.data()?.productos.find(item => item.id === this.activity.productoId)?.dependenciaId);
+  }
+
   editProduct(producto: Producto) {
     if ((this.productName || this.productDescription || this.productResponsibleKey) &&
       this.productEditingId !== producto.id && !window.confirm('¿Descartar la ficha pendiente y abrir este producto?')) return;
@@ -326,18 +362,19 @@ export class PoaProgramacion {
     this.productEditingId = producto.id;
     this.productName = producto.nombre;
     this.productDescription = producto.descripcion ?? '';
+    this.productAreaId = producto.dependenciaId ?? '';
     this.productResponsibleKey = producto.responsablePrincipal ? this.responsibleKey(producto.responsablePrincipal) : '';
   }
 
   clearProduct() {
-    this.productEditingId = this.productName = this.productDescription = this.productResponsibleKey = '';
+    this.productEditingId = this.productName = this.productDescription = this.productResponsibleKey = this.productAreaId = '';
   }
 
   rememberProduct(incierto = false) {
     if (!this.editable()) return;
     this.productDraftTag ||= this.etag();
     this.productDraftLocal?.guardar({ id: this.productEditingId, nombre: this.productName,
-      descripcion: this.productDescription, responsable: this.productResponsibleKey }, this.productDraftTag, incierto);
+      descripcion: this.productDescription, responsable: this.productResponsibleKey, area: this.productAreaId }, this.productDraftTag, incierto);
   }
 
   private recoverProduct() {
@@ -346,11 +383,13 @@ export class PoaProgramacion {
     const local = this.productDraftLocal?.leer((v): v is FichaLocal => {
       if (!v || typeof v !== 'object') return false;
       const p = v as Partial<FichaLocal>;
-      return [p.id, p.nombre, p.descripcion, p.responsable].every(value => typeof value === 'string');
+      return [p.id, p.nombre, p.descripcion, p.responsable].every(value => typeof value === 'string') &&
+        (p.area === undefined || typeof p.area === 'string');
     });
     if (!local) return;
     this.productEditingId = local.valor.id; this.productName = local.valor.nombre;
     this.productDescription = local.valor.descripcion; this.productResponsibleKey = local.valor.responsable;
+    this.productAreaId = local.valor.area || this.data()?.productos.find(p => p.id === this.productEditingId)?.dependenciaId || '';
     this.productDraftTag = local.base;
     if (local.base !== this.etag()) this.productDraftLocal!.mensaje.set('El POA cambió. La ficha local se conserva; compárala con el expediente antes de guardarla.');
   }
@@ -364,9 +403,10 @@ export class PoaProgramacion {
     }
     if (this.productDraftTag && this.productDraftTag !== this.etag() &&
       !window.confirm('El POA cambió. Comprueba que esta ficha no se haya guardado ya. ¿Guardar la propuesta sobre la revisión actual?')) return;
-    const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === this.productResponsibleKey);
+    const responsable = this.membersOf(this.productAreaId).find((item) => this.responsibleKey(item) === this.productResponsibleKey);
     if (this.productResponsibleKey && !responsable) return;
-    const ficha = { nombre: this.productName, descripcion: this.productDescription, responsablePrincipal: responsable ?? null };
+    const ficha = { nombre: this.productName, descripcion: this.productDescription, responsablePrincipal: responsable ?? null,
+      ...(this.productAreaId ? { dependenciaId: this.productAreaId } : {}) };
     const url = `${this.url()}/productos`;
     this.rememberProduct(true);
     const request = this.productEditingId
@@ -401,7 +441,7 @@ export class PoaProgramacion {
       this.error.set('Solo se pueden programar actividades en productos en borrador u observados.');
       return;
     }
-    const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === responsableKey);
+    const responsable = this.activityMembers().find((item) => this.responsibleKey(item) === responsableKey);
     if (!responsable) return;
     this.write(
       this.http.put(

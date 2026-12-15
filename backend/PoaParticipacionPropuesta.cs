@@ -50,6 +50,8 @@ internal static partial class PoaProgramacionEndpoints
             return error;
         if (!Editable(plan!.Estado))
             return Conflict("Los involucrados se proponen durante la formulación del POA.");
+        if (plan.MultiArea)
+            return Conflict("La tramitación de involucrados por área todavía no está disponible en este expediente.");
 
         await using var command = new NpgsqlCommand("""
             SELECT coalesce(f.estado,'borrador') FROM sisplan.poa_actividad a

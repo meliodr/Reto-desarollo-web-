@@ -14,7 +14,8 @@ internal static class PoaEndpoints
         api.MapGet("/poas", async (SesionInstitucional source, CancellationToken ct) =>
         {
             const string sql = """
-                SELECT a.id, a.anio, a.estado, a.fecha_inicio, a.fecha_fin, v.pei_id, v.nombre, NULL, a.dependencia_id, v.id,
+                SELECT a.id, a.anio, a.estado, a.fecha_inicio, a.fecha_fin, v.pei_id, v.nombre, NULL,
+                    coalesce(sisplan.dependencia_actual(),a.dependencia_id), v.id,
                     EXISTS (SELECT FROM sisplan.pei_version nueva WHERE nueva.pei_id=v.pei_id
                         AND nueva.numero>v.numero AND nueva.estado='publicado')
                 FROM sisplan.poa a LEFT JOIN sisplan.pei_version v ON @mostrarPei AND v.id = a.pei_version_id

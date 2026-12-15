@@ -13,6 +13,7 @@ internal static partial class PoaProgramacionEndpoints
         await using var tx = await source.Conexion.BeginTransactionAsync(ct);
         var (plan,error) = await LockedPlanAsync(id,request,source.Conexion,tx,ct);
         if (error is not null) return error;
+        if (plan!.MultiArea && source.Activa.LimitadaAlArea) return Results.Forbid();
         if (!Editable(plan!.Estado)) return Conflict("Solo se puede vincular un POA en formulación.");
         await using var cmd = new NpgsqlCommand("""
             UPDATE sisplan.poa p SET pei_id=v.pei_id, pei_version_id=v.id, revision=p.revision+1

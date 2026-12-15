@@ -8,7 +8,7 @@ namespace Sisplan.Api;
 internal static partial class PoaProgramacionEndpoints
 {
     private sealed record Plan(Guid Id, int Anio, string Estado, DateOnly Inicio, DateOnly Fin,
-        Guid? DependenciaId, string? PresupuestoReferencia, long Revision)
+        Guid? DependenciaId, string? PresupuestoReferencia, long Revision, bool MultiArea)
     {
         public string ETag => $"\"{Id:N}-r{Revision.ToString(CultureInfo.InvariantCulture)}\"";
     }
@@ -22,7 +22,7 @@ internal static partial class PoaProgramacionEndpoints
     private sealed record Evento(string Accion, string EstadoAnterior, string EstadoNuevo, long Revision,
         string? Motivo, string Sujeto, DateTime Fecha);
     private sealed record AreaInput(Guid DependenciaId);
-    private sealed record ProductInput(string? Nombre, string? Descripcion, Responsable? ResponsablePrincipal);
+    private sealed record ProductInput(string? Nombre, string? Descripcion, Responsable? ResponsablePrincipal, Guid? DependenciaId);
     private sealed record ActivityInput(Guid ProductoId, string? Nombre, string? Meta, string? Unidad,
         Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin, string?[]? Meses, string? Regla = "acumulativa",
         string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
@@ -55,6 +55,7 @@ internal static partial class PoaProgramacionEndpoints
         plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).RequireAuthorization("FormularPoa");
         plans.MapGet("/excel", RevisionesExcel).RequireAuthorization("FormularPoa");
         plans.MapPut("/dependencia", AssignAreaAsync).RequireAuthorization("FormularPoa");
+        plans.MapPut("/areas/{area:guid}", AddAreaAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/pei", VincularPei).RequireAuthorization("FormularPoa");
         plans.MapPost("/productos", CreateProductAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/productos/{producto:guid}", UpdateProductAsync).RequireAuthorization("FormularPoa");
@@ -104,7 +105,7 @@ internal static partial class PoaProgramacionEndpoints
         if (plan is null)
             return MissingPlan();
 
-        const string sql = """
+        var sql = """
             SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1), p.descripcion, p.responsable_principal_emisor, p.responsable_principal_sujeto, p.dependencia_id FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
             -- RF-031: con versión oficial, la actividad se muestra como rige en ella; si la versión la excluyó, se marca.
             SELECT a.id, a.producto_id, coalesce(o.item->>'nombre', a.nombre), coalesce((o.item->>'meta')::numeric, a.meta),
@@ -132,7 +133,13 @@ internal static partial class PoaProgramacionEndpoints
             JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
             LEFT JOIN sisplan.poa_version_oficial o ON o.poa_id=c.poa_id AND c.id=ANY(o.composiciones)
             WHERE c.poa_id=@id ORDER BY c.creada_en DESC,v.contenido->>'nombre',v.id;
-            """ + ParticipationsSql;
+            """ + ParticipationsSql + $"""
+            SELECT d.id,d.nombre,r.emisor,r.sujeto
+            FROM ({AreasDelExpediente}) a JOIN sisplan.dependencia d ON d.id=a.dependencia_id
+            LEFT JOIN LATERAL sisplan.responsables_poa(d.id) r ON true
+            WHERE d.activa AND (sisplan.dependencia_actual() IS NULL OR d.id=sisplan.dependencia_actual())
+            ORDER BY d.nombre,d.id,r.emisor,r.sujeto;
+            """;
         await using var command = new NpgsqlCommand(sql, source.Conexion, transaction);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
@@ -146,6 +153,7 @@ internal static partial class PoaProgramacionEndpoints
         var unidades = new List<Unit>();
         var cambiosParticipacion = new List<object>();
         var participantesVigentes = new List<object>();
+        var areas = new Dictionary<Guid, AreaFormulacion>();
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
@@ -187,11 +195,19 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 participantesVigentes.Add(ReadCurrentParticipant(reader));
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var area = reader.GetGuid(0);
+                if (!areas.TryGetValue(area, out var detalleArea))
+                    areas.Add(area, detalleArea = new(area, reader.GetString(1), []));
+                if (!reader.IsDBNull(2)) detalleArea.Responsables.Add(new(reader.GetString(2), reader.GetString(3)));
+            }
         }
         await transaction.CommitAsync(ct);
         response.Headers.ETag = plan.ETag;
         return Results.Ok(new { plan, productos, actividades, historial, responsables, composiciones, participaciones, involucrados,
-            unidades, cambiosParticipacion, participantesVigentes });
+            unidades, cambiosParticipacion, participantesVigentes, areasFormulacion = areas.Values });
     }
 
     private static async Task<IResult> AssignAreaAsync(Guid id, AreaInput input, HttpRequest request,
@@ -206,6 +222,8 @@ internal static partial class PoaProgramacionEndpoints
             return error;
         if (!Editable(plan!.Estado))
             return Conflict("La dependencia se asigna durante la formulación o corrección.");
+        if (plan.MultiArea)
+            return Conflict("El área inicial queda fijada cuando otras áreas participan en el POA.");
 
         await using var command = new NpgsqlCommand("""
             SELECT EXISTS(SELECT FROM sisplan.dependencia WHERE id=@area AND activa),
@@ -276,6 +294,14 @@ internal static partial class PoaProgramacionEndpoints
             var actual = await command.ExecuteScalarAsync(ct);
             if (actual is null) return Results.NotFound();
             area = actual is Guid dependencia ? dependencia : null;
+            if (input.DependenciaId is Guid solicitada && solicitada != area)
+                return FieldError("dependenciaId", "No se puede cambiar el área de una ficha existente.");
+        }
+        else if (input.DependenciaId is Guid solicitada)
+        {
+            if (!await CanUseAreaAsync(id, solicitada, transaction, ct))
+                return FieldError("dependenciaId", "El área debe estar activa, inscrita y dentro de tu ámbito.");
+            area = solicitada;
         }
         command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)area ?? DBNull.Value);
         if (principal is not null)
@@ -400,6 +426,9 @@ internal static partial class PoaProgramacionEndpoints
                 medio_verificacion=CASE WHEN @medio IS NULL THEN poa_actividad.medio_verificacion ELSE excluded.medio_verificacion END,
                 tareas=CASE WHEN @tareas IS NULL THEN poa_actividad.tareas ELSE excluded.tareas END
             WHERE poa_actividad.poa_id=excluded.poa_id AND poa_actividad.institucion_id=excluded.institucion_id
+              AND (SELECT p.dependencia_id FROM sisplan.poa_producto p WHERE p.id=poa_actividad.producto_id)
+                  IS NOT DISTINCT FROM
+                  (SELECT p.dependencia_id FROM sisplan.poa_producto p WHERE p.id=excluded.producto_id)
             RETURNING indicador_operativo, medio_verificacion, tareas
             """;
         command.Parameters.AddWithValue("actividad", activityId);
@@ -449,6 +478,8 @@ internal static partial class PoaProgramacionEndpoints
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
         if (error is not null)
             return error;
+        if (plan!.MultiArea)
+            return Conflict("Este POA tiene varias áreas. La selección y aprobación deben tramitarse por composición de área.");
         var rule = rules.FirstOrDefault(r => r.Estado == plan!.Estado && r.Rol == role);
         if (rule is null)
             return Conflict("La transición no está disponible en el estado actual del POA.");
@@ -498,7 +529,8 @@ internal static partial class PoaProgramacionEndpoints
         Guid id, bool write, CancellationToken ct)
     {
         const string sql = """
-            SELECT id, anio, estado, fecha_inicio, fecha_fin, dependencia_id, revision
+            SELECT id, anio, estado, fecha_inicio, fecha_fin,
+                coalesce(sisplan.dependencia_actual(), dependencia_id), revision, formulacion_multi_area
             FROM sisplan.poa WHERE id=@id
             """;
         await using var command = new NpgsqlCommand(write ? sql + " FOR UPDATE" : sql, connection, transaction);
@@ -507,7 +539,7 @@ internal static partial class PoaProgramacionEndpoints
         return await reader.ReadAsync(ct)
             ? new(reader.GetGuid(0), reader.GetInt32(1), reader.GetString(2), reader.GetFieldValue<DateOnly>(3),
                 reader.GetFieldValue<DateOnly>(4), reader.IsDBNull(5) ? null : reader.GetGuid(5),
-                null, reader.GetInt64(6))
+                null, reader.GetInt64(6), reader.GetBoolean(7))
             : null;
     }
 

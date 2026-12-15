@@ -76,8 +76,9 @@ internal static partial class PoaProgramacionEndpoints
 
         await using var tx = await source.Conexion.BeginTransactionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
-            SELECT x.nombre, coalesce(f.estado,'borrador'), v.id, v.contenido
+            SELECT x.nombre, coalesce(f.estado,'borrador'), v.id, v.contenido, p.formulacion_multi_area
             FROM sisplan.poa_producto x
+            JOIN sisplan.poa p ON p.id=x.poa_id AND p.institucion_id=x.institucion_id
             LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=x.id AND f.poa_id=x.poa_id
             LEFT JOIN LATERAL (SELECT id, contenido FROM sisplan.poa_producto_version WHERE producto_id=x.id AND poa_id=x.poa_id
                 ORDER BY numero DESC LIMIT 1) v ON true
@@ -91,6 +92,8 @@ internal static partial class PoaProgramacionEndpoints
         {
             if (!await r.ReadAsync(ct))
                 return Results.Problem(statusCode: 404, title: "El producto no está disponible en este POA.");
+            if (r.GetBoolean(4))
+                return Conflict("La tramitación de involucrados por área todavía no está disponible en este expediente.");
             if (r.GetString(1) != "aprobado_tecnico" || r.IsDBNull(2))
                 return Conflict("Los cambios de participantes se solicitan en productos aprobados; antes rige la propuesta inicial.");
             producto = r.GetString(0); version = r.GetGuid(2);

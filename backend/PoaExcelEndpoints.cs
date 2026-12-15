@@ -14,6 +14,7 @@ internal static partial class PoaProgramacionEndpoints
         await using var tx=await source.Conexion.BeginTransactionAsync(ct);
         var (plan,error)=await LockedPlanAsync(id,request,source.Conexion,tx,ct);if(error is not null)return error;
         if(!Editable(plan!.Estado))return Conflict("Solo se admite revisión de Excel en formulación.");
+        if(plan.MultiArea)return Conflict("En este POA cada área registra sus fichas desde Programación.");
         using var buffer=new MemoryStream();var block=new byte[32768];int count;
         while((count=await request.Body.ReadAsync(block,ct))>0){if(buffer.Length+count>max)return Results.StatusCode(413);buffer.Write(block,0,count);}buffer.Position=0;
         MatrizPoaExcel.Revision revision;

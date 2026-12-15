@@ -13,6 +13,7 @@ internal static partial class PoaProgramacionEndpoints
         await using var tx=await source.Conexion.BeginTransactionAsync(ct);
         var (plan,error)=await LockedPlanAsync(id,request,source.Conexion,tx,ct);if(error is not null)return error;
         if(!Editable(plan!.Estado)||plan.DependenciaId is null)return Conflict("El POA debe estar en formulación y tener dependencia.");
+        if(plan.MultiArea)return Conflict("En este POA cada área registra sus fichas desde Programación.");
         await using var cmd=new NpgsqlCommand("SELECT revision_excel::text,confirmada_en IS NOT NULL,p.pei_version_id FROM sisplan.poa_importacion i JOIN sisplan.poa p ON p.id=i.poa_id WHERE i.id=@carga AND i.poa_id=@id",source.Conexion,tx);
         cmd.Parameters.AddWithValue("carga",importacion);cmd.Parameters.AddWithValue("id",id);
         MatrizPoaExcel.Revision original; Guid? version;

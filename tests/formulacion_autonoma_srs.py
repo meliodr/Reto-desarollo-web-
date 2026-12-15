@@ -1,4 +1,4 @@
-"""Auditoría RF-002: captura autónoma por ambos roles y observación del límite multiárea."""
+"""Auditoría RF-002: captura autónoma y formulación aislada por áreas."""
 from uuid import uuid4
 from f0_smoke import AREA_1, AREA_2, B
 
@@ -28,14 +28,13 @@ def comprobar(api):
         assert registrada['responsable'] == actividad['responsable']
         api('12', ruta + '/programacion', 404)
         api('10', ruta + '/programacion', 404, institution=B)
-        # Sonda de la brecha documentada: 409 es el comportamiento observado,
-        # NO un criterio de aceptación satisfecho del expediente multiárea.
+        # Sin inscripción, otra área no ve el expediente ni crea un duplicado.
         api('12', '/poas', 409, 'POST', {'anio': anio, 'dependenciaId': AREA_2})
     api('05', '/poas', 403, 'POST', {'anio': 2622, 'dependenciaId': AREA_2})
     print('RF-002 PASS parcial: Analista y Responsable registraron productos y actividades '
           'sin PEI, con año, responsable y aislamiento releídos por HTTP.')
-    print('RF-002/009/018/026 BRECHA CONFIRMADA: otra área no accede al expediente y '
-          'su alta del mismo año recibe 409. No se acredita trabajo multiárea.')
+    from formulacion_multi_area_srs import comprobar as comprobar_multi_area
+    comprobar_multi_area(api)
 
 
 def comprobar_area_del_producto(api):

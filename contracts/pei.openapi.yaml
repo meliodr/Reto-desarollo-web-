@@ -908,6 +908,28 @@ paths:
         '422': { $ref: '#/components/responses/Validacion' }
         '412': { description: El ETag corresponde a una revisión anterior }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/areas/{area}:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: area, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Incorporar un área activa al expediente en formulación
+      description: Planificación inscribe áreas en el mismo POA anual. Cada área consulta y edita sus propios productos y actividades.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201':
+          description: Área incorporada al mismo expediente anual
+          headers:
+            ETag: { schema: { type: string } }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: POA fuera del ámbito }
+        '409': { description: Área ya inscrita o expediente no disponible para cambios de ámbito }
+        '412': { description: Revisión del expediente obsoleta }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { description: Falta el encabezado If-Match }
   /poas/{id}/productos:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1849,6 +1871,7 @@ components:
       type: object
       required: [nombre]
       properties:
+        dependenciaId: { type: [string, 'null'], format: uuid, description: 'Área inscrita para una ficha nueva; en una ficha existente no cambia' }
         nombre: { type: string, maxLength: 250 }
         descripcion: { type: [string, 'null'], maxLength: 2000 }
         responsablePrincipal:
@@ -2042,6 +2065,15 @@ components:
       type: object
       required: [plan, productos, actividades, historial, responsables, participaciones, involucrados, unidades, cambiosParticipacion, participantesVigentes]
       properties:
+        areasFormulacion:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, responsables]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              responsables: { type: array, items: { type: object, required: [emisor, sujeto] } }
         unidades:
           type: array
           items: { type: object, required: [id, nombre], properties: { id: { type: string, format: uuid }, nombre: { type: string } } }
@@ -2081,6 +2113,7 @@ components:
           type: object
           required: [id, anio, estado, inicio, fin, dependenciaId, presupuestoReferencia, revision]
           properties:
+            multiArea: { type: boolean }
             id: { type: string, format: uuid }
             anio: { type: integer }
             estado: { $ref: '#/components/schemas/EstadoPoa' }

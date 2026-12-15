@@ -1,5 +1,24 @@
 # SISPLAN · entrega al equipo
 
+## POA multiárea · formulación en un borrador compartido
+
+Desde Programación, Planificación puede añadir áreas activas al expediente anual
+existente. Cada Responsable de Área accede al mismo POA desde su listado y formula
+solo los productos y actividades de su área. Planificación puede seleccionar un
+área inscrita al crear una ficha y consultar la programación reunida. Un área
+que no está inscrita no adquiere acceso. La revisión por `ETag` sigue siendo
+común al expediente y evita sobrescribir cambios simultáneos.
+
+`tests/formulacion_multi_area_srs.py` comprueba con dos responsables que ambas
+áreas escriben en el mismo expediente y que consultar o editar fichas ajenas se
+deniega sin cambios. El recorrido normal F2 también comprueba que sigue habiendo
+un único POA por institución y año.
+
+La aprobación de composiciones separadas y la publicación institucional del POA
+multiárea corresponden al siguiente bloque. El flujo de Excel y la gestión de
+involucrados permanecen disponibles en POA de un área. El borrador multiárea
+admite captura manual mientras se adapta el ámbito de esos trámites.
+
 ## POA multiárea · área del producto
 
 La migración `0058` conserva en los productos existentes la dependencia del POA.

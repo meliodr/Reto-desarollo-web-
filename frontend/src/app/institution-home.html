@@ -21,14 +21,14 @@
 </header>
 <nav class="journey" aria-label="Accesos de trabajo">
   @if(session.pei()) {
-    <a routerLink="/peis"><span>01 · Estrategia</span><strong>Planes estratégicos</strong><small>Consulta objetivos, versiones y aprobaciones.</small><b aria-hidden="true">→</b></a>
+    <a routerLink="/peis">Planes estratégicos</a>
   }
   @if(session.poa()) {
-    <a routerLink="/poas"><span>02 · Planificación</span><strong>Planes operativos</strong><small>Organiza productos y actividades del año.</small><b aria-hidden="true">→</b></a>
-    <a routerLink="/poas/informe"><span>03 · Resultados</span><strong>Consultar informe</strong><small>Filtra el cumplimiento por área y responsable.</small><b aria-hidden="true">→</b></a>
+    <a routerLink="/poas">Planes operativos</a>
+    <a routerLink="/poas/informe">Informe del POA</a>
   }
   @if(session.canAudit()) {
-    <a routerLink="/auditoria"><span>Control y trazabilidad</span><strong>Consultar auditoría</strong><small>Revisa las operaciones registradas.</small><b aria-hidden="true">→</b></a>
+    <a routerLink="/auditoria">Auditoría</a>
   }
 </nav>
 @if (estrategico()?.id === 'dea00000-0000-4000-8000-000000002026') {

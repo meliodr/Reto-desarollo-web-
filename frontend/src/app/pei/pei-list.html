@@ -1,8 +1,6 @@
 <section class="page-heading">
   <div>
-    <div class="eyebrow">Planificación estratégica</div>
     <h1>Planes estratégicos institucionales</h1>
-    <p>Consulta los planes y su estado de publicación.</p>
   </div>
   @if (session.canPlan()) {
     <a class="button button-primary" routerLink="/peis/nuevo">
@@ -56,7 +54,7 @@
           [value]="state()"
           (change)="state.set($any($event.target).value)"
         >
-          <option value="todos">Todos los estados</option>
+          <option value="todos">Todos</option>
           @for (option of states; track option) {
             <option [value]="option">{{ stateLabels[option] }}</option>
           }
@@ -69,22 +67,17 @@
       </div>
     } @else if (error()) {
       <div class="empty-state">
-        <span class="state-symbol" aria-hidden="true">!</span>
         <h3>La información no está disponible</h3>
         <p role="alert">{{ error() }}</p>
         <button class="button button-secondary" (click)="load()">Volver a consultar</button>
       </div>
     } @else if (!officialOnly() && peis().length === 0) {
       <div class="empty-state">
-        <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-        <h3>Un punto de partida para tu institución.</h3>
-        <p>
-          Aún no hay planes estratégicos registrados.<br />Comienza con un nombre, un período y un
-          propósito.
-        </p>
+        <h3>Aún no hay planes estratégicos registrados</h3>
         @if (session.canPlan()) {
+          <p>Comienza con el nombre, el período y el propósito del plan.</p>
           <a class="button button-primary" routerLink="/peis/nuevo">
-            Crear el primer PEI <span aria-hidden="true">→</span>
+            Crear el primer PEI
           </a>
           <small>El plan se guardará como borrador.</small>
         }
@@ -100,47 +93,31 @@
         class="table-scroll"
         tabindex="0"
         role="region"
-        aria-label="Listado de planes, desplazamiento horizontal si es necesario"
+        aria-label="Listado de planes estratégicos"
       >
-        <table>
+        <table role="table">
           <caption class="sr-only">
             Planes estratégicos registrados
           </caption>
-          <thead>
-            <tr>
-              <th scope="col">PLAN ESTRATÉGICO</th>
-              <th scope="col">PERÍODO</th>
-              <th scope="col">TIPO</th>
-              <th scope="col">ESTADO</th>
-              <th scope="col"><span class="sr-only">Acciones</span></th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Plan estratégico</th>
+              <th role="columnheader" scope="col">Período</th>
+              <th role="columnheader" scope="col">Tipo</th>
+              <th role="columnheader" scope="col">Estado</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             @for (pei of filtered(); track pei.id) {
-              <tr>
-                <td>
-                  <div class="plan-name">
-                    <span class="plan-icon" aria-hidden="true">PEI</span>
-                    <div>
-                      <a [routerLink]="planRoute(pei)">{{ pei.nombre }}</a><small
-                        >Plan Estratégico Institucional</small
-                      >
-                    </div>
-                  </div>
+              <tr role="row">
+                <td role="cell" class="plan-name-cell">
+                  <a [routerLink]="planRoute(pei)">{{ pei.nombre }}</a>
                 </td>
-                <td class="period-cell">{{ period(pei) }}</td>
-                <td>{{ pei.tipo === 'ordinario' ? 'Ordinario' : 'Extraordinario' }}</td>
-                <td>
+                <td role="cell" class="period-cell"><span class="mobile-label" aria-hidden="true">Período</span>{{ period(pei) }}</td>
+                <td role="cell"><span class="mobile-label" aria-hidden="true">Tipo</span>{{ pei.tipo === 'ordinario' ? 'Ordinario' : 'Extraordinario' }}</td>
+                <td role="cell"><span class="mobile-label" aria-hidden="true">Estado</span>
                   <span class="badge-draft"
                     ><span aria-hidden="true"></span>{{ stateLabels[pei.estado] }}</span
-                  >
-                </td>
-                <td>
-                  <a
-                    class="row-action"
-                    [routerLink]="planRoute(pei)"
-                    [attr.aria-label]="'Abrir ' + pei.nombre"
-                    >Abrir <span aria-hidden="true">↗</span></a
                   >
                 </td>
               </tr>
@@ -150,25 +127,7 @@
       </div>
       <div class="list-bottom" role="status">
         Mostrando {{ filtered().length }} de {{ peis().length }} planes
-        <span>Orden: más recientes primero</span>
       </div>
     }
   </div>
 </section>
-<div class="principles-grid">
-  <article>
-    <span>01 / MISIÓN</span>
-    <h3>El propósito que nos mueve.</h3>
-    <p>Expresa la razón de ser de la institución y a quién sirve.</p>
-  </article>
-  <article>
-    <span>02 / VISIÓN</span>
-    <h3>El futuro que buscamos.</h3>
-    <p>Describe la dirección y el resultado al que se aspira.</p>
-  </article>
-  <article>
-    <span>03 / VALORES</span>
-    <h3>La forma de hacerlo.</h3>
-    <p>Establece los principios que orientan el trabajo institucional.</p>
-  </article>
-</div>

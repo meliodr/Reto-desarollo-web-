@@ -17,6 +17,7 @@
         </svg>
         <span>SISPLAN<small>Planificación institucional</small></span>
       </a>
+      @if (session.active()) {
       <nav aria-label="Navegación principal">
         @if (session.active()) {
           <a
@@ -80,12 +81,13 @@
             >Auditoría</a
           >
         }
-        @if (session.authenticated()) {
-          <button class="button button-secondary" type="button" (click)="logout()">
-            Cerrar sesión
-          </button>
-        }
       </nav>
+      }
+      @if (session.authenticated()) {
+        <button class="button session-action" type="button" (click)="logout()">
+          Cerrar sesión
+        </button>
+      }
     </div>
   </header>
   <div class="workspace">

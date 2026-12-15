@@ -42,7 +42,7 @@ interface EventoAuditoria {
                 <td>{{ event.entidad }}</td>
                 <td>{{ event.referencia }}</td>
                 <td>
-                  <button type="button" (click)="compare(event.id)">
+                  <button class="button button-secondary" type="button" [attr.aria-expanded]="selected() === event.id" (click)="compare(event.id)">
                     {{ selected() === event.id ? 'Ocultar' : 'Comparar' }}
                   </button>
                   @if (selected() === event.id) {

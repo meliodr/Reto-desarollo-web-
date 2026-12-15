@@ -1,5 +1,13 @@
 # SISPLAN · entrega al equipo
 
+## Experiencia, demo y preparación de aceptación
+
+El tablero ofrece accesos por responsabilidad a planes, informes y auditoría.
+El [guion de demostración](DEMO-ACEPTACION.md) describe el ensayo con cuentas distintas,
+los casos negativos y el esquema de presentación. La [matriz individual de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md)
+contiene los 62 RF con sus fuentes y pendientes; sus estados no equivalen a una auditoría final ejecutada.
+El escenario de varias áreas permanece bloqueado por el modelo actual del POA.
+
 ## Punto de entrega · 15-dic-2026
 
 La base compartida es `main`. Los PR #18–#23 están fusionados; el último bloque

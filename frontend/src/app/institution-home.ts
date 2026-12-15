@@ -173,7 +173,7 @@ export class InstitutionHome {
       this.loading.set(true);
       const request = forkJoin({
         tareas: this.http.get<Tarea[]>('/api/v1/bandeja').pipe(catchError(() => of(null))),
-        pei: active.modulos.pei
+        pei: this.session.pei()
           ? this.peiApi.list().pipe(
               map((rows) =>
                 rows.map((x) => ({
@@ -189,7 +189,7 @@ export class InstitutionHome {
               catchError(() => of(null)),
             )
           : of(null),
-        poa: active.modulos.poa
+        poa: this.session.poa()
           ? this.http.get<OperationalPlan[]>('/api/v1/poas').pipe(
               map((rows) =>
                 rows.map((x) => ({

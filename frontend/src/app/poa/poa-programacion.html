@@ -60,6 +60,13 @@
               </div>
             }
           }
+          @if (product.descripcion) { <p>{{ product.descripcion }}</p> }
+          @if (product.responsablePrincipal; as principal) { <p>Responsable principal: {{ principal.sujeto }}</p> }
+          @if (editable() && ['borrador', 'observado'].includes(product.estado)) {
+            <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editProduct(product)">
+              Editar ficha del producto
+            </button>
+          }
           <p>Presupuesto: Por definir</p>
           @if (product.estado === 'aprobado_tecnico') {
             <sisplan-cambios-participacion [url]="url()" [productoId]="product.id" [producto]="product.nombre"
@@ -120,7 +127,23 @@
           <div class="field"><label for="producto-nombre">Nombre del producto</label>
             <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
           </div>
-          <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">Agregar producto</button>
+          <div class="field"><label for="producto-descripcion">Descripción del producto</label>
+            <textarea id="producto-descripcion" name="descripcion" maxlength="2000" [(ngModel)]="productDescription"></textarea>
+          </div>
+          <div class="field"><label for="producto-principal">Responsable principal</label>
+            <select id="producto-principal" name="principal" [(ngModel)]="productResponsibleKey">
+              <option value="">Sin asignar</option>
+              @for (persona of detail.responsables; track responsibleKey(persona)) {
+                <option [value]="responsibleKey(persona)">{{ persona.sujeto }}</option>
+              }
+            </select>
+          </div>
+          <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">
+            {{ productEditingId ? 'Guardar ficha del producto' : 'Agregar producto' }}
+          </button>
+          @if (productEditingId) {
+            <button type="button" class="button button-secondary" [disabled]="busy()" (click)="clearProduct()">Cancelar edición de la ficha</button>
+          }
         </form>
       }
     </div>

@@ -237,7 +237,7 @@ internal static partial class PoaProgramacionEndpoints
                 JOIN sisplan.poa_producto_version v ON v.id = cp.version_id
             ), producto AS (
                 INSERT INTO sisplan.poa_producto_version(id, poa_id, producto_id, numero, contenido)
-                SELECT @nueva, @id, @producto, b.numero + 1, jsonb_build_object('nombre', b.contenido->>'nombre', 'actividades',
+                SELECT @nueva, @id, @producto, b.numero + 1, b.contenido || jsonb_build_object('actividades',
                     (SELECT jsonb_agg(to_jsonb(a) || jsonb_build_object('nombre', p.nombre, 'meta', p.meta::numeric, 'unidad', p.unidad,
                         'responsable_emisor', p.responsable->>'emisor', 'responsable_sujeto', p.responsable->>'sujeto',
                         'fecha_inicio', p.inicio, 'fecha_fin', p.fin, 'meses', p.meses, 'regla', p.regla) ORDER BY a.id)

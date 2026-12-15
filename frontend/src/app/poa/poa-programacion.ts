@@ -36,6 +36,15 @@ interface Actividad {
   tareas: string | null;
 }
 
+interface Producto {
+  id: string;
+  nombre: string;
+  estado: string;
+  versionId: string | null;
+  descripcion: string | null;
+  responsablePrincipal: Responsable | null;
+}
+
 interface Programacion {
   plan: {
     anio: number;
@@ -46,7 +55,7 @@ interface Programacion {
     dependenciaId: string | null;
     presupuestoReferencia: string | null;
   };
-  productos: { id: string; nombre: string; estado: string; versionId: string | null }[];
+  productos: Producto[];
   actividades: Actividad[];
   responsables: Responsable[];
   composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string}[];
@@ -137,6 +146,9 @@ export class PoaProgramacion {
   private savedActivity = this.emptyActivity();
   areaId = '';
   productName = '';
+  productDescription = '';
+  productResponsibleKey = '';
+  productEditingId = '';
   reason = '';
   activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
 
@@ -202,7 +214,8 @@ export class PoaProgramacion {
         this.error.set('');
         this.message.set('');
         this.savedAreaId = this.areaId = '';
-        this.productName = this.reason = '';
+        this.clearProduct();
+        this.reason = '';
         this.clearActivity();
       }
       this.loading.set(true);
@@ -275,7 +288,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return this.areaId !== this.savedAreaId || !!this.productName || !!this.reason ||
+    return this.areaId !== this.savedAreaId || !!this.productName || !!this.productDescription || !!this.productResponsibleKey || !!this.reason ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 
@@ -289,13 +302,27 @@ export class PoaProgramacion {
     );
   }
 
+  editProduct(producto: Producto) {
+    this.productEditingId = producto.id;
+    this.productName = producto.nombre;
+    this.productDescription = producto.descripcion ?? '';
+    this.productResponsibleKey = producto.responsablePrincipal ? this.responsibleKey(producto.responsablePrincipal) : '';
+  }
+
+  clearProduct() {
+    this.productEditingId = this.productName = this.productDescription = this.productResponsibleKey = '';
+  }
+
   saveProduct() {
     if (!this.editable() || this.busy() || !this.productName.trim()) return;
-    this.write(
-      this.http.post(`${this.url()}/productos`, { nombre: this.productName }, this.headers()),
-      'Producto agregado.',
-      () => (this.productName = ''),
-    );
+    const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === this.productResponsibleKey);
+    if (this.productResponsibleKey && !responsable) return;
+    const ficha = { nombre: this.productName, descripcion: this.productDescription, responsablePrincipal: responsable ?? null };
+    const url = `${this.url()}/productos`;
+    const request = this.productEditingId
+      ? this.http.put(`${url}/${this.productEditingId}`, ficha, this.headers())
+      : this.http.post(url, ficha, this.headers());
+    this.write(request, 'Ficha del producto guardada.', () => this.clearProduct());
   }
 
   editActivity({ responsable, ...activity }: Actividad) {

@@ -91,6 +91,14 @@ def test_poa(api, base, tokens):
         assert found["actividades"][0]["meta"] == "2.4500"
         assert found["actividades"][0]["meses"] == ["0", None, "2.45"] + [None] * 9
 
+        ficha_producto = path + '/productos/' + product['id']
+        ficha = {'nombre': product['nombre'], 'descripcion': 'Programa de formación',
+                 'responsablePrincipal': data['responsables'][0]}
+        api(actor, ficha_producto, 422, 'PUT', dict(ficha, responsablePrincipal=invalid), tag)
+        ficha_guardada, h = api(actor, ficha_producto, 200, 'PUT', ficha, tag)
+        assert ficha_guardada['descripcion'] == ficha['descripcion']
+        assert ficha_guardada['responsablePrincipal'] == ficha['responsablePrincipal']
+        tag = h['ETag']
         flujo = path + '/productos/' + product['id'] + '/transiciones'
         def decidir(accion, quien, revision, motivo=None, status=200):
             return api(quien, flujo, status, 'POST', {'accion':accion,'motivo':motivo},revision)[1].get('ETag')
@@ -100,6 +108,7 @@ def test_poa(api, base, tokens):
         _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida', indicadorOperativo='Talleres impartidos',
                                                           medioVerificacion='Acta', tareas='Convocar\nImpartir'),tag)
         tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
+        api(actor, ficha_producto, 409, 'PUT', ficha, tag)
         detalle, _ = api('03', path + '/programacion', 200)
         version = next(p['versionId'] for p in detalle['productos'] if p['id'] == product['id'])
         seleccion = {'accion': 'enviar', 'versiones': [version]}

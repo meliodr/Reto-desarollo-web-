@@ -100,7 +100,7 @@ type Action = keyof typeof actions;
 @Component({
   imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
-  styleUrl: '../plan-detail.css',
+  styleUrls: ['../plan-detail.css', './poa-programacion.css'],
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class PoaProgramacion {

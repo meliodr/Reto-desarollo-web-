@@ -84,10 +84,10 @@ matrices y SQL de la aceptación aislada no se sustituyen por capturas simuladas
 | RF-058 Consultas e informes | Parcial | `poa-informe.ts`, API `GET /poas/informe`, `tests/informe_poa_srs.py`, `poa-informe.spec.ts`, `poa-ejecucion.ts`, `pei-seguimiento.ts` | Pantalla de informe vigente con año, trimestre, área, producto, responsable, eje y cumplimiento. Falta integrar la consulta histórica por versión y estado y certificar todas las agrupaciones estratégicas. |
 | RF-059 Recuperación tras desconexión | Parcial | `pei-form.ts`, `poa/mis-actividades.ts`, `poa-programacion.ts` | Solicitudes con ventana vencida y demás formularios POA. |
 | RF-060 PEI sucesor | Hecho | `backend/PeiSucesion.cs`, `tests/f1_publicacion.py` | — |
-| RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `PoaExcelAlineacion.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py` | Implementada la carga POA vinculada con selección explícita de eje y objetivo opcional. Pendiente del recorrido HTTP real del bloque; falta certificar el alta coordinada de ambos planes. |
-| RF-062 Validación previa | Parcial | idem, `revision-excel-poa.ts`, `PoaAlineacion.cs` | La carga integrada exige referencias válidas y una constancia de Planificación si el eje original difiere; pendiente de su prueba HTTP en Actions antes del merge. |
+| RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `PoaExcelAlineacion.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py` | Carga POA vinculada con selección explícita de eje y objetivo opcional, verificada por HTTP real en Actions `49485393724` (PR #23). Falta certificar el alta coordinada de ambos planes. |
+| RF-062 Validación previa | Parcial | idem, `revision-excel-poa.ts`, `PoaAlineacion.cs` | La carga integrada exige referencias válidas y constancia de Planificación si el eje original difiere; la atomicidad y conservación del origen pasaron en Actions `49485393724`. Falta certificar todas las correspondencias institucionales de las matrices reales. |
 
-**Resumen:** 26 hechos, 36 parciales y ningún faltante.
+**Resumen de la matriz actualizada:** 27 hechos, 35 parciales y ningún faltante. Los estados no sustituyen la aceptación integral.
 
 ## Requisitos no funcionales
 

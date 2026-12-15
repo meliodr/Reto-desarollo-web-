@@ -1,6 +1,6 @@
 # SISPLAN · Frontend del primer incremento
 
-Aplicación Angular 22 para formular y publicar el PEI, registrar ejes, objetivos e indicadores y crear y consultar los POA independientes o vinculados con presupuesto de referencia opcional. El acceso a PEI, POA y auditoría requiere una sesión institucional de Keycloak y una membresía activa. [Alcance vigente](../docs/plan-sisplan/10-ADAPTACION-SRS-V2.md).
+Aplicación Angular 22 para formular y publicar el PEI, registrar ejes, objetivos e indicadores y gestionar POA independientes o vinculados. El presupuesto es «Por definir» y no admite montos. El acceso a PEI, POA y auditoría requiere una sesión institucional de Keycloak y una membresía activa. [Alcance vigente y guía del equipo](../docs/EQUIPO-SRS-V1.md).
 
 ## Ejecución local
 
@@ -35,7 +35,7 @@ Las pruebas Vitest verifican el contrato HTTP, la preservación de ETag/If-Match
 - Un resultado incierto de red bloquea el reenvío inmediato y pide comprobar el registro para evitar duplicados.
 - Regla provisional alineada con la API: ordinario de 4 años calendario inclusivos, extraordinario de 5. Nombre de 3–200 caracteres; misión, visión y valores requeridos, hasta 4.000 caracteres cada uno.
 - Formularios con labels, errores enlazados, foco en el resumen, avisos de cambios sin guardar y layout responsivo. Es una base accesible, no una certificación WCAG.
-- En `/poas` se puede dejar vacío el presupuesto o indicar un estimado en RD$ con coma o punto decimal. El listado muestra «Sin registrar» si no se indicó un valor.
+- En `/poas` el texto presupuestario es fijo: «Por definir». No se capturan ni envían montos.
 - Tipografías locales de Fontsource, con licencia OFL en sus paquetes; no se requieren Google Fonts ni otros servicios externos en ejecución.
 
 Los archivos de `src/app/pei/` concentran este dominio. `pei-api.ts` contiene los DTO y cliente HTTP; `pei-validation.ts` las validaciones locales; `pei-list` y `pei-form` las pantallas. Los estilos institucionales son compartidos en `src/styles.css`.

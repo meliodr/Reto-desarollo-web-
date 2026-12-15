@@ -22,9 +22,11 @@ internal static partial class PoaProgramacionEndpoints
                 INSERT INTO sisplan.poa_composicion_producto(institucion_id,composicion_id,producto_id,version_id)
                 SELECT v.institucion_id,@composition,v.producto_id,v.id FROM sisplan.poa_producto_version v JOIN sisplan.poa_producto_flujo f
                     ON f.producto_id=v.producto_id AND f.poa_id=v.poa_id AND f.estado='aprobado_tecnico'
-                WHERE v.poa_id=@id AND v.id=ANY(@versions) AND NOT EXISTS (SELECT FROM sisplan.poa_producto_version n WHERE n.producto_id=v.producto_id AND n.numero>v.numero)
+                JOIN sisplan.poa_producto p ON (p.institucion_id,p.poa_id,p.id)=(v.institucion_id,v.poa_id,v.producto_id)
+                WHERE v.poa_id=@id AND p.dependencia_id=@area AND v.id=ANY(@versions)
+                  AND NOT EXISTS (SELECT FROM sisplan.poa_producto_version n WHERE n.producto_id=v.producto_id AND n.numero>v.numero)
                 """;
-            return await cmd.ExecuteNonQueryAsync(ct)==versions.Length ? null : Conflict("La selección incluye una versión que no está disponible para este POA.");
+            return await cmd.ExecuteNonQueryAsync(ct)==versions.Length ? null : Conflict("La selección incluye una versión que no está disponible para la dependencia de esta composición.");
         }
         if (action=="aprobar_area" || action is "devolver" or "rechazar") {
             cmd.CommandText="UPDATE sisplan.poa_composicion_area SET estado=@estado, decision=@reason, revision=revision+1 WHERE poa_id=@id AND estado=@previo";

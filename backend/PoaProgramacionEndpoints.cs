@@ -15,7 +15,7 @@ internal static partial class PoaProgramacionEndpoints
 
     private sealed record Responsable(string Emisor, string Sujeto);
     private sealed record Producto(Guid Id, string Nombre, string Estado = "borrador", Guid? VersionId = null,
-        string? Descripcion = null, Responsable? ResponsablePrincipal = null);
+        string? Descripcion = null, Responsable? ResponsablePrincipal = null, Guid? DependenciaId = null);
     private sealed record Actividad(Guid Id, Guid ProductoId, string Nombre, string Meta, string Unidad,
         Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla, bool Excluida = false,
         string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
@@ -105,7 +105,7 @@ internal static partial class PoaProgramacionEndpoints
             return MissingPlan();
 
         const string sql = """
-            SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1), p.descripcion, p.responsable_principal_emisor, p.responsable_principal_sujeto FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
+            SELECT p.id, p.nombre, coalesce(f.estado,'borrador'), (SELECT v.id FROM sisplan.poa_producto_version v WHERE v.producto_id=p.id ORDER BY v.numero DESC LIMIT 1), p.descripcion, p.responsable_principal_emisor, p.responsable_principal_sujeto, p.dependencia_id FROM sisplan.poa_producto p LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=p.id AND f.poa_id=p.poa_id WHERE p.poa_id=@id ORDER BY p.nombre, p.id;
             -- RF-031: con versión oficial, la actividad se muestra como rige en ella; si la versión la excluyó, se marca.
             SELECT a.id, a.producto_id, coalesce(o.item->>'nombre', a.nombre), coalesce((o.item->>'meta')::numeric, a.meta),
                    coalesce(o.item->>'unidad', a.unidad), coalesce(o.item->>'responsable_emisor', a.responsable_emisor),
@@ -150,7 +150,8 @@ internal static partial class PoaProgramacionEndpoints
         {
             while (await reader.ReadAsync(ct))
                 productos.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetGuid(3), reader.IsDBNull(4) ? null : reader.GetString(4),
-                    reader.IsDBNull(5) ? null : new Responsable(reader.GetString(5), reader.GetString(6))));
+                    reader.IsDBNull(5) ? null : new Responsable(reader.GetString(5), reader.GetString(6)),
+                    reader.IsDBNull(7) ? null : reader.GetGuid(7)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 actividades.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
@@ -224,7 +225,10 @@ internal static partial class PoaProgramacionEndpoints
         var updated = plan;
         if (plan.DependenciaId != input.DependenciaId)
         {
-            command.CommandText = "UPDATE sisplan.poa SET dependencia_id=@area, revision=revision+1 WHERE id=@id";
+            command.CommandText = """
+                UPDATE sisplan.poa SET dependencia_id=@area, revision=revision+1 WHERE id=@id;
+                UPDATE sisplan.poa_producto SET dependencia_id=@area WHERE poa_id=@id AND dependencia_id IS DISTINCT FROM @area;
+                """;
             await command.ExecuteNonQueryAsync(ct);
             updated = plan with { DependenciaId = input.DependenciaId, Revision = plan.Revision + 1 };
         }
@@ -265,10 +269,18 @@ internal static partial class PoaProgramacionEndpoints
         await using var command = new NpgsqlCommand { Connection = source.Conexion, Transaction = transaction };
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("producto", productId);
+        var area = plan.DependenciaId;
+        if (producto is not null)
+        {
+            command.CommandText = "SELECT dependencia_id FROM sisplan.poa_producto WHERE id=@producto AND poa_id=@id";
+            var actual = await command.ExecuteScalarAsync(ct);
+            if (actual is null) return Results.NotFound();
+            area = actual is Guid dependencia ? dependencia : null;
+        }
+        command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)area ?? DBNull.Value);
         if (principal is not null)
         {
             command.CommandText = "SELECT EXISTS(SELECT FROM sisplan.responsables_poa(@area) WHERE emisor=@emisor AND sujeto=@sujeto)";
-            command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
             command.Parameters.AddWithValue("emisor", principal.Emisor);
             command.Parameters.AddWithValue("sujeto", principal.Sujeto);
             if (await command.ExecuteScalarAsync(ct) is not true)
@@ -283,8 +295,8 @@ internal static partial class PoaProgramacionEndpoints
         command.Parameters.AddWithValue("nombre", name);
         command.Parameters.AddWithValue("descripcion", NpgsqlDbType.Text, string.IsNullOrEmpty(descripcion) ? DBNull.Value : descripcion);
         command.CommandText = producto is null ? """
-            INSERT INTO sisplan.poa_producto(id, poa_id, nombre, descripcion, responsable_principal_emisor, responsable_principal_sujeto)
-            VALUES (@producto, @id, @nombre, @descripcion, @emisor, @sujeto)
+            INSERT INTO sisplan.poa_producto(id, poa_id, nombre, descripcion, responsable_principal_emisor, responsable_principal_sujeto, dependencia_id)
+            VALUES (@producto, @id, @nombre, @descripcion, @emisor, @sujeto, @area)
             RETURNING 'borrador'::text
             """ : """
             UPDATE sisplan.poa_producto p SET nombre=@nombre, descripcion=@descripcion,
@@ -298,7 +310,7 @@ internal static partial class PoaProgramacionEndpoints
         await AdvanceAsync(plan, plan.Estado, transaction, ct);
         await transaction.CommitAsync(ct);
         response.Headers.ETag = (plan with { Revision = plan.Revision + 1 }).ETag;
-        return Results.Json(new Producto(productId, name, estado, Descripcion: descripcion, ResponsablePrincipal: principal),
+        return Results.Json(new Producto(productId, name, estado, Descripcion: descripcion, ResponsablePrincipal: principal, DependenciaId: area),
             statusCode: producto is null ? 201 : 200);
     }
 
@@ -343,11 +355,12 @@ internal static partial class PoaProgramacionEndpoints
         await using var command = new NpgsqlCommand("""
             SELECT EXISTS(SELECT FROM sisplan.poa_producto WHERE id=@producto AND poa_id=@id),
                    EXISTS(SELECT FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND codigo=@unidad),
-                   EXISTS(SELECT FROM sisplan.responsables_poa(@area) WHERE emisor=@emisor AND sujeto=@sujeto);
+                   EXISTS(SELECT FROM sisplan.poa_producto p
+                          CROSS JOIN LATERAL sisplan.responsables_poa(p.dependencia_id) r
+                          WHERE p.id=@producto AND p.poa_id=@id AND r.emisor=@emisor AND r.sujeto=@sujeto);
             """, source.Conexion, transaction);
         command.Parameters.AddWithValue("producto", input.ProductoId);
         command.Parameters.AddWithValue("id", id);
-        command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
         command.Parameters.AddWithValue("unidad", unit);
         command.Parameters.AddWithValue("emisor", responsible.Emisor);
         command.Parameters.AddWithValue("sujeto", responsible.Sujeto);
@@ -359,7 +372,7 @@ internal static partial class PoaProgramacionEndpoints
             if (!reader.GetBoolean(1))
                 return FieldError("unidad", "Elige una unidad de esta institución.");
             if (!reader.GetBoolean(2))
-                return FieldError("responsable", "Elige un responsable activo de la dependencia del POA.");
+                return FieldError("responsable", "Elige un responsable activo de la dependencia del producto.");
         }
 
         command.CommandText = """

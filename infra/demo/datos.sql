@@ -42,12 +42,12 @@ BEGIN
  n:=0;
  FOR fila IN SELECT jsonb_array_elements(:actividades) LOOP
   n:=n+1; prod:=gen_random_uuid(); act:=gen_random_uuid(); pv:=gen_random_uuid();
-  INSERT INTO poa_producto(id,poa_id,nombre) VALUES(prod,op,left(split_part(fila->>'producto',chr(10),1),250));
+  INSERT INTO poa_producto(id,poa_id,nombre,dependencia_id) VALUES(prod,op,left(split_part(fila->>'producto',chr(10),1),250),area);
   INSERT INTO poa_producto_flujo(producto_id,poa_id,estado) VALUES(prod,op,'aprobado_tecnico');
   INSERT INTO poa_actividad(id,poa_id,producto_id,nombre,meta,unidad,responsable_emisor,responsable_sujeto,fecha_inicio,fecha_fin,meses,regla)
   VALUES(act,op,prod,left(coalesce(nullif(fila->>'nombre',''),nullif(trim(split_part(fila->>'producto',chr(10),2)),''),fila->>'producto'),250),
    (SELECT sum(v::numeric) FROM jsonb_array_elements_text(fila->'meses') v),lower(fila->>'unidad'),em,responsable,'2026-01-01',date '2026-12-31'-((n*5)%17),fila->'meses','acumulativa');
-  INSERT INTO poa_producto_version(id,poa_id,producto_id,numero,contenido) SELECT pv,op,prod,1,jsonb_build_object('nombre',p.nombre,'actividades',jsonb_build_array(to_jsonb(a))) FROM poa_producto p JOIN poa_actividad a ON a.producto_id=p.id WHERE p.id=prod;
+  INSERT INTO poa_producto_version(id,poa_id,producto_id,numero,contenido) SELECT pv,op,prod,1,jsonb_build_object('nombre',p.nombre,'dependencia_id',p.dependencia_id,'actividades',jsonb_build_array(to_jsonb(a))) FROM poa_producto p JOIN poa_actividad a ON a.producto_id=p.id WHERE p.id=prod;
   INSERT INTO poa_composicion_producto(institucion_id,composicion_id,producto_id,version_id) VALUES(inst,comp,prod,pv);
  END LOOP;
  INSERT INTO poa_version_oficial(id,poa_id,numero,composiciones) VALUES(oficial,op,1,ARRAY[comp]);

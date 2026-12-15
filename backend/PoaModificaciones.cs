@@ -317,13 +317,14 @@ internal static partial class PoaProgramacionEndpoints
             SELECT actividad_id, periodo, reconocido + reservado FROM sisplan.poa_saldo_mes WHERE poa_id=@id AND producto_id=@producto;
             SELECT DISTINCT actividad_id FROM sisplan.poa_ejecucion WHERE poa_id=@id;
             SELECT codigo FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual();
-            SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
+            SELECT r.emisor, r.sujeto FROM sisplan.poa_producto p
+            CROSS JOIN LATERAL sisplan.responsables_poa(p.dependencia_id) r
+            WHERE p.poa_id=@id AND p.id=@producto;
             SELECT id FROM sisplan.poa_actividad WHERE id = ANY(@ids) AND NOT (poa_id=@id AND producto_id=@producto);
             """, connection, tx);
         command.Parameters.AddWithValue("id", plan.Id);
         command.Parameters.AddWithValue("producto", product);
         command.Parameters.AddWithValue("ventana", window);
-        command.Parameters.AddWithValue("area", NpgsqlDbType.Uuid, (object?)plan.DependenciaId ?? DBNull.Value);
         command.Parameters.AddWithValue("ids", activities.Select(a => a.Id).ToArray());
         Guid baseVersion; Dictionary<Guid, BaseActivity> current = []; bool open, closed;
         var executed = new Dictionary<(Guid, int), decimal>();

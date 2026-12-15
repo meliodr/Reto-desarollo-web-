@@ -77,6 +77,7 @@ def comprobar(api, base, token, pei, eje, objetivo):
     actual, _ = api('04', path + '/programacion', 200)
     assert len(actual['productos']) == len(actual['actividades']) == 2
     assert all(p['estado'] == 'borrador' for p in actual['productos'])
+    assert all(p['dependenciaId'] == AREA_1 for p in actual['productos'])
     assert all(a['meses'][:3] == ['0', None, '1'] for a in actual['actividades'])
     api('04', ruta, 409, 'POST', {'filas': filas}, nueva['ETag'])
     print('RF061/062: Excel integrado revisado con eje y objetivo explícitos; errores en la última fila '

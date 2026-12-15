@@ -175,15 +175,15 @@ def crear_poa_de_area(page: Page, directory: Path | None):
     with page.expect_response(lambda r: r.url == WEB + "/api/v1/poas" and r.request.method == "POST") as alta:
         guardar.click()
     assert alta.value.status == 201
-    registro = alta.value.json()
-    assert (registro["anio"], registro["presupuestoReferencia"], registro["dependenciaId"]) == (2243, None, area)
     assert [envio["anio"] for envio in envios] == [2243]
+    assert envios[0]["dependenciaId"] == area and envios[0].get("presupuestoReferencia") is None
     page.remove_listener("request", registrar)
     if viewport:
         page.set_viewport_size(viewport)
     expect(page.get_by_text("POA 2243 creado.", exact=True)).to_be_visible()
     fila = page.get_by_role("row").filter(has=page.get_by_role("cell", name="2243", exact=True))
     expect(fila.get_by_role("cell", name="Tecnología", exact=True)).to_be_visible()
+    expect(fila.get_by_role("cell", name="Por definir", exact=True)).to_be_visible()
     print("QA-01: el año decimal muestra un aviso, no se envía y permite guardar al corregirlo.", flush=True)
 
 

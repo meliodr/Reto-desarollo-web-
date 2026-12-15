@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Pei, PeiApi, PeiState, peiStateLabels } from './pei-api';
 import { Session } from '../auth/session';
-@Component({ imports: [RouterLink], templateUrl: './pei-list.html' })
+@Component({ imports: [RouterLink], templateUrl: './pei-list.html', styleUrl: './pei-list.css' })
 export class PeiList {
   private readonly api = inject(PeiApi);
   private readonly retry = signal(0);

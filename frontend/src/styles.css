@@ -24,7 +24,12 @@
   --soft: #edeffb;
   --accent: #4941bf;
   --focus: #5044ce;
+  --type-small: 0.8125rem;
+  --type-control: 0.875rem;
+  --control-border: #8c9db5;
+  --radius-control: 0.5rem;
   font-family: 'DM Sans', Arial, sans-serif;
+  line-height: 1.5;
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
@@ -207,8 +212,8 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 24px;
-  margin-bottom: 34px;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.75rem;
 }
 .eyebrow {
   font-size: 9px;
@@ -227,32 +232,34 @@ main {
   border-radius: 1px;
 }
 .page-heading h1 {
-  font-size: clamp(30px, 5vw, 44px);
-  line-height: 1.04;
+  font-size: 2.25rem;
+  line-height: 1.12;
   letter-spacing: -0.035em;
   font-weight: 700;
 }
 .page-heading p {
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: 0.9375rem;
+  line-height: 1.55;
   color: var(--muted);
-  margin-top: 18px;
+  margin-top: 0.55rem;
 }
 .button {
   min-height: 44px;
-  border-radius: 5px;
-  padding: 12px 19px;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  padding: 0.6rem 1rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 13px;
-  font-weight: 550;
-  font-size: 11px;
+  gap: 0.5rem;
+  font-weight: 650;
+  font-size: var(--type-control);
   text-decoration: none;
   border: 1px solid transparent;
   line-height: 1.4;
   transition: background 0.15s;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .button-primary {
   background: var(--blue);
@@ -264,7 +271,7 @@ main {
 .button-secondary {
   background: white;
   color: var(--ink);
-  border-color: #a6b7ca;
+  border-color: var(--control-border);
 }
 .button-secondary:hover {
   background: #e9e9ff;
@@ -292,13 +299,13 @@ main {
   line-height: 1.6;
 }
 .count-label {
-  font-size: 10px;
+  font-size: var(--type-small);
   color: var(--muted);
 }
 .panel {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0.75rem;
   overflow: hidden;
 }
 .list-toolbar {
@@ -322,11 +329,11 @@ main {
 }
 .search-field input {
   width: 100%;
-  border: 1px solid #a6b7ca;
-  border-radius: 5px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
   padding: 12px 14px 12px 38px;
-  min-height: 43px;
-  font-size: 11px;
+  min-height: 44px;
+  font-size: var(--type-control);
   appearance: none;
 }
 .search-field input::placeholder {
@@ -337,17 +344,17 @@ main {
   display: flex;
   gap: 10px;
   align-items: center;
-  font-size: 10px;
+  font-size: var(--type-small);
 }
 .filter-field > span {
   color: var(--muted);
 }
 select {
   padding: 11px 29px 11px 10px;
-  border: 1px solid #a6b7ca;
-  border-radius: 5px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
   min-height: 44px;
-  font-size: 11px;
+  font-size: var(--type-control);
   max-width: 100%;
 }
 .empty-state {
@@ -458,6 +465,8 @@ select {
 }
 .table-scroll {
   overflow: auto;
+  position: relative;
+  max-inline-size: 100%;
 }
 table {
   border-collapse: collapse;
@@ -465,8 +474,8 @@ table {
   text-align: left;
 }
 th {
-  font-size: 8px;
-  letter-spacing: 1px;
+  font-size: var(--type-small);
+  letter-spacing: 0.025em;
   font-weight: 600;
   color: #394d63;
   background: #f4f7fa;
@@ -475,8 +484,8 @@ th {
   white-space: nowrap;
 }
 td {
-  padding: 22px 20px;
-  font-size: 11px;
+  padding: 1rem 1.25rem;
+  font-size: var(--type-control);
   border-bottom: 1px solid #e2e9f1;
   vertical-align: middle;
 }
@@ -506,7 +515,7 @@ tbody tr:hover {
   font-weight: 600;
 }
 .plan-name a {
-  font-size: 12px;
+  font-size: 0.9375rem;
   font-weight: 600;
   text-decoration: none;
   display: inline-block;
@@ -529,7 +538,7 @@ tbody tr:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 9px;
+  font-size: var(--type-small);
   color: #6b572e;
   background: #f5f0df;
   border: 1px solid #e9dfc2;
@@ -550,7 +559,7 @@ tbody tr:hover {
   min-height: 44px;
   padding: 0 5px;
   text-decoration: none;
-  font-size: 11px;
+  font-size: var(--type-control);
 }
 .row-action:hover {
   text-decoration: underline;
@@ -558,7 +567,7 @@ tbody tr:hover {
 .list-bottom {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: var(--type-small);
   color: var(--muted);
   padding: 15px 21px;
   border-top: 1px solid var(--line);
@@ -609,11 +618,11 @@ tbody tr:hover {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 10px;
+  font-size: var(--type-control);
   text-decoration: none;
   color: var(--muted);
-  min-height: 30px;
-  margin-bottom: 20px;
+  min-height: 44px;
+  margin-bottom: 0.75rem;
 }
 .back-link:hover {
   text-decoration: underline;
@@ -664,7 +673,7 @@ tbody tr:hover {
 .field label,
 .type-fieldset legend {
   display: block;
-  font-size: 11px;
+  font-size: var(--type-control);
   font-weight: 600;
   margin-bottom: 9px;
 }
@@ -675,11 +684,11 @@ tbody tr:hover {
 }
 .field input,
 .field textarea {
-  border: 1px solid #8195ab;
-  border-radius: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
   padding: 12px 13px;
   width: 100%;
-  font-size: 12px;
+  font-size: var(--type-control);
   line-height: 1.55;
   min-height: 45px;
   appearance: none;
@@ -691,7 +700,7 @@ tbody tr:hover {
 .field input::placeholder,
 .field textarea::placeholder {
   color: #6d7d73;
-  font-size: 11px;
+  font-size: var(--type-small);
   opacity: 1;
 }
 .field input[aria-invalid='true'],
@@ -926,7 +935,7 @@ tbody tr:hover {
   border-radius: 6px;
   padding: 20px 22px;
   margin-bottom: 24px;
-  font-size: 12px;
+  font-size: var(--type-control);
   line-height: 1.7;
 }
 .notice-success {
@@ -1119,8 +1128,10 @@ tbody tr:hover {
     margin-bottom: 27px;
   }
   .page-heading p {
-    font-size: 12px;
-    margin-top: 14px;
+    margin-top: 0.55rem;
+  }
+  .page-heading h1 {
+    font-size: 1.875rem;
   }
   .page-heading > .button {
     margin-top: 0;
@@ -1137,8 +1148,7 @@ tbody tr:hover {
     font-size: 10px;
   }
   .count-label {
-    font-size: 9px;
-    white-space: nowrap;
+    font-size: var(--type-small);
   }
   .list-toolbar {
     padding: 15px;
@@ -1146,7 +1156,8 @@ tbody tr:hover {
     gap: 12px;
   }
   .search-field {
-    min-width: 180px;
+    min-width: 0;
+    flex-basis: 100%;
   }
   .filter-field {
     flex: 1;
@@ -1162,7 +1173,7 @@ tbody tr:hover {
     font-size: 17px;
   }
   .empty-state p {
-    font-size: 11px;
+    font-size: var(--type-control);
   }
   .principles-grid {
     grid-template-columns: 1fr;
@@ -1222,7 +1233,7 @@ tbody tr:hover {
   }
   .notice {
     padding: 18px;
-    font-size: 11px;
+    font-size: var(--type-control);
   }
   .global-notice {
     gap: 8px;
@@ -1261,7 +1272,7 @@ tbody tr:hover {
     gap: 10px;
   }
   .count-label {
-    font-size: 8px;
+    font-size: var(--type-small);
   }
   .form-actions .button {
     padding: 12px 15px;

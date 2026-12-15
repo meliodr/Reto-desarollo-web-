@@ -11,6 +11,15 @@ Este inventario parte de [AUDITORIA-SRS-V1.md](AUDITORIA-SRS-V1.md) y de [ACEPTA
 
 Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 
+
+**Actualización 15-dic-2026:** el PR #18 (`main` `9a6c4ca`) añadió la validación
+completa de la ficha antes de remitir y pasó los recorridos de API, OIDC y Chromium
+además de Angular. El bloque de informes añade la pantalla y los filtros del POA,
+y corrige la desaparición de actividades sin programación trimestral. La matriz
+original conserva su base histórica; estas actualizaciones no certifican los 62 RF.
+La prueba HTTP del informe se ejecuta en el flujo normal F2 de CI; los casos con
+matrices y SQL de la aceptación aislada no se sustituyen por capturas simuladas.
+
 ## Matriz RF
 
 | Requisito | Estado | Dónde está en el código | Qué falta exactamente |
@@ -32,7 +41,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-015 Cambio estratégico justificado | Hecho | `Migrations/0053_cambio_estrategico.sql`, `backend/PeiCambios.cs`, `FlujoPeiRepository.cs`, `PeiRepository.cs`, `frontend/src/app/pei/pei-versiones.ts`, `tests/cambio_estrategico_srs.py` | — (decisiones del equipo: toda revisión del PEI oficial es un cambio estratégico con justificación, elementos, evidencia, diferencias y efectos en POA; solo pasa a la Máxima Autoridad con la ventana abierta; la Máxima Autoridad aprueba o rechaza en firme; Planificación publica aun tras la ventana y hasta entonces rige la versión anterior). |
 | RF-016 Publicación del PEI | Parcial | `backend/FlujoPeiRepository.cs`, `tests/f1_publicacion.py` | Distinguir «aprobada pendiente» de «oficial» en todos los casos. |
 | RF-017 Evaluación estratégica | Parcial | `backend/SeguimientoPeiEndpoints.cs` | Cierre final con lecciones y riesgos. Evaluaciones de medio término y anual opcionales. |
-| RF-018 Formulación individual | Parcial | `backend/PoaProductoFlujo.cs` (`remitir` por producto), `tests/producto_individual.py` | Campos de captura de la tabla p.6 (indicador operativo, tareas). |
+| RF-018 Formulación individual | Parcial | `backend/PoaValidacionRemision.cs`, `PoaProductoFlujo.cs`, `tests/f2_f3_avance.py`, `tests/poa_excel_confirmacion.py` | Ficha y medio de verificación exigidos antes de remitir, con borrador parcial recuperable. Falta completar el contexto de producto por área dentro del expediente anual común (RF-002/009). |
 | RF-019 Participación inicial | Hecho | `backend/PoaParticipacionPropuesta.cs`, `Migrations/0048_propuesta_participacion.sql`, `0049_cambio_participantes.sql`, `frontend/src/app/poa/poa-participaciones.ts`, `tests/participacion_srs.py` | — (la propuesta declara la unidad de procedencia; si es otra unidad, su Director da la conformidad antes de elevar). |
 | RF-020 Cambio de participantes | Hecho | `backend/PoaCambioParticipantes.cs`, `Migrations/0049_cambio_participantes.sql`, `frontend/src/app/poa/poa-cambios-participacion.ts`, `conformidades-participacion.ts`, `tests/cambio_participantes_srs.py` | — (decisión del equipo: se aplica sobre la versión aprobada vigente, sin nueva versión; una versión posterior obliga a presentar de nuevo). |
 | RF-021 Presupuesto visible | Parcial | `frontend/src/app/poa/poa-list.ts`, `poa-list.spec.ts` | Prueba HTTP de rechazo de montos en el árbol actual. |
@@ -61,7 +70,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-044 Solicitudes oportunas tras el cierre | Parcial | `PoaCorrecciones.cs`, `FlujoPeiRepository.cs` | Reprogramaciones tras el cierre. El cambio estratégico ya exige la ventana de solicitudes (RF-015). |
 | RF-045 Cumplimiento individual | Hecho | `tests/semaforo_srs.py` | — |
 | RF-046 Valores no evaluables | Parcial | `tests/semaforo_srs.py` | Reglas de reducción, máximos y medias. |
-| RF-047 Agregación por tipo de meta | Hecho | `backend/InformePoa.cs` (`GET /poas/informe?anio=&trimestre=`), `frontend/src/app/avance-tablero.ts`, `tests/historial_informe_srs.py` | Documentar la ruta en el contrato; la pantalla del informe va con RF-058. |
+| RF-047 Agregación por tipo de meta | Hecho | `backend/InformePoa.cs`, `frontend/src/app/poa/poa-informe.ts`, `tests/informe_poa_srs.py`, `tests/historial_informe_srs.py`, contrato OpenAPI | Acumulativas por unidad, valor final por corte sin suma, ausencia y cero distinguidos. La aceptación aislada amplía los casos de resultados verificados. |
 | RF-048 Semáforo y acción correctiva | Hecho | `tests/semaforo_srs.py`, `tests/producto_individual.py` | — |
 | RF-049 Consolidación anual | Parcial | `Migrations/0024_cierre_anual.sql`, `tests/producto_individual.py` | Reprogramaciones y regularizaciones posteriores al año. |
 | RF-050 Consulta según responsabilidad | Hecho | `backend/SesionInstitucional.cs`, `AlcancePoa.cs`, `Participacion.cs`, `frontend/src/app/auth/session.ts`, `tests/alcance_srs.py`, `tests/participacion_srs.py` | — (decisión del equipo: Superadministrador y Administrador Institucional no consultan expedientes PEI/POA; el Administrador conserva la bitácora). |
@@ -72,7 +81,7 @@ Este documento no certifica la aceptación. Sirve para ordenar el trabajo.
 | RF-055 Resultado con revisión pendiente | Parcial | `frontend/src/app/poa/poa-ejecucion.ts` | Recorrido del ejemplo de diez actividades. |
 | RF-056 Evidencias pendientes | Parcial | `backend/PoaPendientesCierre.cs` | Intervención específica del aportante. |
 | RF-057 Regularización histórica | Hecho | `tests/producto_individual.py`, `poa-ejecucion.spec.ts` | — |
-| RF-058 Consultas e informes | Parcial | `poa-ejecucion.ts` (filtros y agrupación de cierres), `pei-seguimiento.ts`, API `GET /poas/informe` | Pantalla Angular del informe por área e institución sobre la API de RF-047. |
+| RF-058 Consultas e informes | Parcial | `poa-informe.ts`, API `GET /poas/informe`, `tests/informe_poa_srs.py`, `poa-informe.spec.ts`, `poa-ejecucion.ts`, `pei-seguimiento.ts` | Pantalla de informe vigente con año, trimestre, área, producto, responsable, eje y cumplimiento. Falta integrar la consulta histórica por versión y estado y certificar todas las agrupaciones estratégicas. |
 | RF-059 Recuperación tras desconexión | Parcial | `pei-form.ts`, `poa/mis-actividades.ts`, `poa-programacion.ts` | Solicitudes con ventana vencida y demás formularios POA. |
 | RF-060 PEI sucesor | Hecho | `backend/PeiSucesion.cs`, `tests/f1_publicacion.py` | — |
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py` | Carga integrada PEI+POA. |

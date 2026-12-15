@@ -181,6 +181,9 @@ def test_poa(api, base, tokens):
         assert saved["historial"][5]["motivo"] == "Verificar el objetivo operativo."
         listed = next(row for row in api("07", "/poas", 200)[0] if row["id"] == poa["id"])
         assert listed["presupuestoReferencia"] is None and listed["estado"] == "publicado"
+        if year == 2312:
+            from informe_poa_srs import comprobar as comprobar_informe
+            comprobar_informe(api, year, product['id'], activity_path.rsplit('/', 1)[-1], activity['responsable']['sujeto'])
         if year==2315 and os.environ.get('SISPLAN_CI_INTERNA')=='1':
             from involucrado_srs import comprobar as comprobar_involucrado
             comprobar_involucrado(api,path,activity_path.rsplit('/',1)[1],version)

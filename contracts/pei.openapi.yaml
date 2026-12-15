@@ -694,6 +694,37 @@ paths:
                     accion: { type: string }
                     detalle: { type: string }
                     ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
+  /poas/informe:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar resultados del POA por área e institución (RF-046, RF-047 y RF-058)
+      description: >-
+        Usa la composición oficial vigente y aplica RLS también a detalle, filtros y totales.
+        Conserva las actividades sin programación del período como No aplica, distinguiéndolas
+        de una meta explícita cero. Acumula solo aportes comparables en la misma unidad; las
+        metas de valor final usan el último corte programado del período y no se suman entre sí.
+        El consolidado se calcula después de filtrar, sin promedio global ni tope al sobrecumplimiento.
+        El eje es el vínculo estratégico vigente, si el módulo PEI está habilitado. No sustituye
+        los cierres históricos originales y sus regularizaciones, consultables en el expediente.
+      parameters:
+        - { name: anio, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 9999 } }
+        - { name: trimestre, in: query, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: dependenciaId, in: query, schema: { type: string, format: uuid } }
+        - { name: productoId, in: query, schema: { type: string, format: uuid } }
+        - { name: responsable, in: query, schema: { type: string, maxLength: 255 }, description: Identificador del responsable de seguimiento. }
+        - { name: ejeId, in: query, schema: { type: string, format: uuid } }
+        - { name: semaforo, in: query, schema: { enum: [verde, amarillo, rojo, no_aplica] } }
+      responses:
+        '200':
+          description: Resultados autorizados o lista vacía si no hay composición oficial visible para los filtros
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InformePoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
   /poas:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1454,6 +1485,75 @@ components:
       properties:
         emisor: { type: string }
         sujeto: { type: string }
+    InformePoa:
+      type: object
+      required: [anio, trimestre, desde, hasta, areas, institucion]
+      properties:
+        anio: { type: integer }
+        trimestre: { type: [integer, 'null'] }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        areas:
+          type: array
+          items:
+            type: object
+            required: [dependenciaId, area, grupos]
+            properties:
+              dependenciaId: { type: string, format: uuid }
+              area: { type: string }
+              grupos: { type: array, items: { $ref: '#/components/schemas/GrupoInformePoa' } }
+        institucion:
+          type: object
+          required: [grupos]
+          properties:
+            grupos: { type: array, items: { $ref: '#/components/schemas/GrupoInformePoa' } }
+    GrupoInformePoa:
+      type: object
+      required: [unidad, regla, actividades, distribucion, totales, resultados]
+      properties:
+        unidad: { type: string }
+        regla: { enum: [acumulativa, valor_final] }
+        actividades: { type: integer, minimum: 0 }
+        distribucion:
+          type: object
+          required: [verde, amarillo, rojo, noAplica]
+          properties:
+            verde: { type: integer, minimum: 0 }
+            amarillo: { type: integer, minimum: 0 }
+            rojo: { type: integer, minimum: 0 }
+            noAplica: { type: integer, minimum: 0 }
+        totales:
+          type: [object, 'null']
+          description: Nulo para valor_final; solo se suman aportes acumulativos de la misma unidad.
+          properties:
+            programado: { type: number }
+            declarado: { type: number }
+            verificado: { type: number }
+            cumplimiento: { type: [number, 'null'] }
+        resultados:
+          type: [array, 'null']
+          description: Detalle en los grupos de área; nulo en el consolidado institucional para evitar duplicarlo.
+          items: { $ref: '#/components/schemas/ResultadoInformePoa' }
+    ResultadoInformePoa:
+      type: object
+      required: [poaId, productoId, producto, actividadId, actividad, responsable, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion]
+      properties:
+        poaId: { type: string, format: uuid }
+        productoId: { type: string, format: uuid }
+        producto: { type: string }
+        actividadId: { type: string, format: uuid }
+        actividad: { type: string }
+        responsable: { type: string }
+        ejeId: { type: [string, 'null'], format: uuid }
+        eje: { type: [string, 'null'] }
+        programado: { type: [number, 'null'] }
+        declarado: { type: [number, 'null'] }
+        verificado: { type: [number, 'null'] }
+        cumplimiento: { type: [number, 'null'] }
+        semaforo: { enum: [verde, amarillo, rojo, no_aplica] }
+        sinProgramacion: { type: boolean }
+        metaCero: { type: boolean }
+        sinDeclaracion: { type: boolean }
     FichaProductoPoa:
       type: object
       required: [nombre]

@@ -83,7 +83,7 @@ def comprobar_informe(api):
         return [valores.get(f'm{n}') for n in range(1, 13)]
     actividades = {
         't1': ('Talleres de inducción', 'unidad', 'acumulativa', '4', meses(m1='2', m2='2')),
-        't2': ('Talleres de seguridad', 'unidad', 'acumulativa', '3', meses(m1='1', m3='2')),
+        't2': ('Talleres de seguridad', 'unidad', 'acumulativa', '3', meses(m1='1', m3='2', m4='0')),
         'p1': ('Personas capacitadas', 'expediente', 'acumulativa', '10', meses(m2='10')),
         'c1': ('Cobertura de red', 'porcentaje', 'valor_final', '80', meses(m1='50', m3='80')),
         'c2': ('Disponibilidad de servicios', 'porcentaje', 'valor_final', '99', meses(m3='99')),
@@ -153,8 +153,30 @@ def comprobar_informe(api):
     # El año completo agrega los mismos datos porque solo hay programación en el primer trimestre.
     anual, _ = api('07', informe + f'?anio={ANIO_INFORME}', 200)
     assert anual['institucion'] == data['institucion']
+    # RF046: conservar las cinco actividades aunque no tengan metas en el trimestre.
+    segundo, _ = api('03', informe + f'?anio={ANIO_INFORME}&trimestre=2', 200)
+    no_evaluables = {r['actividadId']: r for a in segundo['areas'] for g in a['grupos'] for r in g['resultados']}
+    assert set(no_evaluables) == set(ids.values())
+    assert all(r['semaforo'] == 'no_aplica' and r['cumplimiento'] is None for r in no_evaluables.values())
+    assert no_evaluables[ids['t2']]['programado'] == 0 and no_evaluables[ids['t2']]['metaCero']
+    assert not no_evaluables[ids['t2']]['sinProgramacion']
+    assert no_evaluables[ids['t1']]['programado'] is None and no_evaluables[ids['t1']]['sinProgramacion']
+    assert all(sum(g['distribucion'].values()) == g['actividades'] for a in segundo['areas'] for g in a['grupos'])
+    # Los filtros se aplican al detalle y a los mismos totales; una selección ajena no amplía el ámbito.
+    rojos, _ = api('03', informe + f'?anio={ANIO_INFORME}&trimestre=1&semaforo=rojo', 200)
+    assert {r['actividadId'] for a in rojos['areas'] for g in a['grupos'] for r in g['resultados']} == {ids['t1'], ids['t2'], ids['c2']}
+    assert sum(g['actividades'] for g in rojos['institucion']['grupos']) == 3
+    for filtro in [f'productoId={uuid4()}', f'dependenciaId={uuid4()}', 'responsable=cuenta-ajena', f'ejeId={uuid4()}']:
+        vacio, _ = api('03', informe + f'?anio={ANIO_INFORME}&{filtro}', 200)
+        assert vacio['areas'] == [] and vacio['institucion']['grupos'] == []
+    filtrado, _ = api('03', informe + f'?anio={ANIO_INFORME}&productoId={producto["id"]}&responsable={resp["sujeto"]}', 200)
+    assert filtrado['institucion'] == anual['institucion']
+    api('03', informe + f'?anio={ANIO_INFORME}&semaforo=inventado', 422)
+    assert api('03', informe + '?anio=9999&trimestre=4', 200)[0]['hasta'] == '9999-12-31'
     # El alcance lo fija la RLS: otra área no ve este POA.
     ajeno, _ = api('12', informe + f'?anio={ANIO_INFORME}', 200)
     assert all(a['dependenciaId'] != AREA_1 for a in ajeno['areas']) and ajeno['institucion']['grupos'] == []
+    ajeno_filtrado, _ = api('12', informe + f'?anio={ANIO_INFORME}&dependenciaId={AREA_1}', 200)
+    assert ajeno_filtrado['areas'] == [] and ajeno_filtrado['institucion']['grupos'] == []
     print('RF047: informe por área e institución agrupado por unidad y regla, acumulativas sumadas, valor final por corte '
           'sin sumar, distribución por semáforo sin promedio global y alcance por RLS.')

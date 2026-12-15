@@ -1,5 +1,26 @@
 # Traspaso de `feat/completar-gaps`
 
+## Continuación del 15-dic-2026 · informes del POA
+
+`/poas/informe` ofrece una pantalla con año, trimestre, área, producto, responsable,
+eje y semáforo. Los filtros se aplican en la API antes de calcular los totales.
+Se conservan todas las actividades oficiales del período: sin programación y
+meta explícita cero aparecen como «No aplica» con indicadores diferentes.
+El valor final usa el último mes programado del período. Una meta positiva sin
+declaración conserva esa ausencia y muestra cero verificado. Los cierres
+originales y las regularizaciones siguen consultándose por separado en el expediente.
+
+La prueba HTTP `tests/informe_poa_srs.py` se ejecuta en el flujo normal F2 de
+GitHub Actions y no requiere SQL adicional. `historial_informe_srs.py` amplía el
+caso de cinco actividades con cero explícito y ausencia en T2 en la aceptación
+aislada. Tres pruebas Angular cubren filtros, error, cancelación y cambio de
+institución. La revisión visual en Chromium a 390, 1280 y 1440 px usa datos
+simulados: verifica legibilidad y ausencia de desbordamiento, no cálculos ni acceso.
+
+Pendiente de este frente: unificar la consulta histórica con filtros adicionales
+por versión y estado, ampliar recuperación de borradores y confirmar la carga
+integrada. No se considera terminado el proyecto por incorporar esta pantalla.
+
 ## Continuación del 15-dic-2026 · validación de remisión
 
 Tras los PR #13–#17, `PoaValidacionRemision.cs` comprueba la descripción y el

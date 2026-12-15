@@ -61,6 +61,12 @@ export const routes: Routes = [
     canDeactivate: [pendingChangesGuard],
   },
   {
+    path: 'poas/informe',
+    canActivate: [allow(s => s.poa())],
+    title: 'Informe del POA · SISPLAN',
+    loadComponent: () => import('./poa/poa-informe').then(m => m.PoaInforme),
+  },
+  {
     path: 'poas/pendientes-de-cierre',
     canActivate: [allow(s => s.poa() && s.active()?.rol === 'DirectorPlanificacion')],
     title: 'Evidencias pendientes · SISPLAN',

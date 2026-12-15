@@ -1,0 +1,110 @@
+import { DecimalPipe } from '@angular/common';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Subscription, takeUntil } from 'rxjs';
+import { Session } from '../auth/session';
+
+export interface ResultadoInforme {
+  poaId: string; productoId: string; producto: string; actividadId: string; actividad: string;
+  responsable: string; ejeId: string | null; eje: string | null;
+  programado: number | null; declarado: number | null; verificado: number | null;
+  cumplimiento: number | null; semaforo: string;
+  sinProgramacion: boolean; metaCero: boolean; sinDeclaracion: boolean;
+}
+interface Totales { programado: number; declarado: number; verificado: number; cumplimiento: number | null; }
+interface GrupoInforme {
+  unidad: string; regla: string; actividades: number;
+  distribucion: { verde: number; amarillo: number; rojo: number; noAplica: number };
+  totales: Totales | null; resultados: ResultadoInforme[] | null;
+}
+export interface InformePoa {
+  anio: number; trimestre: number | null; desde: string; hasta: string;
+  areas: { dependenciaId: string; area: string; grupos: GrupoInforme[] }[];
+  institucion: { grupos: GrupoInforme[] };
+}
+
+@Component({
+  imports: [FormsModule, RouterLink, DecimalPipe],
+  templateUrl: './poa-informe.html',
+  styleUrl: './poa-informe.css',
+})
+export class PoaInforme {
+  private readonly http = inject(HttpClient);
+  private readonly destroy = inject(DestroyRef);
+  readonly session = inject(Session);
+  readonly data = signal<InformePoa | null>(null);
+  readonly opciones = signal<InformePoa | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly labels: Record<string, string> = { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', no_aplica: 'No aplica' };
+  anio: number | null = new Date().getFullYear();
+  trimestre = '';
+  area = '';
+  producto = '';
+  responsable = '';
+  eje = '';
+  semaforo = '';
+  private request?: Subscription;
+  private contexto = '';
+  private periodoOpciones = '';
+  readonly filas = computed(() => this.data()?.areas.flatMap(a => a.grupos.flatMap(g => g.resultados ?? [])) ?? []);
+  private readonly filasOpciones = computed(() => this.opciones()?.areas.flatMap(a => a.grupos.flatMap(g => g.resultados ?? [])) ?? []);
+  readonly productos = computed(() => [...new Map(this.filasOpciones().map(r => [r.productoId, r.producto])).entries()]);
+  readonly responsables = computed(() => [...new Set(this.filasOpciones().map(r => r.responsable))].sort());
+  readonly ejes = computed(() => [...new Map(this.filasOpciones().filter(r => r.ejeId).map(r => [r.ejeId!, r.eje ?? 'Eje vinculado'])).entries()]);
+
+  constructor() {
+    this.session.contextChanged.pipe(takeUntilDestroyed()).subscribe(() => this.limpiarContexto());
+    effect(() => {
+      const activa = this.session.active();
+      const permitido = this.session.poa();
+      untracked(() => {
+        if (!permitido || !activa) { this.limpiarContexto(); return; }
+        const contexto = JSON.stringify([activa.id, activa.rol, activa.dependenciaId]);
+        if (contexto !== this.contexto) {
+          this.limpiarContexto(); this.contexto = contexto; this.consultar();
+        }
+      });
+    });
+  }
+
+  consultar() {
+    this.request?.unsubscribe();
+    this.error.set(''); this.data.set(null);
+    if (!this.session.poa()) return;
+    if (this.anio === null || !Number.isInteger(this.anio) || this.anio < 1 || this.anio > 9999) {
+      this.loading.set(false); this.error.set('Indica un año entero entre 1 y 9999.'); return;
+    }
+    const periodo = JSON.stringify([this.anio, this.trimestre]);
+    const nuevasOpciones = periodo !== this.periodoOpciones;
+    if (nuevasOpciones) this.limpiarFiltros();
+    let params = new HttpParams().set('anio', this.anio);
+    for (const [key, value] of Object.entries({ trimestre: this.trimestre, dependenciaId: this.area, productoId: this.producto,
+      responsable: this.responsable, ejeId: this.eje, semaforo: this.semaforo })) {
+      if (value) params = params.set(key, value);
+    }
+    this.loading.set(true);
+    this.request = this.http.get<InformePoa>('/api/v1/poas/informe', { params })
+      .pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
+        next: informe => {
+          this.data.set(informe); this.loading.set(false);
+          if (nuevasOpciones) { this.opciones.set(informe); this.periodoOpciones = periodo; }
+        },
+        error: (error: HttpErrorResponse) => {
+          this.loading.set(false);
+          const fields = error.error?.errors as Record<string, string[]> | undefined;
+          this.error.set(Object.values(fields ?? {}).flat().join(' ') || error.error?.title || 'No se pudo consultar el informe. Conservamos los filtros para que puedas reintentar.');
+        },
+      });
+  }
+
+  restablecer() { this.limpiarFiltros(); this.consultar(); }
+  private limpiarFiltros() { this.area = ''; this.producto = ''; this.responsable = ''; this.eje = ''; this.semaforo = ''; }
+  private limpiarContexto() {
+    this.request?.unsubscribe(); this.contexto = ''; this.periodoOpciones = '';
+    this.limpiarFiltros(); this.data.set(null); this.opciones.set(null); this.loading.set(false); this.error.set('');
+  }
+}

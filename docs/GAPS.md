@@ -24,7 +24,7 @@ matrices y SQL de la aceptación aislada no se sustituyen por capturas simuladas
 
 | Requisito | Estado | Dónde está en el código | Qué falta exactamente |
 |---|---|---|---|
-| RF-001 Registro de PEI | Parcial | `backend/Pei.cs`, `PeiRepository.cs`, `tests/pei_smoke.py`, `tests/flujo_smoke.py` | Probar la vigencia de 4/5 años y la independencia total del POA en un mismo recorrido. |
+| RF-001 Registro de PEI | Hecho | `backend/Pei.cs`, `PeiRepository.cs`, `tests/pei_smoke.py`, `tests/flujo_smoke.py` | `tests/registro_pei_srs.py` verifica por HTTP cuatro/cinco años, rechazos sin alta parcial, estrategia estructurada, borradores e independencia con POA deshabilitado. PASS en Actions `49556958603`; alcance y evidencia en [RF-001](auditoria/RF-001.md). |
 | RF-002 Formulación de POA | Parcial | `backend/PoaEndpoints.cs`, `PoaProgramacionEndpoints.cs`, `tests/f2_f3_avance.py` | Probar la captura por el Responsable de Área en el expediente anual único con todos los permisos. |
 | RF-003 Auditor consulta evidencias | Hecho | `backend/AccesoInstitucional.cs`, `tests/producto_individual.py` | Extender la prueba a los expedientes PEI. |
 | RF-004 Alta institucional | Parcial | `backend/InstitucionEndpoints.cs`, `SesionInstitucional.cs`, `tests/f0_organizacion.py` | Suscripción y habilitación de módulos por el Superadministrador sin SQL. |
@@ -87,7 +87,7 @@ matrices y SQL de la aceptación aislada no se sustituyen por capturas simuladas
 | RF-061 Carga desde Excel | Parcial | `MatrizPoaExcel.cs`, `PeiExcelEndpoints.cs`, `PoaExcelAlineacion.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py` | Carga POA vinculada con selección explícita de eje y objetivo opcional, verificada por HTTP real en Actions `49485393724` (PR #23). Falta certificar el alta coordinada de ambos planes. |
 | RF-062 Validación previa | Parcial | idem, `revision-excel-poa.ts`, `PoaAlineacion.cs` | La carga integrada exige referencias válidas y constancia de Planificación si el eje original difiere; la atomicidad y conservación del origen pasaron en Actions `49485393724`. Falta certificar todas las correspondencias institucionales de las matrices reales. |
 
-**Resumen de la matriz actualizada:** 27 hechos, 35 parciales y ningún faltante. Los estados no sustituyen la aceptación integral.
+**Resumen de la matriz actualizada:** 28 hechos, 34 parciales y ningún faltante. Los estados no sustituyen la aceptación integral.
 
 ## Requisitos no funcionales
 

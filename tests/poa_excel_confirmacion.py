@@ -36,3 +36,11 @@ def comprobar(api,path,carga,etag):
     r,h=api('04',ruta,200,'POST',{'filas':filas},etag);assert r['incorporadas']==len(fuente)
     datos,_=api('04',path+'/programacion',200);assert len(datos['productos'])==len(datos['actividades'])==len(fuente);assert all(p['estado']=='borrador' for p in datos['productos']);assert all(a['meses'][:3]==['0',None,'1'] for a in datos['actividades']);assert api('04',path+'/excel',200)[0]['confirmada']
     api('04',ruta,409,'POST',{'filas':filas},h['ETag']);print('Excel: error en última fila revierte todo; correcciones explícitas incorporadas una sola vez, sin aprobar.')
+    producto = datos['productos'][0]
+    errors, _ = api('04', path + '/productos/' + producto['id'] + '/transiciones', 422,
+                    'POST', {'accion': 'remitir'}, h['ETag'])
+    assert {'descripcion', 'responsablePrincipal'} <= set(errors['errors'])
+    assert any(campo.endswith('.medioVerificacion') for campo in errors['errors'])
+    despues, revision = api('04', path + '/programacion', 200)
+    assert revision['ETag'] == h['ETag'] and all(p['estado'] == 'borrador' for p in despues['productos'])
+    print('RF018: la importación conserva la captura parcial, pero no permite remitir fichas incompletas.')

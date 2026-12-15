@@ -93,6 +93,8 @@ def comprobar_informe(api):
         _, h = api('05', path + '/actividades/' + ids[clave], 200, 'PUT', {
             'productoId': producto['id'], 'nombre': nombre, 'meta': meta, 'unidad': unidad, 'regla': regla, 'responsable': resp,
             'inicio': f'{ANIO_INFORME}-01-01', 'fin': f'{ANIO_INFORME}-12-31', 'meses': programa}, tag); tag = h['ETag']
+    from formulacion_srs import completar_ficha
+    tag = completar_ficha(api, path, producto['id'])
     flujo = path + '/productos/' + producto['id'] + '/transiciones'
     for actor, accion in [('05', 'remitir'), ('06', 'elevar'), ('03', 'aprobar_tecnico')]:
         _, h = api(actor, flujo, 200, 'POST', {'accion': accion}, tag); tag = h['ETag']

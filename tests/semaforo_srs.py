@@ -19,6 +19,8 @@ def comprobar_semaforo(api):
         # Una meta real en abril permite programar una actividad sin meta en T1.
         meses=[None if meta is None else str(meta),None,None,'1']+[None]*8
         _,h=api('04',path+'/actividades/'+aid,200,'PUT',dict(productoId=producto['id'],nombre='Indicador '+str(i),regla='acumulativa',meta=str((meta or 0)+1),unidad='unidad',responsable=responsable,inicio='2004-01-01',fin='2004-12-31',meses=meses),h['ETag'])
+    from formulacion_srs import completar_ficha
+    h = {'ETag': completar_ficha(api, path, producto['id'])}
     for actor,accion in [('05','remitir'),('06','elevar'),('03','aprobar_tecnico')]:
         _,h=api(actor,path+'/productos/'+producto['id']+'/transiciones',200,'POST',dict(accion=accion),h['ETag'])
     version=api('04',path+'/programacion',200)[0]['productos'][0]['versionId']

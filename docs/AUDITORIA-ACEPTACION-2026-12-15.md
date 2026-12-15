@@ -10,7 +10,7 @@ Para cerrar cada fila: rol e institución, datos iniciales, pasos, esperado, obs
 
 | RF y criterio | Estado declarado | Evidencia a revisar | Pendiente declarado | QA individual en esta revisión |
 |---|---|---|---|---|
-| RF-001 Registro de PEI | Parcial | `backend/Pei.cs`, `PeiRepository.cs`, `tests/pei_smoke.py`, `tests/flujo_smoke.py` | Probar la vigencia de 4/5 años y la independencia total del POA en un mismo recorrido. | NOT VERIFIED |
+| RF-001 Registro de PEI | Parcial | `backend/Pei.cs`, `PeiRepository.cs`, `tests/registro_pei_srs.py`, `tests/f1_publicacion.py` | Recorrido HTTP específico incorporado a F1 sin módulo POA; resultado de ejecución pendiente. | NOT VERIFIED |
 | RF-002 Formulación de POA | Parcial | `backend/PoaEndpoints.cs`, `PoaProgramacionEndpoints.cs`, `tests/f2_f3_avance.py` | Probar la captura por el Responsable de Área en el expediente anual único con todos los permisos. | NOT VERIFIED |
 | RF-003 Auditor consulta evidencias | Hecho | `backend/AccesoInstitucional.cs`, `tests/producto_individual.py` | Extender la prueba a los expedientes PEI. | NOT VERIFIED |
 | RF-004 Alta institucional | Parcial | `backend/InstitucionEndpoints.cs`, `SesionInstitucional.cs`, `tests/f0_organizacion.py` | Suscripción y habilitación de módulos por el Superadministrador sin SQL. | NOT VERIFIED |

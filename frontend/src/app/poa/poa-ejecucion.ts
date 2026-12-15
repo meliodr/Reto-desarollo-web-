@@ -1,7 +1,7 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '../auth/session';
 import { PoaCorrecciones } from './poa-correcciones';
 import { PoaReprogramaciones } from './poa-reprogramaciones';
@@ -12,9 +12,16 @@ interface Cierre {id:string;periodo:string;resultado?:{actividades:ActividadCerr
 interface Regularizacion {id:string;evidenciaId:string;decision:string;periodoResolucion:string;periodoOrigen:string;periodoCierre:string;diferenciaValor:number;motivo:string;sujeto:string;verificadoOriginal:number;verificadoRegularizado:number}
 interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|null; metaAlDeclarar:number|null; poaVersionId:string|null; productoVersionId:string|null; actividadId: string; periodo: string; valor: number; resultado: string; desviacion: string | null; evidencias: { id: string; version: number; tipo: string; referencia: string; tieneArchivo?:boolean; autorSujeto:string; registradaEn:string; estado: string; observacion: string | null; revisiones?:{estado:string;observacion:string|null;sujeto:string;registradaEn:string}[] }[] }
 @Component({
-  imports: [DatePipe,PoaCorrecciones,PoaReprogramaciones],
+  imports: [RouterLink,DatePipe,PoaCorrecciones,PoaReprogramaciones],
   template: `
+    <a class="back-link" [routerLink]="['/poas', poaId]">← Volver a la programación</a>
     <section class="page-heading"><p class="eyebrow">POA · Ejecución</p><h1>Avances y evidencias</h1><p>Declaraciones, revisión y cierres conservan por separado lo informado y lo verificado.</p></section>
+    <nav class="execution-nav" aria-label="Secciones de ejecución">
+      <button type="button" (click)="irA('historial-ejecucion')"><span>01</span> Avances <strong>{{rows().length}}</strong></button>
+      <button type="button" (click)="irA('cierres-ejecucion')"><span>02</span> Cierres <strong>{{closures().length}}</strong></button>
+      <button type="button" (click)="irA('anual-ejecucion')"><span>03</span> Resultado anual</button>
+      <button type="button" (click)="irA('regularizaciones-ejecucion')"><span>04</span> Regularizaciones <strong>{{regularizations().length}}</strong></button>
+    </nav>
     @if (error()) { <p role="alert" class="notice notice-error">{{ error() }}</p> }
     @if (message()) { <p role="status" class="notice">{{ message() }}</p> }
     @if (canWrite()) { <section class="panel"><h2>Registrar avance</h2><form (submit)="declare($event)">
@@ -24,7 +31,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
       <label>Consecuencias <textarea name="consecuencia" maxlength="2000"></textarea></label>
       <label>Acción correctiva propuesta <textarea name="accionCorrectiva" maxlength="2000"></textarea></label><button class="button button-primary" [disabled]="busy()">Guardar avance</button>
     </form></section> }
-    <section class="panel"><h2>Historial de ejecución</h2>@if (rows().length) { <ul>@for (row of rows(); track row.id) { <li><strong>{{ row.periodo | date:'MMMM y' }} · {{ row.valor }}</strong><p>{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button [disabled]="busy()">Presentar evidencia</button></form>}
+    <section class="panel execution-section" id="historial-ejecucion" aria-labelledby="historial-ejecucion-titulo" tabindex="-1"><h2 id="historial-ejecucion-titulo">Historial de ejecución</h2>@if (rows().length) { <ul>@for (row of rows(); track row.id) { <li><strong>{{ row.periodo | date:'MMMM y' }} · {{ row.valor }}</strong><p>{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button [disabled]="busy()">Presentar evidencia</button></form>}
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
     <details><summary>Planificación al declarar</summary>@if(row.poaVersionId){<p>Versión POA: {{row.poaVersionId}}</p><p>Versión del producto: {{row.productoVersionId}}</p>}@else{<p>El registro histórico no identifica las versiones de origen.</p>}@if(row.metaAlDeclarar!=null){<p>Meta mensual al declarar: {{row.metaAlDeclarar}}</p>}</details>
     @for (item of row.evidencias; track item.id) { <p>Evidencia v{{ item.version }} · {{ item.tipo }} · {{ item.estado }} · {{ item.referencia }} @if(item.observacion){— {{item.observacion}}}</p>
@@ -34,7 +41,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
     @if(item.revisiones?.length){<details><summary>Historial de revisión</summary>@for(h of item.revisiones;track $index){<p>{{h.registradaEn | date:'short'}} · {{h.sujeto}} · {{h.estado}} {{h.observacion}}</p>}</details>}
     @if(puedeRevisar() && !cerrado(row.periodo)){<form aria-label="Revisar evidencia" (submit)="accion($event,'/evidencias/'+item.id+'/revision')"><label>Decisión<select name="estado" #decision (change)="0"><option value="observada">Observar</option><option value="validada">Validar</option></select></label><label>Motivo de la observación<textarea name="observacion" maxlength="1000" [required]="decision.value==='observada'"></textarea></label><button [disabled]="busy()">Guardar revisión</button></form>}
     @if(puedeCerrar()){ @if(cierrePendiente(item.id);as c){<form aria-label="Regularizar evidencia" (submit)="accion($event,'/regularizaciones',{cierreId:c.id,evidenciaId:item.id})"><label>Decisión<select name="decision"><option value="validada">Validar</option><option value="rechazada">Rechazar</option></select></label><label>Período de resolución (primer día del mes)<input type="date" name="periodoResolucion" required></label><label>Motivo<textarea name="motivo" required maxlength="1000"></textarea></label><button [disabled]="busy()">Registrar sin modificar el cierre</button></form>} } }</li> }</ul> } @else { <p>Aún no hay avances registrados.</p> }</section>
-    <section class="panel"><h2>Cierres</h2>@if(puedeCerrar()){<form aria-label="Cerrar trimestre" (submit)="cerrar($event,trimestre.value)"><label>Primer día del trimestre <input type="date" required #trimestre [readOnly]="busy()" (input)="rojos.set([])"></label>@for(r of rojos(); track r.id){<label>Acción correctiva para {{r.nombre}}<textarea [name]="r.id" required maxlength="2000"></textarea></label>}<button [disabled]="busy()">Cerrar trimestre</button></form>}@if (closures().length) {
+    <section class="panel execution-section" id="cierres-ejecucion" aria-labelledby="cierres-ejecucion-titulo" tabindex="-1"><h2 id="cierres-ejecucion-titulo">Cierres</h2>@if(puedeCerrar()){<form aria-label="Cerrar trimestre" (submit)="cerrar($event,trimestre.value)"><label>Primer día del trimestre <input type="date" required #trimestre [readOnly]="busy()" (input)="rojos.set([])"></label>@for(r of rojos(); track r.id){<label>Acción correctiva para {{r.nombre}}<textarea [name]="r.id" required maxlength="2000"></textarea></label>}<button [disabled]="busy()">Cerrar trimestre</button></form>}@if (closures().length) {
       <fieldset><legend>Filtrar resultados históricos</legend><label>Trimestre del cierre<select #periodo (change)="fPeriodo.set(periodo.value)"><option value="">Todos</option>@for(c of closures();track c.id){<option [value]="c.periodo">{{c.periodo}}</option>}</select></label>
       <label>Área del cierre<select id="area-cierre" #areaCierre (change)="fArea.set(areaCierre.value)"><option value="">Todas</option>@for(a of areas();track a){<option [value]="a">{{a}}</option>}</select></label>
       <label>Responsable del cierre<select id="responsable-cierre" #respCierre (change)="fResponsable.set(respCierre.value)"><option value="">Todos</option>@for(r of responsables();track r){<option [value]="r">{{r}}</option>}</select></label>
@@ -46,7 +53,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <option value="semaforo">Nivel de cumplimiento</option><option value="estado">Estado de reporte</option>
       </select></label>
       @if(grupo()){<ul aria-label="Actividades por grupo">@for(g of grupos();track g[0]){<li data-grupo>{{g[0]}}: {{g[1]}}</li>}</ul>}
-      <p role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p><ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y' }} · resultado al cierre</summary>
+      <p class="result-count" role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p>@if(totalFiltrado() === 0){<p class="empty-results">No hay resultados para los filtros seleccionados. Prueba otro trimestre, área o responsable.</p>}<ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y' }} · resultado al cierre</summary>
         @for(f of c.actividades;track f.actividadId){<section><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
           <p>Programado: {{f.programado === null ? 'Sin programación' : f.programado + ' ' + f.unidad}}</p>
           <p>Declarado: {{f.declarado === null ? 'Sin reporte' : f.declarado + ' ' + f.unidad}} ({{f.cumplimientoDeclarado == null ? 'No calculable' : f.cumplimientoDeclarado + ' %'}})</p>
@@ -57,7 +64,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
           @for(p of f.detallePendiente;track p.ejecucionId){<p>Pendiente: {{p.valor}} {{f.unidad}} · {{p.evidencias?.length ? 'Con evidencia sin aceptar al cierre' : 'Sin evidencia al cierre'}}</p>}
         </section>}
       </details></li> }</ul> } @else { <p>No hay cierres trimestrales.</p> }</section>
-    <section class="panel"><h2>Cierre anual</h2>
+    <section class="panel execution-section" id="anual-ejecucion" aria-labelledby="anual-ejecucion-titulo" tabindex="-1"><h2 id="anual-ejecucion-titulo">Cierre anual</h2>
       @if (anual(); as a) { <p>POA {{a.anio}} · resultado conservado al cierre</p>
         @if(a.actividadesAnuales; as resumen){<h3>Resultado anual por actividad</h3><ul>@for(f of resumen;track $index){<li>{{f.actividadId}} · {{ f.regla === 'valor_final' ? 'Valor final' : f.regla === 'acumulativa' ? 'Acumulado' : 'Sin regla validada' }}: {{f.verificado ?? 'Sin medición'}} de {{f.programado ?? 'Sin programación'}} {{f.unidad}} · {{f.cumplimientoVerificado === null ? 'No aplica' : f.cumplimientoVerificado + ' %'}}</li>}</ul>}
         @for(t of a.trimestres;track t.id;let n=$index){<details><summary>Trimestre {{n+1}}</summary>
@@ -65,15 +72,17 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         </details>}
       } @else if(puedeCerrar()){<button type="button" class="button button-primary" [disabled]="busy() || closures().length < 4" (click)="consolidar()">Consolidar los cuatro cierres</button>} @else {<p>Aún no se ha consolidado el año.</p>}
     </section>
-    <section class="panel"><h2>Regularizaciones</h2>@if (regularizations().length) { <ul>@for (r of regularizations(); track r.id) { <li>{{ r.decision }} · origen {{ r.periodoOrigen | date:'MMMM y' }} · cierre original {{ r.periodoCierre | date:'MMMM y' }} · verificado original {{r.verificadoOriginal}}, regularizado {{r.verificadoRegularizado}} (diferencia {{r.diferenciaValor}}) · decidió {{r.sujeto}} · resuelta en {{ r.periodoResolucion | date:'MMMM y' }} — {{ r.motivo }}</li> }</ul> } @else { <p>No hay regularizaciones.</p> }</section>
+    <section class="panel execution-section" id="regularizaciones-ejecucion" aria-labelledby="regularizaciones-ejecucion-titulo" tabindex="-1"><h2 id="regularizaciones-ejecucion-titulo">Regularizaciones</h2>@if (regularizations().length) { <ul>@for (r of regularizations(); track r.id) { <li>{{ r.decision }} · origen {{ r.periodoOrigen | date:'MMMM y' }} · cierre original {{ r.periodoCierre | date:'MMMM y' }} · verificado original {{r.verificadoOriginal}}, regularizado {{r.verificadoRegularizado}} (diferencia {{r.diferenciaValor}}) · decidió {{r.sujeto}} · resuelta en {{ r.periodoResolucion | date:'MMMM y' }} — {{ r.motivo }}</li> }</ul> } @else { <p>No hay regularizaciones.</p> }</section>
     <app-poa-reprogramaciones [planUrl]="planUrl"/>
   `,
-  styles: [`fieldset{min-width:0}select{max-width:100%}form{display:grid;gap:12px;max-width:620px}label{display:grid;gap:5px}input,textarea{font:inherit;padding:9px;border:1px solid #82958d;border-radius:6px}textarea{min-height:64px}li{margin:12px 0}`],
+  styleUrl: './poa-ejecucion.css',
 })
 export class PoaEjecucion {
+  private readonly document=inject(DOCUMENT);
+  irA(id:string){const destino=this.document.getElementById(id);destino?.scrollIntoView({block:'start'});destino?.focus({preventScroll:true});}
   cierrePendiente(id:string){return !this.regularizations().some(r=>r.evidenciaId===id) && this.closures().find(c=>c.resultado?.actividades.some(a=>a.detallePendiente?.some(p=>p.evidencias?.includes(id))));}
   private readonly http=inject(HttpClient); private readonly route=inject(ActivatedRoute); private readonly session=inject(Session);
-  private readonly poaId=this.route.snapshot.paramMap.get('id')!;
+  readonly poaId=this.route.snapshot.paramMap.get('id')!;
   readonly planUrl=`/api/v1/poas/${encodeURIComponent(this.poaId)}`;
   readonly url=this.planUrl+'/ejecucion';
   readonly rows=signal<Row[]>([]);readonly closures=signal<Cierre[]>([]);readonly regularizations=signal<Regularizacion[]>([]);

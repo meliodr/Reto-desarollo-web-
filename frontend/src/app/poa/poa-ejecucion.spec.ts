@@ -13,6 +13,13 @@ it('el Director observa una evidencia con motivo y vuelve a consultar el histori
   const row={id:'avance',periodo:'2026-01-01',valor:10,resultado:'Concluido',evidencias:[{id:'evid',version:1,tipo:'acta',estado:'presentada',referencia:'Acta 23'}]};
   const respuesta={avances:[row],cierres:[],regularizaciones:[]};http.expectOne(url).flush(respuesta);http.expectOne(url+'/cierre-anual').flush(null);fixture.detectChanges();
   const root:HTMLElement=fixture.nativeElement;
+  const destino=root.querySelector<HTMLElement>('#cierres-ejecucion')!;
+  const scroll=vi.fn();destino.scrollIntoView=scroll;
+  const navegacion=root.querySelector('nav[aria-label="Secciones de ejecución"]')!;
+  expect(navegacion.querySelectorAll('button')).toHaveLength(4);
+  (navegacion.querySelectorAll('button')[1] as HTMLButtonElement).click();
+  expect(scroll).toHaveBeenCalledWith({block:'start'});
+  expect(document.activeElement).toBe(destino);
   const form=root.querySelector<HTMLFormElement>('form[aria-label="Revisar evidencia"]');expect(form).not.toBeNull();
   const select=form!.querySelector('select')!, motivo=form!.querySelector('textarea')!;select.value='observada';motivo.value='Falta firma';form!.dispatchEvent(new Event('submit',{cancelable:true}));
   const post=http.expectOne(url+'/evidencias/evid/revision');expect(post.request.method).toBe('POST');expect(post.request.body).toEqual({estado:'observada',observacion:'Falta firma'});post.flush({});
@@ -134,5 +141,7 @@ it('filtra por área y responsable sin atribuir cierres antiguos', () => {
   elegir('#responsable-cierre','Ana');expect(f.componentInstance.totalFiltrado()).toBe(2);
   expect(grupos()).toEqual(['Norte: 1','Sur: 1']);
   elegir('#area-cierre','Sur');expect(f.componentInstance.cortesFiltrados()[0].actividades.map(a=>a.actividadId)).toEqual(['b']);
+  elegir('#nivel-cierre','rojo');
+  expect(f.nativeElement.textContent).toContain('No hay resultados para los filtros seleccionados.');
   http.verify();
 });

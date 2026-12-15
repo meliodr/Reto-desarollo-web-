@@ -65,6 +65,9 @@ def run(base, tokens, comprobar_poa=False):
     assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": False}
     api("04", "/poas", 403)
 
+    from registro_pei_srs import comprobar as comprobar_registro
+    comprobar_registro(api)
+
     historico, tag = create("1980-01-01", "1983-12-31")
     load(historico)
     raiz=f"/peis/{historico['id']}/ejes"

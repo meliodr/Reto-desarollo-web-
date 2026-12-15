@@ -23,6 +23,14 @@ def test_poa(api, base, tokens):
     api("04", "/peis", 403)
     other, _ = api("12", "/poas", 201, "POST", {"anio": 2314})
     api("06", f"/poas/{other['id']}/programacion", 404)
+    borrador, _ = api("05", "/poas", 201, "POST", {"anio": 2347, "dependenciaId": AREA_1})
+    borrador_path = f"/poas/{borrador['id']}"
+    revision = api("05", borrador_path + "/programacion", 200)[1]["ETag"]
+    api("07", borrador_path, 403, "DELETE", etag=revision)
+    api("12", borrador_path, 404, "DELETE", etag=revision)
+    api("05", borrador_path, 428, "DELETE")
+    api("05", borrador_path, 204, "DELETE", etag=revision)
+    api("05", borrador_path + "/programacion", 404)
     for year in (2312, 2313, 2315):
         create = {"anio": year}
         if year != 2312:
@@ -56,6 +64,7 @@ def test_poa(api, base, tokens):
         product, head = api(actor, path + "/productos", 201, "POST", {"nombre": "Producto de prueba"}, tag)
         api(actor, path + "/productos", 412, "POST", {"nombre": "Producto obsoleto"}, tag)
         tag = head["ETag"]
+        api(actor, path, 409, "DELETE", etag=tag)
         transition("enviar", actor, tag, 403)
         activity_path = path + f"/actividades/{uuid4()}"
         activity = {"productoId": product["id"], "nombre": "Actividad de prueba", "meta": "2.4500",
@@ -135,6 +144,7 @@ def test_poa(api, base, tokens):
         _, tag = transition("aprobar", "08", tag)
         official, tag = transition("publicar", "03", tag)
         assert official["estado"] == "publicado"
+        api(actor, path, 409, "DELETE", etag=tag)
         api(actor, activity_path, 409, "PUT", activity, tag)
         saved, _ = api("07", path + "/programacion", 200)
         assert saved["plan"]["estado"] == "publicado"

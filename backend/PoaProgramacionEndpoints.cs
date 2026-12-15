@@ -47,6 +47,7 @@ internal static partial class PoaProgramacionEndpoints
     {
         var plans = api.MapGroup("/poas/{id:guid}");
         plans.MapGet("/programacion", ReadAsync);
+        plans.MapDelete("", DeleteDraftAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/excel", PrepararExcel).RequireAuthorization("FormularPoa");
         plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).RequireAuthorization("FormularPoa");
         plans.MapGet("/excel", RevisionesExcel).RequireAuthorization("FormularPoa");
@@ -67,6 +68,29 @@ internal static partial class PoaProgramacionEndpoints
         MapDescartes(plans);
         MapAlineacion(plans);
         MapHistorialProducto(plans);
+    }
+
+    private static async Task<IResult> DeleteDraftAsync(Guid id, HttpRequest request, SesionInstitucional source, CancellationToken ct)
+    {
+        await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
+        var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
+        if (error is not null) return error;
+        if (plan!.Estado is not ("borrador" or "formulacion"))
+            return Conflict("Solo se puede eliminar un POA en borrador.");
+
+        await using var command = new NpgsqlCommand("DELETE FROM sisplan.poa WHERE id=@id", source.Conexion, transaction);
+        command.Parameters.AddWithValue("id", id);
+        try
+        {
+            if (await command.ExecuteNonQueryAsync(ct) == 0)
+                return MissingPlan();
+            await transaction.CommitAsync(ct);
+            return Results.NoContent();
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return Conflict("El borrador tiene productos, historial u otros registros asociados.");
+        }
     }
 
     private static async Task<IResult> ReadAsync(Guid id, HttpResponse response, SesionInstitucional source, CancellationToken ct)

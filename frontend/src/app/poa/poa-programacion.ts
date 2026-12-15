@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
 import { RevisionExcelPoa } from './revision-excel-poa';
@@ -91,6 +91,7 @@ type Action = keyof typeof actions;
 export class PoaProgramacion {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly session = inject(Session);
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
@@ -233,6 +234,29 @@ export class PoaProgramacion {
   reload() {
     this.error.set('');
     this.refresh.update((counter) => counter + 1);
+  }
+
+  puedeEliminar() {
+    const detail = this.data();
+    return this.session.canFormulatePoa() && !!detail
+      && ['borrador', 'formulacion'].includes(detail.plan.estado)
+      && detail.productos.length === 0 && !this.hasPendingChanges();
+  }
+
+  eliminarBorrador() {
+    if (this.busy() || !this.puedeEliminar() || !window.confirm('¿Eliminar este borrador del POA?')) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.http.delete(this.url(), this.headers()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.busy.set(false);
+        void this.router.navigate(['/poas']);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.showError(error);
+      },
+    });
   }
 
   canLeave() {

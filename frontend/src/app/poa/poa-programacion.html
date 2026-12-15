@@ -20,6 +20,12 @@
   @if (nextSteps[detail.plan.estado]; as nextStep) {
     <p class="poa-next-step">{{ nextStep }}</p>
   }
+  @if (puedeEliminar()) {
+    <button type="button" class="button button-secondary" [disabled]="busy()" (click)="eliminarBorrador()">
+      Eliminar borrador
+    </button>
+  }
+
   @if (canAssignArea()) {
     <form class="detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="assignArea()">
       <div class="field"><label for="poa-dependencia">Dependencia del POA</label>

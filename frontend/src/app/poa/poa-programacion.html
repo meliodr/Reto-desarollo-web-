@@ -130,12 +130,9 @@
         @if (!editable()) { <p>Ficha local: {{ productName }} · {{ productDescription }}. La etapa actual no permite enviarla.</p> }
       }
       @if (editable()) {
-        <form #producto="ngForm" class="detail-fields" [attr.inert]="busy() ? '' : null" (input)="rememberProduct()" (change)="rememberProduct()" (ngSubmit)="saveProduct()">
+        <form #producto="ngForm" class="detail-fields poa-form-producto" [attr.inert]="busy() ? '' : null" (input)="rememberProduct()" (change)="rememberProduct()" (ngSubmit)="saveProduct()">
           <div class="field"><label for="producto-nombre">Nombre del producto</label>
             <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
-          </div>
-          <div class="field"><label for="producto-descripcion">Descripción del producto</label>
-            <textarea id="producto-descripcion" name="descripcion" maxlength="2000" [(ngModel)]="productDescription"></textarea>
           </div>
           <div class="field"><label for="producto-principal">Responsable principal</label>
             <select id="producto-principal" name="principal" [(ngModel)]="productResponsibleKey">
@@ -145,12 +142,17 @@
               }
             </select>
           </div>
+          <div class="field poa-texto-amplio"><label for="producto-descripcion">Descripción del producto</label>
+            <textarea id="producto-descripcion" name="descripcion" maxlength="2000" [(ngModel)]="productDescription"></textarea>
+          </div>
+          <div class="detail-actions">
           <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">
             {{ productEditingId ? 'Guardar ficha del producto' : 'Agregar producto' }}
           </button>
           @if (productEditingId) {
             <button type="button" class="button button-secondary" [disabled]="busy()" (click)="discardProduct()">Cancelar edición de la ficha</button>
           }
+          </div>
         </form>
       }
     </div>
@@ -165,7 +167,7 @@
     <section class="panel form-section" aria-labelledby="actividad">
       <header class="form-section-heading"><h2 id="actividad">{{ activity.id ? 'Editar actividad' : 'Programar actividad' }}</h2></header>
       @if(draftMessage()){<p role="status">{{draftMessage()}}</p>}
-      <form #actividad="ngForm" (input)="rememberActivity()" (change)="rememberActivity()" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
+      <form #actividad="ngForm" (input)="rememberActivity()" (change)="rememberActivity()" class="form-section-body detail-fields poa-form-actividad" [attr.inert]="busy() ? '' : null" (ngSubmit)="saveActivity()">
         <div class="field"><label for="act-producto">Producto</label>
           <select id="act-producto" name="producto" [(ngModel)]="activity.productoId" required>
             <option value="">Seleccionar producto</option>
@@ -181,7 +183,7 @@
         <div class="field"><label for="act-medio">Medio de verificación</label>
           <input id="act-medio" name="medio" maxlength="500" [(ngModel)]="activity.medioVerificacion" />
         </div>
-        <div class="field"><label for="act-tareas">Tareas (una por línea)</label>
+        <div class="field poa-texto-amplio"><label for="act-tareas">Tareas (una por línea)</label>
           <textarea id="act-tareas" name="tareas" maxlength="2000" [(ngModel)]="activity.tareas"></textarea>
         </div>
         <div class="field"><label for="act-regla">Cómo se mide la meta</label>
@@ -213,15 +215,17 @@
         <div class="field"><label for="act-fin">Fin</label>
           <input id="act-fin" type="date" name="fin" [(ngModel)]="activity.fin" [min]="activity.inicio || detail.plan.inicio" [max]="detail.plan.fin" required />
         </div>
-        <fieldset><legend>Programación mensual</legend>
-          <p>Usa la unidad de la meta anual. Deja en blanco los meses sin programación; escribe 0 si programaste cero.</p>
+        <fieldset class="poa-meses"><legend>Programación mensual</legend>
+          <p id="ayuda-programacion-mensual">Usa la unidad de la meta anual. Deja en blanco los meses sin programación; escribe 0 si programaste cero.</p>
+          <div class="poa-trimestres">
           @for (trimestre of trimestres; track $index; let t = $index) {
-            <fieldset><legend>Trimestre {{ t + 1 }}</legend>
+            <fieldset class="poa-trimestre"><legend>Trimestre {{ t + 1 }}</legend>
               @for (mes of trimestre; track mes; let m = $index) {
-                <label>{{ mes }} <input [name]="'mes-' + mes" inputmode="decimal" [(ngModel)]="activity.meses[t*3+m]" /></label>
+                <label class="poa-mes">{{ mes }} <input [name]="'mes-' + mes" inputmode="decimal" aria-describedby="ayuda-programacion-mensual" [(ngModel)]="activity.meses[t*3+m]" /></label>
               }
             </fieldset>
           }
+          </div>
         </fieldset>
         <div class="detail-actions">
           <button type="submit" class="button button-primary" [disabled]="busy() || actividad.invalid">Guardar actividad</button>

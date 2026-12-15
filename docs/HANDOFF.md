@@ -1,5 +1,18 @@
 # Traspaso de `feat/completar-gaps`
 
+## Continuación del 15-dic-2026 · interfaz de programación
+
+El cronograma mensual del formulario POA ocupa una fila completa: cuatro
+trimestres comparables en escritorio, dos en tamaños intermedios y uno en móvil.
+Los campos y botones de las fichas usan tamaños legibles, los meses mantienen
+áreas de interacción de 44 px y la ayuda distingue vacío de cero explícito.
+La descripción del producto y las tareas tienen una fila completa; no se cambian
+los datos enviados ni las reglas de autorización y programación.
+
+Verificación: compilación Angular, 93 pruebas y Chromium a 390 y 1280 px con los
+doce meses, cero, coma decimal y un mes vacío, sin desbordamiento. El recorrido
+visual usa respuestas simuladas; la integración real sigue en Actions.
+
 ## Continuación del 15-dic-2026 · borradores de ficha y descarte
 
 RF-059: las fichas de producto y solicitudes de descarte conservan su texto en

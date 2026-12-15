@@ -298,6 +298,8 @@ def main():
     tokens = json.loads(args.tokens.read_text())
     api = requests(args.base, tokens)
     if args.modulo == "poa":
+        from formulacion_autonoma_srs import comprobar as comprobar_formulacion_autonoma
+        comprobar_formulacion_autonoma(api)
         from producto_individual import comprobar
         comprobar(api)
         if os.environ.get('SISPLAN_CI_INTERNA')=='1':

@@ -73,6 +73,37 @@ it('regulariza solo evidencias pendientes del cierre y muestra el resultado orig
   expect(root.querySelector('form[aria-label="Regularizar evidencia"]')).toBeNull();
   http.verify();
 });
+it('conserva el corte de tres declarados y uno verificado después de regularizar', () => {
+  TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
+    {provide:ActivatedRoute,useValue:{snapshot:{paramMap:convertToParamMap({id:'plan'})}}},
+    {provide:Session,useValue:{active:()=>({rol:'DirectorPlanificacion'})}}]});
+  const fixture=TestBed.createComponent(PoaEjecucion),http=TestBed.inject(HttpTestingController);
+  const url='/api/v1/poas/plan/ejecucion';
+  const avances=[{id:'avance',periodo:'2026-03-01',valor:2,resultado:'Dos instalaciones',evidencias:[{id:'soporte',version:1,tipo:'acta',estado:'presentada',referencia:'Acta pendiente'}]}];
+  const cierres=[{id:'corte',periodo:'2026-01-01',resultado:{actividades:[{actividadId:'a',nombreActividad:'Instalar servidores',unidad:'servidores',programado:3,declarado:3,verificado:1,cumplimientoDeclarado:100,cumplimientoVerificado:33.33,semaforo:'rojo',accionCorrectiva:'Revisar soportes',detallePendiente:[{ejecucionId:'avance',valor:2,evidencias:['soporte']}]}]}}];
+  http.expectOne(url).flush({avances,cierres,regularizaciones:[]});
+  http.expectOne(url+'/cierre-anual').flush(null);fixture.detectChanges();
+  const root:HTMLElement=fixture.nativeElement;
+  const verificarOriginal=()=>{
+    expect(root.textContent).toContain('Declarado: 3 servidores (100 %)');
+    expect(root.textContent).toContain('Verificado: 1 servidores (33.33 %)');
+    expect(root.textContent).toContain('Semáforo oficial: rojo');
+    expect(root.textContent).toContain('Acción correctiva al cierre: Revisar soportes');
+    expect(root.textContent).toContain('Pendiente: 2 servidores');
+  };
+  verificarOriginal();
+  const form=root.querySelector<HTMLFormElement>('form[aria-label="Regularizar evidencia"]')!;
+  form.querySelector('input')!.value='2026-04-01';form.querySelector('textarea')!.value='Acta cotejada';
+  form.dispatchEvent(new Event('submit',{cancelable:true}));
+  const post=http.expectOne(url+'/regularizaciones');
+  expect(post.request.body).toEqual({cierreId:'corte',evidenciaId:'soporte',decision:'validada',periodoResolucion:'2026-04-01',motivo:'Acta cotejada'});
+  post.flush({});
+  http.expectOne(url).flush({avances,cierres,regularizaciones:[{id:'reg',evidenciaId:'soporte',decision:'validada',periodoOrigen:'2026-03-01',periodoCierre:'2026-01-01',periodoResolucion:'2026-04-01',verificadoOriginal:1,verificadoRegularizado:3,diferenciaValor:2,sujeto:'planificacion',motivo:'Acta cotejada'}]});
+  fixture.detectChanges();verificarOriginal();
+  expect(root.textContent).toContain('verificado original 1, regularizado 3 (diferencia 2)');
+  expect(root.querySelector('form[aria-label="Regularizar evidencia"]')).toBeNull();
+  http.verify();
+});
 it('Planificación completa la acción pendiente sin perder la fecha del cierre rechazado', () => {
   TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
     {provide:ActivatedRoute,useValue:{snapshot:{paramMap:convertToParamMap({id:'plan'})}}},

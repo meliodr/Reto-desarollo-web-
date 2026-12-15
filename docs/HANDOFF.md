@@ -1,4 +1,183 @@
-# Traspaso de `feat/completar-gaps`
+# SISPLAN · entrega al equipo
+
+## Punto de entrega · 15-dic-2026
+
+La base compartida es `main`. Los PR #18–#23 están fusionados; el último bloque
+funcional está en `c506822` (Excel POA integrado). No hace falta reanudar este chat
+ni recuperar trabajo local para continuar desde esa base. El proyecto conserva
+pendientes funcionales: esta entrega cierra los bloques incorporados, no certifica
+los 62 requisitos del SRS.
+
+Para actualizar un checkout limpio y comenzar un cambio independiente:
+
+```sh
+git switch main
+git pull --ff-only origin main
+git switch -c feat/nombre-del-requisito
+```
+
+Contrato vigente: **SRS v1.0**, con el orden de fuentes de
+[GAPS.md](GAPS.md). El presupuesto permanece «Por definir»; no se admiten montos
+ni exportación de planes o informes. La documentación histórica de v2 no modifica
+ese alcance. La [guía del equipo](EQUIPO-SRS-V1.md) reúne los recorridos de aceptación;
+el [README de la API](../backend/README.md#arranque-local-de-f0) y el
+[README de Angular](../frontend/README.md#ejecución-local) explican el arranque.
+Las credenciales se configuran en cada entorno, fuera del repositorio.
+
+Verificación del último bloque funcional: [Actions 49485393724](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/49485393724)
+completó satisfactoriamente API y Angular sobre `7eb7524424f08799b87e7ce39dbff43a0345f138`,
+antes de fusionar el [PR #23](https://github.com/meliodr/Reto-desarollo-web-/pull/23).
+Incluye 99 pruebas Angular, compilación de producción, OpenAPI, migraciones,
+PostgreSQL, Keycloak y Chromium. El recorrido HTTP confirmó la carga integrada,
+la reversión completa de una fila inválida y la constancia de Planificación.
+La aceptación adicional con las matrices originales sigue siendo una ejecución
+separada: no se presenta como cubierta por las capturas visuales simuladas.
+
+### Pendientes que puede tomar el equipo
+
+- **Expediente POA con varias áreas (RF-002/009/018/026):** actualmente la
+  dependencia y el estado pertenecen al POA global. Separar el área del producto
+  y la aprobación de cada composición, manteniendo RLS y versiones históricas.
+- **Administración institucional (RF-004/006/008):** completar suscripción,
+  habilitación y aprobación de accesos desde la aplicación, sin SQL manual.
+- **Recuperación (RF-059):** las fichas de producto, descartes y evaluación final
+  ya conservan propuestas locales. Faltan modificaciones, reprogramaciones,
+  continuidad, participación y otros formularios de ejecución.
+- **Consultas y aceptación:** integrar filtros históricos por versión y estado,
+  y completar los casos pendientes detallados en [GAPS.md](GAPS.md).
+
+El ensayo incompleto de recuperación de modificaciones se retiró del árbol de
+trabajo y no se publicó. Existe un respaldo local fuera del repositorio; no es
+una dependencia de esta entrega ni un bloque aprobado. Los apartados siguientes
+son la bitácora histórica del trabajo incorporado.
+
+## Continuación del 15-dic-2026 · carga Excel integrada
+
+La revisión de la matriz POA devuelve también los ejes y objetivos de la versión
+del PEI vinculada. Cada fila requiere una selección humana de eje; el objetivo
+es opcional y debe pertenecer a él. Las referencias ajenas, inactivas o de otra
+versión se rechazan. No se asignan coincidencias por nombre o numeración. Si la
+denominación original difiere, Planificación deja constancia de la corrección
+antes de confirmar; se conservan el texto original, los hallazgos y la resolución.
+
+La confirmación incorpora productos, actividades y referencias en una sola
+transacción. Un error en la última fila revierte todo, incluida la confirmación
+de la matriz y la revisión del POA. La carga no aprueba productos ni completa por
+inferencia las fichas requeridas para su remisión. El modo autónomo continúa
+admitido y no acepta referencias estratégicas mientras no se vincule al PEI.
+
+Validación local: 99 pruebas Angular, backend sin advertencias, compilación de
+producción y OpenAPI de 61 rutas y 79 operaciones. La prueba HTTP nueva
+`tests/poa_excel_integrada_srs.py` construye un libro ficticio, sin adjuntos del
+usuario, y se ejecuta en F1 normal de Actions con ambos módulos habilitados.
+Comprueba selección expresa, referencias inválidas, reversión de la última fila,
+corrección por Planificación, conservación de cero y ausencia, y doble confirmación.
+La prueba HTTP pasó en Actions `49485393724` antes del merge del PR #23. Chromium a 390 y
+1280 px, con respuestas simuladas, comprobó selección manual, ausencia de
+desbordamiento y conservación de las correcciones tras un rechazo 422.
+
+## Continuación del 15-dic-2026 · evaluación final del PEI
+
+RF-017 dispone de una evaluación final por expediente, sobre la última versión
+publicada y únicamente después del fin de vigencia. Planificación registra los
+resultados finales, el balance de riesgos, las lecciones aprendidas y una conclusión
+por cada objetivo. No se exige una evaluación intermedia ni se inventa un promedio
+entre indicadores de unidades distintas. La consulta incluye las últimas mediciones
+validadas y los riesgos; al registrar se conserva una copia de ese contexto junto
+con la versión, la fecha y el actor. El registro no reemplaza la planificación ni
+admite sobrescritura. El Auditor conserva acceso de consulta.
+
+La pantalla recupera la propuesta en la pestaña sin enviarla automáticamente y
+conserva el texto ante errores. Los cambios de identidad, institución y ámbito
+cancelan las peticiones y separan las copias locales. Una propuesta recuperada no
+habilita el registro si la API indica que la vigencia o la versión no lo permiten.
+
+Verificación local: backend sin advertencias, 97 pruebas Angular, compilación de
+producción, contrato OpenAPI de 59 rutas y 76 operaciones. Chromium a 390 y 1280 px
+comprueba recuperación sin envío, registro explícito y consulta posterior mediante
+respuestas simuladas. La prueba HTTP `tests/evaluacion_pei_srs.py`, incorporada al
+flujo normal F1, pasó en Actions migraciones, permisos, separación institucional,
+validaciones, unicidad, auditoría y conservación de las mediciones 75/100. El
+PR #22 se fusionó en `a01178d` tras los checks de API y Angular satisfactorios
+del commit `303a2412` (ejecución `49483388259`).
+
+## Continuación del 15-dic-2026 · interfaz de programación
+
+El cronograma mensual del formulario POA ocupa una fila completa: cuatro
+trimestres comparables en escritorio, dos en tamaños intermedios y uno en móvil.
+Los campos y botones de las fichas usan tamaños legibles, los meses mantienen
+áreas de interacción de 44 px y la ayuda distingue vacío de cero explícito.
+La descripción del producto y las tareas tienen una fila completa; no se cambian
+los datos enviados ni las reglas de autorización y programación.
+
+Verificación: compilación Angular, 93 pruebas y Chromium a 390 y 1280 px con los
+doce meses, cero, coma decimal y un mes vacío, sin desbordamiento. El recorrido
+visual usa respuestas simuladas; la integración real sigue en Actions.
+
+## Continuación del 15-dic-2026 · borradores de ficha y descarte
+
+RF-059: las fichas de producto y solicitudes de descarte conservan su texto en
+`sessionStorage`, separado por emisor, usuario, institución, rol, área y recurso.
+Recuperar nunca presenta una solicitud ni confirma un guardado. Se conserva la
+versión de base y se pide revisar la versión vigente si cambió. Un envío sin
+respuesta queda identificado como incierto; una ventana cerrada no borra el texto.
+Las copias se eliminan al confirmar el guardado o descartar expresamente la ficha.
+
+Los archivos de descarte se deben seleccionar de nuevo al recuperar el texto:
+no se almacenan sus bytes en la pestaña ni se pierde silenciosamente el adjunto.
+La ficha pendiente puede consultarse aunque el POA haya dejado de ser editable.
+La infraestructura compartida está en `auth/borradores-locales.ts`.
+
+Validación local: 93 pruebas Angular y compilación de producción. Seis pruebas
+nuevas cubren recuperación, ámbitos, almacenamiento fallido, versión cambiada,
+adjunto y rechazo por ventana cerrada. Chromium comprobó ambas recuperaciones a
+390 y 1280 px, sin POST/PUT durante la recuperación; usa respuestas simuladas.
+La suite de integración ordinaria se ejecuta en Actions antes del merge.
+
+RF-059 sigue parcial: faltan modificaciones ordinarias, reprogramaciones,
+continuidad, participación, formularios de ejecución y otras propuestas. En la
+revisión visual se observó que el formulario de programación mensual distribuye
+su bloque completo como una sola columna alta en escritorio; requiere una mejora
+de composición en el bloque de interfaz, sin cambiar sus reglas.
+
+## Continuación del 15-dic-2026 · informes del POA
+
+`/poas/informe` ofrece una pantalla con año, trimestre, área, producto, responsable,
+eje y semáforo. Los filtros se aplican en la API antes de calcular los totales.
+Se conservan todas las actividades oficiales del período: sin programación y
+meta explícita cero aparecen como «No aplica» con indicadores diferentes.
+El valor final usa el último mes programado del período. Una meta positiva sin
+declaración conserva esa ausencia y muestra cero verificado. Los cierres
+originales y las regularizaciones siguen consultándose por separado en el expediente.
+
+La prueba HTTP `tests/informe_poa_srs.py` se ejecuta en el flujo normal F2 de
+GitHub Actions y no requiere SQL adicional. `historial_informe_srs.py` amplía el
+caso de cinco actividades con cero explícito y ausencia en T2 en la aceptación
+aislada. Tres pruebas Angular cubren filtros, error, cancelación y cambio de
+institución. La revisión visual en Chromium a 390, 1280 y 1440 px usa datos
+simulados: verifica legibilidad y ausencia de desbordamiento, no cálculos ni acceso.
+
+Pendiente de este frente: unificar la consulta histórica con filtros adicionales
+por versión y estado, ampliar recuperación de borradores y confirmar la carga
+integrada. No se considera terminado el proyecto por incorporar esta pantalla.
+
+## Continuación del 15-dic-2026 · validación de remisión
+
+Tras los PR #13–#17, `PoaValidacionRemision.cs` comprueba la descripción y el
+responsable principal activo del área, las actividades y sus medios de verificación
+antes de remitir. No completa datos automáticamente en productos antiguos ni
+importados. Los campos pendientes se devuelven juntos (422); el borrador y su
+ETag se conservan. La programación existente proporciona la meta operativa;
+indicador descriptivo y tareas siguen siendo opcionales según la tabla del SRS.
+
+Regresiones: `f2_f3_avance.py` (borrador parcial → denegación sin cambios → ficha
+completa → revisión), `poa_excel_confirmacion.py` (la importación incompleta
+también se deniega) y `poa-programacion.spec.ts` (se muestran todos los campos
+pendientes y no se anuncia una remisión efectiva). Los escenarios históricos
+completan expresamente sus fichas por API en `tests/formulacion_srs.py`.
+
+Este bloque no cierra por sí solo RF-022 ni el soporte de varias áreas en el
+expediente anual. Los apartados históricos siguientes conservan su fecha de base.
 
 Estado al 14-dic-2026 de la rama que completa los requisitos del SRS v1.0 marcados como faltantes o parciales en
 [GAPS.md](GAPS.md). Base: `main` 43c3d70. Documento que manda: `SRS-v1.0.pdf` (62 RF, sin RNF medibles).

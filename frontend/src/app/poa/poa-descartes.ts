@@ -1,6 +1,10 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
+
+interface PropuestaDescarte { ventana: string; motivo: string; tipo: string; referencia: string; teniaArchivo: boolean; }
 
 export interface Descarte {
   id: string;
@@ -58,8 +62,13 @@ const tipos = ['acta', 'pdf', 'contrato', 'excel', 'imagen', 'url'];
         </article>
       }
       @if (error()) { <p role="alert">{{ error() }}</p> }
+      @if (borradorLocal?.mensaje(); as mensajeLocal) {
+        <p role="status">{{ mensajeLocal }}</p>
+        @if (enTramite()) { <p>Propuesta local: {{ motivo }} · {{ referencia }}. Ya hay un descarte presentado; compruébalo antes de iniciar otro.</p> }
+      }
+      @if (archivoPendiente()) { <p>El texto se ha recuperado. Vuelve a seleccionar el archivo de evidencia antes de enviar.</p> }
       @if (puedeSolicitar() && !enTramite()) {
-        <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (ngSubmit)="solicitar()">
+          <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (input)="recordar()" (change)="recordar()" (ngSubmit)="solicitar()">
           <fieldset><legend>Solicitar descarte de {{ producto() }}</legend>
             <p>Solo procede si la institución ya decidió discontinuarlo. El sistema calcula las actividades ejecutadas, pendientes y las metas afectadas.</p>
             <div class="field"><label [for]="'ventana-d-' + productoId()">Ventana trimestral</label>
@@ -86,8 +95,13 @@ const tipos = ['acta', 'pdf', 'contrato', 'excel', 'imagen', 'url'];
 })
 export class PoaDescartes {
   private readonly http = inject(HttpClient);
+  private readonly drafts = inject(BorradoresLocales);
+  private readonly destroy = inject(DestroyRef);
+  borradorLocal: BorradorLocal<PropuestaDescarte> | null = null;
+  readonly archivoPendiente = signal(false);
   readonly url = input.required<string>();
   readonly productoId = input.required<string>();
+  readonly versionId = input<string | null>(null);
   readonly producto = input.required<string>();
   readonly anio = input.required<number>();
   readonly descartes = input.required<Descarte[]>();
@@ -106,6 +120,34 @@ export class PoaDescartes {
   tipo = 'acta';
   referencia = '';
   archivo: string | null = null;
+  private baseLocal = '';
+
+  ngOnInit() {
+    this.borradorLocal = this.drafts.abrir('descarte', `${this.url()}/${this.productoId()}`);
+    this.baseLocal = this.versionId() ?? '';
+    if (!this.puedeSolicitar()) return;
+    const propuesta = this.borradorLocal.leer((v): v is PropuestaDescarte => {
+      if (!v || typeof v !== 'object') return false;
+      const p = v as Partial<PropuestaDescarte>;
+      return typeof p.ventana === 'string' && typeof p.motivo === 'string' && typeof p.tipo === 'string'
+        && tipos.includes(p.tipo) && typeof p.referencia === 'string' && typeof p.teniaArchivo === 'boolean';
+    });
+    if (propuesta) {
+      this.baseLocal = propuesta.base;
+      Object.assign(this, { ventana: propuesta.valor.ventana, motivo: propuesta.valor.motivo,
+        tipo: propuesta.valor.tipo, referencia: propuesta.valor.referencia });
+      this.archivoPendiente.set(propuesta.valor.teniaArchivo);
+      if (this.cambioVersion()) this.borradorLocal.mensaje.set('El producto cambió de versión. La propuesta local se conserva; revisa la versión vigente antes de presentarla.');
+    }
+  }
+
+  recordar(incierto = false) {
+    if (!this.puedeSolicitar()) return;
+    this.borradorLocal?.guardar({ ventana: this.ventana, motivo: this.motivo, tipo: this.tipo,
+      referencia: this.referencia, teniaArchivo: this.archivo !== null || this.archivoPendiente() }, this.baseLocal, incierto);
+  }
+
+  private cambioVersion() { return !!this.baseLocal && this.baseLocal !== (this.versionId() ?? ''); }
 
   fechaTrimestre(mes: number) { return `${this.anio()}-${String(mes).padStart(2, '0')}-01`; }
   metas(d: Descarte) { return Object.entries(d.resumen.metasAfectadas).map(([u, v]) => `${v} ${u}`).join(', ') || 'ninguna'; }
@@ -118,14 +160,26 @@ export class PoaDescartes {
     let binario = '';
     bytes.forEach((b) => (binario += String.fromCharCode(b)));
     this.archivo = btoa(binario);
+    this.archivoPendiente.set(false);
+    this.recordar();
   }
 
   solicitar() {
-    if (this.ocupado()) return;
+    if (this.ocupado() || !this.puedeSolicitar() || this.enTramite()) return;
+    if (this.cambioVersion()) {
+      if (!window.confirm('El producto cambió de versión. Revisa la planificación vigente. ¿Presentar este descarte sobre la versión actual?')) return;
+      this.baseLocal = this.versionId() ?? '';
+    }
+    if (this.tipo !== 'url' && this.archivoPendiente() && !this.archivo) {
+      this.error.set('Vuelve a seleccionar el archivo de evidencia recuperado antes de presentar el descarte.'); return;
+    }
+    this.recordar(true);
     const evidencia = { tipo: this.tipo, referencia: this.referencia.trim(), archivo: this.tipo === 'url' ? null : this.archivo };
     this.enviar(this.http.post(`${this.url()}/descartes`, {
       productoId: this.productoId(), ventana: this.ventana || this.fechaTrimestre(1), motivo: this.motivo.trim(), evidencia,
-    }), 'Descarte presentado a Planificación.', () => { this.motivo = this.referencia = ''; this.archivo = null; });
+    }), 'Descarte presentado a Planificación.', () => {
+      this.borradorLocal?.eliminar(); this.motivo = this.referencia = ''; this.archivo = null; this.archivoPendiente.set(false);
+    }, (e) => this.recordar(e.status === 0 || e.status >= 500));
   }
 
   descargar(d: Descarte) {
@@ -151,13 +205,14 @@ export class PoaDescartes {
       accion === 'aplicar' ? 'Descarte aplicado: el producto sale de la versión oficial nueva.' : 'Descarte rechazado.');
   }
 
-  private enviar(request: ReturnType<HttpClient['post']>, mensaje: string, hecho?: () => void) {
+  private enviar(request: ReturnType<HttpClient['post']>, mensaje: string, hecho?: () => void, fallo?: (e: HttpErrorResponse) => void) {
     this.ocupado.set(true);
     this.error.set('');
-    request.subscribe({
+    request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: () => { hecho?.(); this.ocupado.set(false); this.cambiada.emit(mensaje); },
       error: (e: HttpErrorResponse) => {
         this.ocupado.set(false);
+        fallo?.(e);
         const campos = e.error?.errors as Record<string, string[]> | undefined;
         this.error.set(Object.values(campos ?? {})[0]?.[0] ?? e.error?.title ?? 'No se pudo registrar la solicitud.');
       },

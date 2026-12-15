@@ -2,7 +2,7 @@
 
 Contrato: SRS-v1.0.pdf, no el revisado v2. SHA-256: `c30f599154d394378a2183f605beed35587bf42116e3e16347d17a214fc54e8a`.
 
-Mientras el PR esté abierto, la rama de integración es `feat/sisplan-srs-v1`. Tras la fusión, actualicen `main` con `git switch main` y `git pull --ff-only origin main`. Antes de programar, partan del mismo commit y usen una rama por requisito. El portal anterior no refleja este código. La [matriz](AUDITORIA-SRS-V1.md) es un inventario inicial, no 62 aprobaciones. Contrasten cada fila con la [bitácora de pruebas](ACEPTACION-SRS-V1.md).
+La base compartida es `main`; los PR #18–#23 ya están fusionados. Actualicen un checkout limpio con `git switch main` y `git pull --ff-only origin main`, y creen una rama por requisito. No hace falta reanudar el chat del agente ni recuperar cambios locales. El [punto de entrega](HANDOFF.md) identifica la base verificada y los pendientes que puede tomar cada integrante. El portal anterior no refleja este código. La [matriz](AUDITORIA-SRS-V1.md) es un inventario inicial, no 62 aprobaciones. Contrasten cada fila con la [bitácora de pruebas](ACEPTACION-SRS-V1.md) y las actualizaciones de [GAPS.md](GAPS.md).
 
 ## Reparto sugerido
 

@@ -1,0 +1,64 @@
+<a class="back-link" [routerLink]="['/peis', peiId(), 'versiones', versionId()]">Volver a la versión del PEI</a>
+<header class="page-heading"><div><h1>Evaluación final del PEI</h1><p>Resultados, continuidad y lecciones al concluir la vigencia.</p></div></header>
+@if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p><button type="button" class="button button-secondary" (click)="reload()">Volver a consultar</button> }
+@if (message()) { <p role="status">{{ message() }}</p> }
+@if (loading()) { <p role="status">Consultando la versión y sus resultados…</p> }
+@if (data(); as d) {
+  <section class="plan-evaluado"><h2>{{ d.plan.nombre }}</h2><p>Versión {{ d.plan.numero }} · Fin de vigencia: {{ d.plan.fin | date:'dd/MM/yyyy' }}</p></section>
+  @if (d.evaluacion; as e) {
+    <section class="panel balance-final"><h2>Evaluación registrada</h2><p>Registrada el {{ e.fecha | date:'dd/MM/yyyy, HH:mm':'-0400' }} (UTC−4) · {{ e.sujeto }}</p>
+      <a [routerLink]="['/peis', peiId(), 'versiones', e.versionId]">Consultar la versión evaluada</a>
+      <h3>Resultados finales</h3><p class="narrative">{{ e.datos.resultadosFinales }}</p>
+      <h3>Balance de riesgos</h3><p class="narrative">{{ e.datos.riesgos }}</p>
+      <h3>Lecciones aprendidas</h3><p class="narrative">{{ e.datos.leccionesAprendidas }}</p>
+    </section>
+  } @else if (!d.plan.concluido) { <p class="notice">La evaluación final se habilita al concluir la vigencia del PEI. El seguimiento continúa disponible.</p> }
+  @else if (!d.plan.ultimaPublicada) { <p class="notice">Esta es una versión histórica. La evaluación final se registra sobre la última versión publicada.</p> }
+  @if (local?.mensaje(); as aviso) {
+    <p role="status">{{ aviso }}</p>
+    @if (!d.puedeRegistrar && form.resultadosFinales) {
+      <details class="propuesta-local"><summary>Consultar la propuesta local pendiente</summary>
+        <h3>Resultados finales</h3><p class="narrative">{{ form.resultadosFinales }}</p>
+        <h3>Balance de riesgos</h3><p class="narrative">{{ form.riesgos }}</p>
+        <h3>Lecciones aprendidas</h3><p class="narrative">{{ form.leccionesAprendidas }}</p>
+      </details>
+    }
+    <button type="button" class="button button-secondary" [disabled]="busy()" (click)="limpiarLocal()">Descartar propuesta local</button>
+  }
+  <form #evaluacion="ngForm" (ngSubmit)="guardar()" (input)="recordar()" (change)="recordar()">
+    @if (d.puedeRegistrar) {
+      <section class="panel campos-finales"><h2>Preparar el balance final</h2><p>Revisa las mediciones antes de indicar qué se logró y qué queda pendiente.</p>
+        <div class="field"><label for="resultados-finales">Resultados finales</label><textarea id="resultados-finales" name="resultados" required maxlength="4000" [(ngModel)]="form.resultadosFinales" [disabled]="busy()"></textarea></div>
+        <div class="field"><label for="riesgos-finales">Balance de riesgos</label><textarea id="riesgos-finales" name="riesgos" required maxlength="4000" [(ngModel)]="form.riesgos" [disabled]="busy()"></textarea></div>
+        <div class="field"><label for="lecciones-finales">Lecciones aprendidas</label><textarea id="lecciones-finales" name="lecciones" required maxlength="4000" [(ngModel)]="form.leccionesAprendidas" [disabled]="busy()"></textarea></div>
+      </section>
+    }
+    <section class="objetivos-finales" aria-labelledby="objetivos-finales"><h2 id="objetivos-finales">Balance por objetivo</h2>
+      @for (o of contexto(); track o.id) {
+        <article class="objetivo-final"><h3>{{ o.codigo }} · {{ o.nombre }}</h3>
+          @if (registrado(o.id); as balanceRegistrado) { <p><strong>{{ estados[balanceRegistrado.estado] }}</strong> · {{ balanceRegistrado.balance }}</p> }
+          @if (d.puedeRegistrar) {
+            @if (balance(o.id); as b) {
+              <div class="valoracion"><div class="field"><label [for]="'estado-' + o.id">Resultado del objetivo {{ o.codigo }}</label>
+                <select [id]="'estado-' + o.id" [name]="'estado-' + o.id" required [(ngModel)]="b.estado" [disabled]="busy()"><option value="">Seleccionar resultado</option><option value="logrado">Logrado</option><option value="pendiente">Pendiente</option><option value="no_evaluable">No evaluable</option></select></div>
+                <div class="field"><label [for]="'balance-' + o.id">Balance del objetivo {{ o.codigo }}</label><textarea [id]="'balance-' + o.id" [name]="'balance-' + o.id" required maxlength="2000" [(ngModel)]="b.balance" [disabled]="busy()"></textarea></div></div>
+            }
+          }
+          <details><summary>Consultar indicadores y riesgos de este objetivo</summary>
+            <h4>Últimas mediciones validadas</h4>
+            @for (i of o.indicadores; track i.id) {
+              <p><strong>{{ i.nombre }}</strong> · Meta {{ i.meta === null ? 'Sin meta definida' : (i.meta | number:'1.0-4') }} {{ i.unidad }}</p>
+              @if (i.medicion; as m) { <p>Corte {{ m.fin | date:'dd/MM/yyyy' }} · Resultado {{ m.valor === null ? 'No evaluable' : (m.valor | number:'1.0-4') }} {{ i.unidad }} · {{ m.cumple === null ? 'Sin conclusión calculable' : (m.cumple ? 'Meta alcanzada' : 'Meta pendiente') }} · <a [href]="m.evidenciaUrl" target="_blank" rel="noopener noreferrer">Consultar evidencia</a></p> }
+              @else { <p>Sin medición validada para esta versión.</p> }
+            } @empty { <p>Sin indicadores registrados.</p> }
+            <h4>Riesgos registrados</h4>
+            @for (r of o.riesgos; track r.id) { <p><strong>{{ r.nombre }}</strong> · {{ r.cerrado ? 'Cerrado' : 'En seguimiento' }}</p><p>{{ r.descripcion }}</p>@if (r.mitigacion) { <p>Mitigación: {{ r.mitigacion }}</p> } }
+            @empty { <p>Sin riesgos registrados.</p> }
+          </details>
+        </article>
+      } @empty { <p>Esta versión no tiene objetivos activos para evaluar.</p> }
+    </section>
+    @if (d.puedeRegistrar) { <div class="acciones-finales"><p>Al registrar se conservarán esta versión, los balances y los resultados consultados.</p>
+      <button type="submit" class="button button-primary" [disabled]="busy() || evaluacion.invalid || !d.objetivos.length">{{ busy() ? 'Registrando evaluación…' : 'Registrar evaluación final' }}</button></div> }
+  </form>
+}

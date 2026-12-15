@@ -694,6 +694,78 @@ paths:
                     accion: { type: string }
                     detalle: { type: string }
                     ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
+  /pei-versiones/{versionId}/evaluacion-final:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar el balance final y los resultados de una versión publicada del PEI (RF-017)
+      description: Los usuarios autorizados consultan la evaluación final y su contexto conservado. No se exige evaluación intermedia para completar la vigencia.
+      responses:
+        '200':
+          description: Contexto de la versión, evaluación registrada si existe y disponibilidad de registro para la identidad activa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContextoEvaluacionFinalPei' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: 'Versión no publicada, inexistente o fuera del ámbito' }
+    post:
+      summary: Registrar una vez la evaluación final del PEI tras concluir su vigencia
+      description: >-
+        El Director o Analista de Planificación registra los resultados finales, riesgos,
+        lecciones y un balance explícito por cada objetivo activo, sin omisiones ni duplicados.
+        Solo se admite la última versión publicada de un PEI cuya vigencia haya concluido.
+        Conserva las mediciones validadas y riesgos consultados, autor, fecha y versión.
+        La evaluación no modifica el plan oficial ni sustituye las mediciones. No admite sobrescritura.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvaluacionFinalPeiEntrada' }
+      responses:
+        '201':
+          description: Evaluación final registrada con su contexto de resultados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvaluacionFinalPei' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: 'Versión no publicada, inexistente o fuera del ámbito' }
+        '409': { description: 'Vigencia sin concluir, versión publicada posterior o evaluación ya registrada' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /poas/informe:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar resultados del POA por área e institución (RF-046, RF-047 y RF-058)
+      description: >-
+        Usa la composición oficial vigente y aplica RLS también a detalle, filtros y totales.
+        Conserva las actividades sin programación del período como No aplica, distinguiéndolas
+        de una meta explícita cero. Acumula solo aportes comparables en la misma unidad; las
+        metas de valor final usan el último corte programado del período y no se suman entre sí.
+        El consolidado se calcula después de filtrar, sin promedio global ni tope al sobrecumplimiento.
+        El eje es el vínculo estratégico vigente, si el módulo PEI está habilitado. No sustituye
+        los cierres históricos originales y sus regularizaciones, consultables en el expediente.
+      parameters:
+        - { name: anio, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 9999 } }
+        - { name: trimestre, in: query, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: dependenciaId, in: query, schema: { type: string, format: uuid } }
+        - { name: productoId, in: query, schema: { type: string, format: uuid } }
+        - { name: responsable, in: query, schema: { type: string, maxLength: 255 }, description: Identificador del responsable de seguimiento. }
+        - { name: ejeId, in: query, schema: { type: string, format: uuid } }
+        - { name: semaforo, in: query, schema: { enum: [verde, amarillo, rojo, no_aplica] } }
+      responses:
+        '200':
+          description: Resultados autorizados o lista vacía si no hay composición oficial visible para los filtros
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InformePoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
   /poas:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -885,6 +957,52 @@ paths:
         '412': { description: El ETag corresponde a una revisión anterior }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/productos/{producto}/transiciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Revisar individualmente un producto del POA (RF-018 y RF-023)
+      description: >-
+        Remitir exige descripción, área, responsable principal activo y actividades programadas
+        con responsable activo y medio de verificación. Se aplica también a borradores antiguos
+        e importados. Una validación fallida devuelve todos los campos pendientes sin cambiar
+        el estado ni el ETag. Las tareas y el indicador descriptivo son opcionales si ya existe
+        una meta operativa. Elevar autoriza las participaciones y aprobar_tecnico crea la versión formal.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accion]
+              properties:
+                accion: { enum: [remitir, elevar, aprobar_tecnico, observar, rechazar] }
+                motivo: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: Decisión registrada sobre el producto
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productoId, estado]
+                properties:
+                  productoId: { type: string, format: uuid }
+                  estado: { enum: [en_revision_area, en_revision_tecnica, aprobado_tecnico, observado, rechazado] }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Producto o POA inexistente o fuera del ámbito }
+        '409': { description: La etapa del POA o las conformidades impiden la operación }
+        '412': { $ref: '#/components/responses/VersionObsoleta' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
   /poas/{id}/actividades/{activityId}:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1197,6 +1315,85 @@ paths:
         '404': { description: POA fuera del ámbito }
         '409': { description: 'Ya resuelto o la versión del producto cambió' }
         '422': { $ref: '#/components/responses/Validacion' }
+  /poas/{id}/excel:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar la última revisión Excel y los ejes de la versión vinculada del PEI
+      responses:
+        '200':
+          description: 'Datos de origen conservados; estrategia nula en modo autónomo o sin módulo PEI'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionExcelPoa' }
+        '204': { description: No hay una matriz en revisión }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente fuera del ámbito }
+    post:
+      summary: Previsualizar la matriz institucional sin incorporar ni aprobar productos
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Revisión identificada por la huella del archivo con incidencias de origen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionExcelPoa' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente fuera del ámbito }
+        '409': { description: POA fuera de formulación }
+        '412': { description: Revisión del expediente obsoleta }
+        '413': { description: Archivo mayor de 3 MB }
+        '415': { description: Tipo de archivo no admitido }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { description: Falta If-Match }
+  /poas/{id}/excel/{importacion}/confirmar:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: importacion, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Incorporar atómicamente todas las filas revisadas al borrador del POA
+      description: |
+        En modo integrado exige un eje activo de la versión vinculada por fila y comprueba el objetivo opcional.
+        Las diferencias con el eje de origen requieren revisión y constancia de Planificación; quedan en el historial de alineación.
+        No asigna coincidencias ni aprueba productos. Cualquier error revierte filas, referencias y confirmación.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filas]
+              properties:
+                filas: { type: array, minItems: 1, maxItems: 1000, items: { $ref: '#/components/schemas/FilaConfirmacionExcelPoa' } }
+      responses:
+        '200':
+          description: Filas incorporadas una sola vez sin aprobar su contenido
+          headers:
+            ETag: { description: Nueva revisión del POA, schema: { type: string } }
+          content:
+            application/json:
+              schema: { type: object, required: [incorporadas], properties: { incorporadas: { type: integer, minimum: 1 } } }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Expediente o revisión fuera del ámbito }
+        '409': { description: 'Matriz ya incorporada, POA fuera de formulación o versión estratégica por revisar' }
+        '412': { description: Revisión del expediente obsoleta }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { description: Falta If-Match }
   /poas/{id}/alineacion:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1408,6 +1605,246 @@ components:
       properties:
         emisor: { type: string }
         sujeto: { type: string }
+    EvaluacionFinalPeiEntrada:
+      type: object
+      required: [resultadosFinales, riesgos, leccionesAprendidas, objetivos]
+      properties:
+        resultadosFinales: { type: string, minLength: 1, maxLength: 4000 }
+        riesgos: { type: string, minLength: 1, maxLength: 4000 }
+        leccionesAprendidas: { type: string, minLength: 1, maxLength: 4000 }
+        objetivos:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required: [id, estado, balance]
+            properties:
+              id: { type: string, format: uuid }
+              estado: { enum: [logrado, pendiente, no_evaluable] }
+              balance: { type: string, minLength: 1, maxLength: 2000 }
+    ObjetivoContextoFinalPei:
+      type: object
+      required: [id, codigo, nombre, indicadores, riesgos]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        nombre: { type: string }
+        indicadores:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, unidad, meta, medicion]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              unidad: { type: [string, 'null'] }
+              meta: { type: [number, 'null'] }
+              medicion:
+                type: [object, 'null']
+                properties:
+                  id: { type: string, format: uuid }
+                  inicio: { type: string, format: date }
+                  fin: { type: string, format: date }
+                  valor: { type: [number, 'null'] }
+                  cumple: { type: [boolean, 'null'] }
+                  evidenciaUrl: { type: string, format: uri }
+                  revisionFicha: { type: [integer, 'null'] }
+        riesgos: { type: array, items: { type: object } }
+    EvaluacionFinalPei:
+      type: object
+      required: [id, versionId, fecha, emisor, sujeto, datos]
+      properties:
+        id: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        fecha: { type: string, format: date-time }
+        emisor: { type: string }
+        sujeto: { type: string }
+        datos:
+          allOf:
+            - $ref: '#/components/schemas/EvaluacionFinalPeiEntrada'
+            - type: object
+              required: [contexto]
+              properties:
+                contexto: { type: array, items: { $ref: '#/components/schemas/ObjetivoContextoFinalPei' } }
+    RevisionExcelPoa:
+      type: object
+      required: [id, confirmada, revision, estrategia]
+      properties:
+        id: { type: string, format: uuid }
+        confirmada: { type: boolean }
+        estrategia:
+          type: [object, 'null']
+          required: [versionId, nombre, numero, ejes]
+          properties:
+            versionId: { type: string, format: uuid }
+            nombre: { type: string }
+            numero: { type: integer, minimum: 1 }
+            ejes:
+              type: array
+              items:
+                type: object
+                required: [id, nombre, activo, objetivos]
+                properties:
+                  id: { type: string, format: uuid }
+                  nombre: { type: string }
+                  activo: { type: boolean }
+                  objetivos:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, codigo, nombre, activo]
+                      properties:
+                        id: { type: string, format: uuid }
+                        codigo: { type: string }
+                        nombre: { type: string }
+                        activo: { type: boolean }
+        revision:
+          type: object
+          required: [institucion, area, periodo, filas, incidencias]
+          properties:
+            institucion: { type: string }
+            area: { type: string }
+            periodo: { type: string }
+            filas:
+              type: array
+              items:
+                type: object
+                required: [filaExcel, codigo, producto, actividad, unidad, meta, meses, responsable, involucrados, eje, medio]
+                properties:
+                  filaExcel: { type: integer }
+                  codigo: { type: string }
+                  producto: { type: string }
+                  actividad: { type: string }
+                  unidad: { type: string }
+                  meta: { type: string }
+                  meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
+                  responsable: { type: string }
+                  involucrados: { type: string }
+                  eje: { type: string }
+                  medio: { type: string }
+            incidencias:
+              type: array
+              items:
+                type: object
+                required: [fila, campo, causa]
+                properties:
+                  fila: { type: integer }
+                  campo: { type: string }
+                  causa: { type: string }
+    FilaConfirmacionExcelPoa:
+      type: object
+      required: [filaExcel, codigo, producto, actividad, unidad, meta, meses, responsable, inicio, fin, regla]
+      properties:
+        filaExcel: { type: integer }
+        codigo: { type: string, minLength: 1, maxLength: 40 }
+        producto: { type: string, minLength: 1, maxLength: 250 }
+        actividad: { type: string, minLength: 1, maxLength: 250 }
+        unidad: { type: string }
+        meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }
+        meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
+        responsable:
+          type: object
+          required: [emisor, sujeto]
+          properties:
+            emisor: { type: string, minLength: 1, maxLength: 2048 }
+            sujeto: { type: string, minLength: 1, maxLength: 255 }
+        inicio: { type: string, format: date }
+        fin: { type: string, format: date }
+        regla: { enum: [acumulativa, valor_final] }
+        ejeId: { type: [string, 'null'], format: uuid, description: Obligatorio en modo integrado }
+        objetivoId: { type: [string, 'null'], format: uuid }
+        motivoAlineacion: { type: [string, 'null'], maxLength: 1000 }
+    ContextoEvaluacionFinalPei:
+      type: object
+      required: [plan, objetivos, evaluacion, puedeRegistrar]
+      properties:
+        plan:
+          type: object
+          required: [peiId, versionId, nombre, numero, fin, concluido, ultimaPublicada]
+          properties:
+            peiId: { type: string, format: uuid }
+            versionId: { type: string, format: uuid }
+            nombre: { type: string }
+            numero: { type: integer, minimum: 1 }
+            fin: { type: string, format: date }
+            concluido: { type: boolean }
+            ultimaPublicada: { type: boolean }
+        objetivos: { type: array, items: { $ref: '#/components/schemas/ObjetivoContextoFinalPei' } }
+        evaluacion:
+          anyOf:
+            - $ref: '#/components/schemas/EvaluacionFinalPei'
+            - type: 'null'
+        puedeRegistrar: { type: boolean }
+    InformePoa:
+      type: object
+      required: [anio, trimestre, desde, hasta, areas, institucion]
+      properties:
+        anio: { type: integer }
+        trimestre: { type: [integer, 'null'] }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        areas:
+          type: array
+          items:
+            type: object
+            required: [dependenciaId, area, grupos]
+            properties:
+              dependenciaId: { type: string, format: uuid }
+              area: { type: string }
+              grupos: { type: array, items: { $ref: '#/components/schemas/GrupoInformePoa' } }
+        institucion:
+          type: object
+          required: [grupos]
+          properties:
+            grupos: { type: array, items: { $ref: '#/components/schemas/GrupoInformePoa' } }
+    GrupoInformePoa:
+      type: object
+      required: [unidad, regla, actividades, distribucion, totales, resultados]
+      properties:
+        unidad: { type: string }
+        regla: { enum: [acumulativa, valor_final] }
+        actividades: { type: integer, minimum: 0 }
+        distribucion:
+          type: object
+          required: [verde, amarillo, rojo, noAplica]
+          properties:
+            verde: { type: integer, minimum: 0 }
+            amarillo: { type: integer, minimum: 0 }
+            rojo: { type: integer, minimum: 0 }
+            noAplica: { type: integer, minimum: 0 }
+        totales:
+          type: [object, 'null']
+          description: Nulo para valor_final; solo se suman aportes acumulativos de la misma unidad.
+          properties:
+            programado: { type: number }
+            declarado: { type: number }
+            verificado: { type: number }
+            cumplimiento: { type: [number, 'null'] }
+        resultados:
+          type: [array, 'null']
+          description: Detalle en los grupos de área; nulo en el consolidado institucional para evitar duplicarlo.
+          items: { $ref: '#/components/schemas/ResultadoInformePoa' }
+    ResultadoInformePoa:
+      type: object
+      required: [poaId, productoId, producto, actividadId, actividad, responsable, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion]
+      properties:
+        poaId: { type: string, format: uuid }
+        productoId: { type: string, format: uuid }
+        producto: { type: string }
+        actividadId: { type: string, format: uuid }
+        actividad: { type: string }
+        responsable: { type: string }
+        ejeId: { type: [string, 'null'], format: uuid }
+        eje: { type: [string, 'null'] }
+        programado: { type: [number, 'null'] }
+        declarado: { type: [number, 'null'] }
+        verificado: { type: [number, 'null'] }
+        cumplimiento: { type: [number, 'null'] }
+        semaforo: { enum: [verde, amarillo, rojo, no_aplica] }
+        sinProgramacion: { type: boolean }
+        metaCero: { type: boolean }
+        sinDeclaracion: { type: boolean }
     FichaProductoPoa:
       type: object
       required: [nombre]

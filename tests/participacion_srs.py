@@ -102,6 +102,8 @@ def propuesta_inicial(api):
     estados = {p['id']: (p['estado'], p['requiereConformidad']) for p in api('06', path + '/programacion', 200)[0]['participaciones']}
     assert estados == {creada['id']: ('propuesta', False), retirada['id']: ('retirada', False), ajena['id']: ('propuesta', True)}
 
+    from formulacion_srs import completar_ficha
+    tag = completar_ficha(api, path, producto['id'])
     flujo = path + '/productos/' + producto['id'] + '/transiciones'
     _, h = api('05', flujo, 200, 'POST', {'accion': 'remitir'}, tag); tag = h['ETag']
     api('05', rutas, 409, 'POST', dict(propuesta, actividadId=otra), tag)

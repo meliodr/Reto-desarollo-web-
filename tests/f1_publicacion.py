@@ -57,7 +57,7 @@ def run(base, tokens, comprobar_poa=False):
     session, _ = api("04", "/sesion", 200)
     if comprobar_poa:
         assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": True}
-        destinos = comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post)
+        destinos = comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post, base, tokens['04'])
         if os.environ.get("SISPLAN_CI_INTERNA") == "1":
             from cambio_estrategico_srs import comprobar as comprobar_cambio
             comprobar_cambio(api)
@@ -82,6 +82,8 @@ def run(base, tokens, comprobar_poa=False):
         medicion,_=api('04',path+'/seguimiento/mediciones',201,'POST',dict(indicadorId=iid,periodo='1983-12-31',valor=valor,unidad='unidad',evidenciaUrl='https://example.org/acta'))
         api('03',path+'/seguimiento/mediciones/'+medicion['id']+'/revision',200,'POST',{'estado':'validada'})
     nuevo, _ = create("1984-01-01", "1987-12-31")
+    from evaluacion_pei_srs import comprobar as comprobar_evaluacion_final
+    comprobar_evaluacion_final(api, historico, obj_h['id'], medidos)
     propuesta = f"/peis/{nuevo['id']}/propuesta-sucesion"
     api("07", propuesta, 403)
     candidatos, _ = api("04", propuesta, 200)
@@ -237,6 +239,8 @@ def run(base, tokens, comprobar_poa=False):
 
     official, head = api("07", version, 200)
     assert official["estado"] == "publicado" and official["versionId"] == plan["versionId"]
+    from evaluacion_pei_srs import comprobar_vigente
+    comprobar_vigente(api, version)
     assert official == api("07", f"/peis/{plan['id']}", 200)[0] and head["ETag"] == published_tag
     api("04", version, 409, "PATCH", official, published_tag)
     first, = api("07", versions, 200)[0]
@@ -361,7 +365,7 @@ def run(base, tokens, comprobar_poa=False):
     print("F1.3/F1.4: estructura, observaciones, sucesora, historial, concurrencia, vigencia y publicación autónoma verificados.")
 
 
-def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post):
+def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post, base, token):
     plan, tag = create("2260-01-01", "2263-12-31")
     path = f"/peis/{plan['id']}"
     load(plan)
@@ -437,6 +441,8 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     options, _ = api("03", path + "/transiciones", 200)
     assert options["acciones"] == ["publicar"] and options["indicadoresDigemapsPendientes"] == 0
     transition(path, "publicar", "03", tag)
+    from poa_excel_integrada_srs import comprobar as comprobar_excel_integrada
+    comprobar_excel_integrada(api, base, token, manual, axis, goal)
     return {
         row["anio"]: f"/peis/{row['peiId']}/versiones/{row['peiVersionId']}"
         for row in (original, after_publication)

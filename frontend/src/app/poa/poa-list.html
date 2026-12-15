@@ -1,5 +1,6 @@
 <div class="page-heading">
   <div><h1>Planes operativos anuales</h1>
+    <a routerLink="/poas/informe">Consultar informe por área y cumplimiento</a>
     @if (session.active()?.rol === 'DirectorPlanificacion') {
       <a routerLink="/poas/pendientes-de-cierre">Evidencias pendientes de cierre</a>
     }

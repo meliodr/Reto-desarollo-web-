@@ -1,0 +1,93 @@
+<a class="back-link" routerLink="/poas">Volver a los planes operativos</a>
+<header class="page-heading">
+  <div><h1>Informe del POA</h1><p>Compara lo programado, lo declarado y lo verificado dentro de tu ámbito.</p></div>
+</header>
+<form class="panel filtros" (ngSubmit)="consultar()" aria-label="Filtros del informe">
+  <div class="field"><label for="informe-anio">Año del POA</label>
+    <input id="informe-anio" name="anio" type="number" min="1" max="9999" step="1" required [(ngModel)]="anio" /></div>
+  <div class="field"><label for="informe-trimestre">Período</label>
+    <select id="informe-trimestre" name="trimestre" [(ngModel)]="trimestre">
+      <option value="">Año completo</option><option value="1">T1 · Enero a marzo</option><option value="2">T2 · Abril a junio</option>
+      <option value="3">T3 · Julio a septiembre</option><option value="4">T4 · Octubre a diciembre</option>
+    </select></div>
+  <details class="otros-filtros"><summary>Más filtros: área, producto, responsable y cumplimiento</summary>
+  <div class="filtros-avanzados">
+  <div class="field"><label for="informe-area">Área</label>
+    <select id="informe-area" name="area" [(ngModel)]="area">
+      <option value="">Todas las áreas autorizadas</option>
+      @for (a of opciones()?.areas ?? []; track a.dependenciaId) { <option [value]="a.dependenciaId">{{ a.area }}</option> }
+    </select></div>
+  <div class="field"><label for="informe-producto">Producto</label>
+    <select id="informe-producto" name="producto" [(ngModel)]="producto">
+      <option value="">Todos los productos publicados</option>
+      @for (p of productos(); track p[0]) { <option [value]="p[0]">{{ p[1] }}</option> }
+    </select></div>
+  <div class="field"><label for="informe-responsable">Responsable de seguimiento</label>
+    <select id="informe-responsable" name="responsable" [(ngModel)]="responsable">
+      <option value="">Todos los responsables</option>
+      @for (r of responsables(); track r) { <option [value]="r">{{ r }}</option> }
+    </select></div>
+  @if (ejes().length) {
+    <div class="field"><label for="informe-eje">Eje estratégico</label>
+      <select id="informe-eje" name="eje" [(ngModel)]="eje"><option value="">Todos los ejes</option>
+        @for (e of ejes(); track e[0]) { <option [value]="e[0]">{{ e[1] }}</option> }
+      </select></div>
+  }
+  <div class="field"><label for="informe-semaforo">Cumplimiento verificado</label>
+    <select id="informe-semaforo" name="semaforo" [(ngModel)]="semaforo">
+      <option value="">Todos los resultados</option><option value="verde">Verde · Desde 90 %</option>
+      <option value="amarillo">Amarillo · De 70 % a menos de 90 %</option><option value="rojo">Rojo · Menos de 70 %</option>
+      <option value="no_aplica">No aplica · Sin meta positiva</option>
+    </select></div>
+  </div></details>
+  <div class="acciones"><button class="button button-primary" type="submit" [disabled]="loading()">Consultar informe</button>
+    <button class="button button-secondary" type="button" [disabled]="loading()" (click)="restablecer()">Limpiar filtros</button></div>
+</form>
+@if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+@if (loading()) { <p class="estado-consulta" role="status">Consultando los resultados autorizados…</p> }
+@if (data(); as informe) {
+  <div class="contexto-informe" role="status"><strong>POA {{ informe.anio }} · {{ informe.trimestre ? 'Trimestre ' + informe.trimestre : 'Año completo' }}</strong>
+    <span>{{ filas().length }} {{ filas().length === 1 ? 'actividad publicada' : 'actividades publicadas' }} en el resultado de la consulta</span></div>
+  <p class="nota-informe">Se usa la composición oficial vigente. Los cierres originales y sus regularizaciones se consultan por separado en cada expediente. Las cantidades se agrupan por unidad y regla; las metas de valor final conservan la medición del corte y no se suman.</p>
+  @if (!filas().length) { <section class="panel vacio"><h2>No hay resultados para estos filtros</h2>
+    <p>Comprueba el año y el período, o limpia los filtros. Los productos que aún no se han publicado quedan fuera del informe.</p></section> }
+  @for (area of informe.areas; track area.dependenciaId) {
+    <section class="area-informe" [attr.aria-labelledby]="'area-' + area.dependenciaId">
+      <h2 [id]="'area-' + area.dependenciaId">{{ area.area }}</h2>
+      @for (grupo of area.grupos; track grupo.unidad + grupo.regla) {
+        <section class="grupo-informe">
+          <div class="cabecera-grupo"><h3>{{ grupo.unidad }} · {{ grupo.regla === 'valor_final' ? 'Valor al corte' : 'Aportes acumulativos' }}</h3>
+            <p>{{ grupo.actividades }} {{ grupo.actividades === 1 ? 'actividad' : 'actividades' }} · {{ grupo.distribucion.verde }} verdes · {{ grupo.distribucion.amarillo }} amarillas · {{ grupo.distribucion.rojo }} rojas · {{ grupo.distribucion.noAplica }} no aplican</p></div>
+          <table><caption class="sr-only">Resultados de {{ area.area }} en {{ grupo.unidad }}</caption>
+            <thead><tr><th scope="col">Actividad y producto</th><th scope="col">Programado</th><th scope="col">Declarado</th><th scope="col">Verificado</th><th scope="col">Cumplimiento oficial</th><th scope="col">Resultado</th></tr></thead>
+            <tbody>
+              @for (r of grupo.resultados ?? []; track r.actividadId) {
+                <tr><th scope="row"><a [routerLink]="['/poas', r.poaId, 'ejecucion']">{{ r.actividad }}</a><span class="detalle">{{ r.producto }}</span>
+                  @if (r.eje) { <span class="detalle">{{ r.eje }}</span> }
+                  <span class="detalle responsable">Responsable: {{ r.responsable }}</span></th>
+                  <td data-label="Programado">{{ r.programado === null ? 'Sin programación' : (r.programado | number:'1.0-4') }}</td>
+                  <td data-label="Declarado">{{ r.declarado === null ? 'Sin declaración' : (r.declarado | number:'1.0-4') }}</td>
+                  <td data-label="Verificado">{{ r.verificado === null ? 'Sin resultado' : (r.verificado | number:'1.0-4') }}
+                    @if (r.sinDeclaracion && r.programado !== null && r.programado > 0) { <span class="detalle">Sin declaración</span> }</td>
+                  <td data-label="Cumplimiento oficial">{{ r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-2') + ' %' }}</td>
+                  <td data-label="Resultado"><span class="resultado" [class]="'resultado ' + r.semaforo">{{ labels[r.semaforo] || r.semaforo }}</span>
+                    @if (r.metaCero) { <span class="detalle">Meta explícita cero</span> }</td></tr>
+              }
+            </tbody>
+          </table>
+          @if (grupo.totales; as total) { <p class="totales">Total en {{ grupo.unidad }}: {{ total.programado | number:'1.0-4' }} programado · {{ total.declarado | number:'1.0-4' }} declarado · {{ total.verificado | number:'1.0-4' }} verificado.</p> }
+        </section>
+      }
+    </section>
+  }
+  @if (filas().length) {
+    <section class="resumen-institucional"><h2>Consolidado de tu ámbito institucional</h2><p>Los totales corresponden a los mismos filtros y permisos del detalle.</p>
+      @for (grupo of informe.institucion.grupos; track grupo.unidad + grupo.regla) {
+        <div class="linea-institucional"><strong>{{ grupo.unidad }} · {{ grupo.regla === 'valor_final' ? 'Valor al corte' : 'Aportes acumulativos' }}</strong>
+          @if (grupo.totales; as total) { <span>{{ total.programado | number:'1.0-4' }} programado · {{ total.declarado | number:'1.0-4' }} declarado · {{ total.verificado | number:'1.0-4' }} verificado</span> }
+          @else { <span>{{ grupo.actividades }} metas de valor final · Sin suma consolidada</span> }
+        </div>
+      }
+    </section>
+  }
+}

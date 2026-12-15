@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
+import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
 import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
 import { Participacion, PoaParticipaciones, Persona, Unidad } from './poa-participaciones';
@@ -18,6 +19,8 @@ interface Responsable {
   emisor: string;
   sujeto: string;
 }
+
+interface FichaLocal { id: string; nombre: string; descripcion: string; responsable: string; }
 
 interface Actividad {
   id: string;
@@ -97,7 +100,7 @@ type Action = keyof typeof actions;
 @Component({
   imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
-  styleUrl: '../plan-detail.css',
+  styleUrls: ['../plan-detail.css', './poa-programacion.css'],
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class PoaProgramacion {
@@ -105,6 +108,10 @@ export class PoaProgramacion {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly session = inject(Session);
+  private readonly drafts = inject(BorradoresLocales);
+  productDraftLocal: BorradorLocal<FichaLocal> | null = null;
+  private productDraftTag = '';
+  private productRecovered = false;
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   readonly url = computed(() => `/api/v1/poas/${encodeURIComponent(this.params().get('id')!)}`);
   private readonly refresh = signal(0);
@@ -209,6 +216,8 @@ export class PoaProgramacion {
       const scope=this.session.draftScope();
       const key=scope ? JSON.stringify(['sisplan.actividad',...scope,url]) : '';
       if (url !== previousUrl || this.recoveryKey!==key) {
+        this.productDraftLocal = this.drafts.abrir('ficha-producto', url);
+        this.productDraftTag = ''; this.productRecovered = false;
         this.recoveryKey=key;
         this.pendingId=''; this.draftTag='';this.draftMessage.set('');
         previousUrl = url;
@@ -242,6 +251,7 @@ export class PoaProgramacion {
           this.organization.set(organization);
           this.etag.set(detail.headers.get('ETag') ?? '');
           this.recoverActivity();
+          this.recoverProduct();
           this.loading.set(false);
         },
         error: (error: HttpErrorResponse) => {
@@ -310,6 +320,9 @@ export class PoaProgramacion {
   }
 
   editProduct(producto: Producto) {
+    if ((this.productName || this.productDescription || this.productResponsibleKey) &&
+      this.productEditingId !== producto.id && !window.confirm('¿Descartar la ficha pendiente y abrir este producto?')) return;
+    this.discardProduct();
     this.productEditingId = producto.id;
     this.productName = producto.nombre;
     this.productDescription = producto.descripcion ?? '';
@@ -320,16 +333,46 @@ export class PoaProgramacion {
     this.productEditingId = this.productName = this.productDescription = this.productResponsibleKey = '';
   }
 
+  rememberProduct(incierto = false) {
+    if (!this.editable()) return;
+    this.productDraftTag ||= this.etag();
+    this.productDraftLocal?.guardar({ id: this.productEditingId, nombre: this.productName,
+      descripcion: this.productDescription, responsable: this.productResponsibleKey }, this.productDraftTag, incierto);
+  }
+
+  private recoverProduct() {
+    if (this.productRecovered || !this.session.canFormulatePoa()) return;
+    this.productRecovered = true;
+    const local = this.productDraftLocal?.leer((v): v is FichaLocal => {
+      if (!v || typeof v !== 'object') return false;
+      const p = v as Partial<FichaLocal>;
+      return [p.id, p.nombre, p.descripcion, p.responsable].every(value => typeof value === 'string');
+    });
+    if (!local) return;
+    this.productEditingId = local.valor.id; this.productName = local.valor.nombre;
+    this.productDescription = local.valor.descripcion; this.productResponsibleKey = local.valor.responsable;
+    this.productDraftTag = local.base;
+    if (local.base !== this.etag()) this.productDraftLocal!.mensaje.set('El POA cambió. La ficha local se conserva; compárala con el expediente antes de guardarla.');
+  }
+
+  discardProduct() { this.productDraftLocal?.eliminar(); this.productDraftTag = ''; this.clearProduct(); }
+
   saveProduct() {
     if (!this.editable() || this.busy() || !this.productName.trim()) return;
+    if (this.productEditingId && !this.productosEditables().some(p => p.id === this.productEditingId)) {
+      this.error.set('La ficha local se conserva, pero el producto ya no está en una etapa editable.'); return;
+    }
+    if (this.productDraftTag && this.productDraftTag !== this.etag() &&
+      !window.confirm('El POA cambió. Comprueba que esta ficha no se haya guardado ya. ¿Guardar la propuesta sobre la revisión actual?')) return;
     const responsable = this.data()?.responsables.find((item) => this.responsibleKey(item) === this.productResponsibleKey);
     if (this.productResponsibleKey && !responsable) return;
     const ficha = { nombre: this.productName, descripcion: this.productDescription, responsablePrincipal: responsable ?? null };
     const url = `${this.url()}/productos`;
+    this.rememberProduct(true);
     const request = this.productEditingId
       ? this.http.put(`${url}/${this.productEditingId}`, ficha, this.headers())
       : this.http.post(url, ficha, this.headers());
-    this.write(request, 'Ficha del producto guardada.', () => this.clearProduct());
+    this.write(request, 'Ficha del producto guardada.', () => this.discardProduct(), e => this.rememberProduct(e.status === 0 || e.status >= 500));
   }
 
   editActivity({ responsable, ...activity }: Actividad) {
@@ -433,7 +476,7 @@ export class PoaProgramacion {
     return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', indicadorOperativo: null as string | null, medioVerificacion: null as string | null, tareas: null as string | null, meses: Array<string | null>(12).fill(null), responsableKey: '' };
   }
 
-  private write(request: Observable<unknown>, message: string, done?: () => void) {
+  private write(request: Observable<unknown>, message: string, done?: () => void, failed?: (e: HttpErrorResponse) => void) {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
@@ -446,6 +489,7 @@ export class PoaProgramacion {
       },
       error: (error: HttpErrorResponse) => {
         this.busy.set(false);
+        failed?.(error);
         this.showError(error);
       },
     });
@@ -455,6 +499,6 @@ export class PoaProgramacion {
 
   private showError(error: HttpErrorResponse) {
     const fields = error.error?.errors as Record<string, string[]> | undefined;
-    this.error.set(Object.values(fields ?? {})[0]?.[0] ?? error.error?.title ?? 'No pudimos completar la operación.');
+    this.error.set(Object.values(fields ?? {}).flat().join(' ') || error.error?.title || 'No pudimos completar la operación.');
   }
 }

@@ -41,6 +41,12 @@ export const routes: Routes = [
     canDeactivate: [pendingChangesGuard],
   },
   {
+    path: 'peis/:id/versiones/:versionId/evaluacion-final',
+    canActivate: [allow(s => s.pei())],
+    title: 'Evaluación final del PEI · SISPLAN',
+    loadComponent: () => import('./pei/pei-evaluacion-final').then(m => m.PeiEvaluacionFinal),
+  },
+  {
     path: 'peis/:id/versiones/:versionId',
     canActivate: [allow((session) => session.pei())],
     title: 'Versión del PEI · SISPLAN',
@@ -59,6 +65,12 @@ export const routes: Routes = [
     title: 'Planes operativos · SISPLAN',
     loadComponent: () => import('./poa/poa-list').then((m) => m.PoaList),
     canDeactivate: [pendingChangesGuard],
+  },
+  {
+    path: 'poas/informe',
+    canActivate: [allow(s => s.poa())],
+    title: 'Informe del POA · SISPLAN',
+    loadComponent: () => import('./poa/poa-informe').then(m => m.PoaInforme),
   },
   {
     path: 'poas/pendientes-de-cierre',

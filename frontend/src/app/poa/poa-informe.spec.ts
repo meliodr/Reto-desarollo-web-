@@ -1,0 +1,83 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Session } from '../auth/session';
+import { InformePoa, PoaInforme, ResultadoInforme } from './poa-informe';
+
+const fila = (extra: Partial<ResultadoInforme>): ResultadoInforme => ({
+  poaId: 'plan', productoId: 'producto', producto: 'Infraestructura', actividadId: 'a', actividad: 'Instalar servidores',
+  responsable: 'responsable', ejeId: null, eje: null, programado: 3, declarado: 3, verificado: 1,
+  cumplimiento: 33.33, semaforo: 'rojo', sinProgramacion: false, metaCero: false, sinDeclaracion: false, ...extra,
+});
+const informe = (filas: ResultadoInforme[]): InformePoa => ({
+  anio: 2026, trimestre: 1, desde: '2026-01-01', hasta: '2026-03-31',
+  areas: [{dependenciaId: 'area', area: 'Tecnología', grupos: [{unidad: 'unidad', regla: 'acumulativa', actividades: filas.length,
+    distribucion: {verde: 0, amarillo: 0, rojo: 1, noAplica: filas.length - 1}, totales: null, resultados: filas}]}],
+  institucion: {grupos: []},
+});
+function preparar() {
+  TestBed.configureTestingModule({imports: [PoaInforme], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]});
+  const session = TestBed.inject(Session);
+  session.active.set({id: 'institucion', nombre: 'Institución', rol: 'Auditor', dependenciaId: null, modulos: {pei: false, poa: true}});
+  const fixture = TestBed.createComponent(PoaInforme);
+  fixture.componentInstance.anio = 2026;
+  fixture.detectChanges();
+  return {fixture, component: fixture.componentInstance, http: TestBed.inject(HttpTestingController), session};
+}
+
+it('distingue cantidades declaradas, verificadas, cero y ausencia de programación', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url === '/api/v1/poas/informe' && r.params.get('anio') === '2026').flush(informe([
+    fila({}), fila({actividadId: 'b', actividad: 'Sin meta este trimestre', programado: null, declarado: null, verificado: null, cumplimiento: null, semaforo: 'no_aplica', sinProgramacion: true}),
+    fila({actividadId: 'c', actividad: 'Cero explícito', programado: 0, cumplimiento: null, semaforo: 'no_aplica', metaCero: true}),
+  ]));
+  fixture.detectChanges();
+  const view: HTMLElement = fixture.nativeElement;
+  expect(view.textContent).toContain('33.33 %');
+  expect(view.textContent).toContain('Sin programación');
+  expect(view.textContent).toContain('Meta explícita cero');
+  expect(view.querySelector('a[href="/poas/plan/ejecucion"]')).not.toBeNull();
+  expect(component.filas().length).toBe(3);
+  expect(view.querySelector('#informe-eje')).toBeNull();
+  component.area = 'area'; component.producto = 'producto'; component.responsable = 'responsable'; component.semaforo = 'rojo';
+  component.consultar();
+  const filtrada = http.expectOne(r => r.url === '/api/v1/poas/informe' && r.params.get('semaforo') === 'rojo');
+  expect(filtrada.request.params.get('dependenciaId')).toBe('area');
+  expect(filtrada.request.params.get('productoId')).toBe('producto');
+  expect(filtrada.request.params.get('responsable')).toBe('responsable');
+  expect(component.data()).toBeNull();
+  filtrada.flush(informe([fila({})]));
+  fixture.detectChanges();
+  expect(component.filas().length).toBe(1);
+  http.verify();
+});
+
+it('conserva filtros ante un fallo y cancela consultas anteriores al cambiar de período', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url === '/api/v1/poas/informe').flush(informe([fila({})]));
+  component.semaforo = 'rojo'; component.consultar();
+  http.expectOne(r => r.params.get('semaforo') === 'rojo').flush({}, {status: 503, statusText: 'Service Unavailable'});
+  expect(component.semaforo).toBe('rojo'); expect(component.data()).toBeNull();
+  fixture.detectChanges(); expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('reintentar');
+  component.consultar();
+  const anterior = http.expectOne(r => r.params.get('semaforo') === 'rojo');
+  component.trimestre = '2'; component.consultar();
+  expect(anterior.cancelled).toBe(true);
+  const actual = http.expectOne(r => r.params.get('trimestre') === '2');
+  expect(actual.request.params.has('semaforo')).toBe(false);
+  actual.flush({...informe([]), trimestre: 2});
+  fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('No hay resultados para estos filtros');
+  http.verify();
+});
+
+it('borra datos, opciones y solicitudes pendientes al perder el contexto institucional', () => {
+  const {fixture, component, http, session} = preparar();
+  http.expectOne(r => r.url === '/api/v1/poas/informe').flush(informe([fila({})]));
+  expect(component.productos().length).toBe(1);
+  component.consultar(); const pendiente = http.expectOne(r => r.url === '/api/v1/poas/informe');
+  session.expire(); fixture.detectChanges();
+  expect(pendiente.cancelled).toBe(true); expect(component.data()).toBeNull(); expect(component.opciones()).toBeNull();
+  expect(component.productos()).toEqual([]); expect(component.loading()).toBe(false);
+  http.verify();
+});

@@ -74,5 +74,63 @@ it('solo ofrece editar y programar actividades en productos en borrador u observ
   fixture.componentInstance.saveActivity();
   expect(fixture.componentInstance.error()).toContain('Solo se pueden programar actividades');
   http.expectNone(req => req.method === 'PUT' && req.url.includes('/actividades/'));
+  fixture.componentInstance.productTransition('Borrador', 'remitir', '');
+  const remision = http.expectOne('/api/v1/poas/a/productos/Borrador/transiciones');
+  remision.flush({errors: {
+    descripcion: ['Completa la descripción.'],
+    responsablePrincipal: ['Asigna el responsable principal.'],
+    'actividades.x.medioVerificacion': ['Indica el medio de verificación.'],
+  }}, {status: 422, statusText: 'Unprocessable Entity'});
+  fixture.detectChanges();
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('Completa la descripción.');
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('Asigna el responsable principal.');
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('Indica el medio de verificación.');
+  expect(fixture.componentInstance.data()?.productos.find(p => p.id === 'Borrador')?.estado).toBe('borrador');
+  expect(fixture.componentInstance.message()).toBe('');
   http.verify();
+});
+
+it('recupera la ficha local, exige revisar una base cambiada y solo la elimina al confirmar el guardado', () => {
+  sessionStorage.clear();
+  const persona = {emisor: 'issuer', sujeto: 'responsable'};
+  const crear = (tag: string) => {
+    const params = new BehaviorSubject(convertToParamMap({id: 'plan-local'}));
+    TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}}]})
+      .overrideComponent(PoaProgramacion, {set: {template: ''}});
+    const session = TestBed.inject(Session);
+    session.active.set({id: 'inst', nombre: 'Institución', rol: 'AnalistaPlanificacion', dependenciaId: null, modulos: {pei: false, poa: true}});
+    vi.spyOn(session, 'draftScope').mockReturnValue(['issuer', 'analista', 'inst']);
+    const fixture = TestBed.createComponent(PoaProgramacion), http = TestBed.inject(HttpTestingController);
+    const flush = () => {
+      http.expectOne('/api/v1/poas/plan-local/programacion').flush({
+        plan: {anio: 2026, estado: 'borrador', revision: 2, inicio: '2026-01-01', fin: '2026-12-31', dependenciaId: 'area'},
+        productos: [{id: 'p1', nombre: 'Versión del servidor', estado: 'borrador', versionId: null, descripcion: null, responsablePrincipal: null}],
+        actividades: [], responsables: [persona], composiciones: [], historial: [], participaciones: [], involucrados: [], unidades: [], cambiosParticipacion: [], participantesVigentes: [],
+      }, {headers: {ETag: tag}});
+      http.expectOne('/api/v1/organizacion').flush({dependencias: [], unidadesMedida: []});
+      http.expectOne('/api/v1/poas/plan-local/modificaciones').flush([]);
+      http.expectOne('/api/v1/poas/plan-local/descartes').flush([]);
+    };
+    fixture.detectChanges(); flush();
+    return {fixture, c: fixture.componentInstance, http, flush};
+  };
+  const primero = crear('"r1"');
+  primero.c.productEditingId = 'p1'; primero.c.productName = 'Ficha pendiente';
+  primero.c.productDescription = 'Texto recuperable'; primero.c.productResponsibleKey = JSON.stringify(['issuer', 'responsable']);
+  primero.c.rememberProduct(); primero.fixture.destroy(); TestBed.resetTestingModule();
+  const {fixture, c, http, flush} = crear('"r2"');
+  expect(c.productName).toBe('Ficha pendiente'); expect(c.productDescription).toBe('Texto recuperable');
+  expect(c.productDraftLocal?.mensaje()).toContain('El POA cambió');
+  http.expectNone(r => r.method === 'PUT' || r.method === 'POST');
+  const decision = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  c.saveProduct(); http.expectNone(r => r.method === 'PUT');
+  decision.mockReturnValue(true); c.saveProduct();
+  const guardar = http.expectOne('/api/v1/poas/plan-local/productos/p1');
+  expect(guardar.request.headers.get('If-Match')).toBe('"r2"');
+  expect(guardar.request.body.descripcion).toBe('Texto recuperable');
+  guardar.flush({});
+  expect(c.productName).toBe(''); expect(c.productDraftLocal?.mensaje()).toBe(''); expect(sessionStorage.length).toBe(0);
+  fixture.detectChanges(); flush();
+  http.verify(); decision.mockRestore(); sessionStorage.clear();
 });

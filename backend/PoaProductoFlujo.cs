@@ -33,15 +33,8 @@ internal static partial class PoaProgramacionEndpoints
             _ => null
         };
         if (next is null) return Results.Problem(statusCode:403,title:"La etapa y el rol no permiten esta decisión.");
-        if (action == "remitir") {
-            cmd.CommandText = """
-                SELECT EXISTS (SELECT FROM sisplan.poa_actividad WHERE poa_id=@id AND producto_id=@producto)
-                AND NOT EXISTS (SELECT FROM sisplan.poa_actividad a WHERE a.poa_id=@id AND a.producto_id=@producto
-                  AND NOT EXISTS (SELECT FROM sisplan.responsables_poa(@area) r WHERE r.emisor=a.responsable_emisor AND r.sujeto=a.responsable_sujeto))
-                """;
-            cmd.Parameters.AddWithValue("area",NpgsqlDbType.Uuid,(object?)plan.DependenciaId ?? DBNull.Value);
-            if (await cmd.ExecuteScalarAsync(ct) is not true) return Conflict("Programa la actividad y asigna un responsable activo antes de remitir.");
-        }
+        if (action == "remitir" && await ValidateSubmissionAsync(plan, producto, tx, ct) is { } submissionError)
+            return submissionError;
         if (action == "elevar" && await AuthorizeParticipationsAsync(id, producto, tx, ct) is { } participationError)
             return participationError;
         cmd.CommandText = """

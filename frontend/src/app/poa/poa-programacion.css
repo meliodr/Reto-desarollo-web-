@@ -1,0 +1,25 @@
+.poa-form-producto, .poa-form-actividad {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.25rem 1.5rem;
+}
+:is(.poa-form-producto, .poa-form-actividad) .field { margin: 0; }
+:is(.poa-form-producto, .poa-form-actividad) .field label { font-size: .875rem; }
+:is(.poa-form-producto, .poa-form-actividad) :is(input, select, textarea) { font-size: 1rem; }
+:is(.poa-form-producto, .poa-form-actividad) .button { font-size: .9375rem; }
+.poa-texto-amplio, :is(.poa-form-producto, .poa-form-actividad) .detail-actions, .poa-meses { grid-column: 1 / -1; }
+.poa-texto-amplio textarea { min-height: 6rem; }
+.poa-meses { min-width: 0; margin: .5rem 0 0; padding: 1rem 0 0; border: 0; border-block-start: 1px solid var(--line); }
+.poa-meses > legend { padding-inline: 0 .75rem; font-weight: 600; }
+.poa-meses > p { color: var(--muted); max-width: 75ch; font-size: .875rem; line-height: 1.6; margin-block-end: 1.25rem; }
+.poa-trimestres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
+.poa-trimestre { min-width: 0; margin: 0; padding: 0; border: 0; }
+.poa-trimestre legend { padding: 0 0 .75rem; font-size: .9375rem; font-weight: 600; }
+.poa-mes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(3rem, 4.5rem); align-items: center; gap: .5rem; margin-block-end: .65rem; font-size: .875rem; }
+.poa-mes input { width: 100%; min-width: 0; min-height: 44px; padding: .5rem; border: 1px solid #8195ab; border-radius: .25rem; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .poa-trimestres { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .poa-form-producto, .poa-form-actividad { grid-template-columns: minmax(0, 1fr); }
+  .poa-trimestres { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .poa-mes { grid-template-columns: minmax(0, 1fr) minmax(5rem, 7rem); }
+}

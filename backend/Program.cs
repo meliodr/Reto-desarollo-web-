@@ -139,6 +139,7 @@ poa.MapPoaPendientesCierre();
 poa.MapInformePoa();
 pei.MapFlujoPei();
 pei.MapSeguimientoPei();
+pei.MapEvaluacionFinalPei();
 pei.MapGet("/peis", async (bool? oficiales, PeiRepository repository, CancellationToken cancellationToken) =>
     Results.Ok(await repository.ListAsync(oficiales is true, cancellationToken)));
 

@@ -694,6 +694,47 @@ paths:
                     accion: { type: string }
                     detalle: { type: string }
                     ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
+  /pei-versiones/{versionId}/evaluacion-final:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar el balance final y los resultados de una versión publicada del PEI (RF-017)
+      description: Los usuarios autorizados consultan la evaluación final y su contexto conservado. No se exige evaluación intermedia para completar la vigencia.
+      responses:
+        '200':
+          description: Contexto de la versión, evaluación registrada si existe y disponibilidad de registro para la identidad activa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContextoEvaluacionFinalPei' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: 'Versión no publicada, inexistente o fuera del ámbito' }
+    post:
+      summary: Registrar una vez la evaluación final del PEI tras concluir su vigencia
+      description: >-
+        El Director o Analista de Planificación registra los resultados finales, riesgos,
+        lecciones y un balance explícito por cada objetivo activo, sin omisiones ni duplicados.
+        Solo se admite la última versión publicada de un PEI cuya vigencia haya concluido.
+        Conserva las mediciones validadas y riesgos consultados, autor, fecha y versión.
+        La evaluación no modifica el plan oficial ni sustituye las mediciones. No admite sobrescritura.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvaluacionFinalPeiEntrada' }
+      responses:
+        '201':
+          description: Evaluación final registrada con su contexto de resultados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvaluacionFinalPei' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: 'Versión no publicada, inexistente o fuera del ámbito' }
+        '409': { description: 'Vigencia sin concluir, versión publicada posterior o evaluación ya registrada' }
+        '422': { $ref: '#/components/responses/Validacion' }
   /poas/informe:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1485,6 +1526,89 @@ components:
       properties:
         emisor: { type: string }
         sujeto: { type: string }
+    EvaluacionFinalPeiEntrada:
+      type: object
+      required: [resultadosFinales, riesgos, leccionesAprendidas, objetivos]
+      properties:
+        resultadosFinales: { type: string, minLength: 1, maxLength: 4000 }
+        riesgos: { type: string, minLength: 1, maxLength: 4000 }
+        leccionesAprendidas: { type: string, minLength: 1, maxLength: 4000 }
+        objetivos:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required: [id, estado, balance]
+            properties:
+              id: { type: string, format: uuid }
+              estado: { enum: [logrado, pendiente, no_evaluable] }
+              balance: { type: string, minLength: 1, maxLength: 2000 }
+    ObjetivoContextoFinalPei:
+      type: object
+      required: [id, codigo, nombre, indicadores, riesgos]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        nombre: { type: string }
+        indicadores:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, unidad, meta, medicion]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              unidad: { type: [string, 'null'] }
+              meta: { type: [number, 'null'] }
+              medicion:
+                type: [object, 'null']
+                properties:
+                  id: { type: string, format: uuid }
+                  inicio: { type: string, format: date }
+                  fin: { type: string, format: date }
+                  valor: { type: [number, 'null'] }
+                  cumple: { type: [boolean, 'null'] }
+                  evidenciaUrl: { type: string, format: uri }
+                  revisionFicha: { type: [integer, 'null'] }
+        riesgos: { type: array, items: { type: object } }
+    EvaluacionFinalPei:
+      type: object
+      required: [id, versionId, fecha, emisor, sujeto, datos]
+      properties:
+        id: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        fecha: { type: string, format: date-time }
+        emisor: { type: string }
+        sujeto: { type: string }
+        datos:
+          allOf:
+            - $ref: '#/components/schemas/EvaluacionFinalPeiEntrada'
+            - type: object
+              required: [contexto]
+              properties:
+                contexto: { type: array, items: { $ref: '#/components/schemas/ObjetivoContextoFinalPei' } }
+    ContextoEvaluacionFinalPei:
+      type: object
+      required: [plan, objetivos, evaluacion, puedeRegistrar]
+      properties:
+        plan:
+          type: object
+          required: [peiId, versionId, nombre, numero, fin, concluido, ultimaPublicada]
+          properties:
+            peiId: { type: string, format: uuid }
+            versionId: { type: string, format: uuid }
+            nombre: { type: string }
+            numero: { type: integer, minimum: 1 }
+            fin: { type: string, format: date }
+            concluido: { type: boolean }
+            ultimaPublicada: { type: boolean }
+        objetivos: { type: array, items: { $ref: '#/components/schemas/ObjetivoContextoFinalPei' } }
+        evaluacion:
+          anyOf:
+            - $ref: '#/components/schemas/EvaluacionFinalPei'
+            - type: 'null'
+        puedeRegistrar: { type: boolean }
     InformePoa:
       type: object
       required: [anio, trimestre, desde, hasta, areas, institucion]

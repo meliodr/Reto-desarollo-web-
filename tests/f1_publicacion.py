@@ -82,6 +82,8 @@ def run(base, tokens, comprobar_poa=False):
         medicion,_=api('04',path+'/seguimiento/mediciones',201,'POST',dict(indicadorId=iid,periodo='1983-12-31',valor=valor,unidad='unidad',evidenciaUrl='https://example.org/acta'))
         api('03',path+'/seguimiento/mediciones/'+medicion['id']+'/revision',200,'POST',{'estado':'validada'})
     nuevo, _ = create("1984-01-01", "1987-12-31")
+    from evaluacion_pei_srs import comprobar as comprobar_evaluacion_final
+    comprobar_evaluacion_final(api, historico, obj_h['id'], medidos)
     propuesta = f"/peis/{nuevo['id']}/propuesta-sucesion"
     api("07", propuesta, 403)
     candidatos, _ = api("04", propuesta, 200)
@@ -237,6 +239,8 @@ def run(base, tokens, comprobar_poa=False):
 
     official, head = api("07", version, 200)
     assert official["estado"] == "publicado" and official["versionId"] == plan["versionId"]
+    from evaluacion_pei_srs import comprobar_vigente
+    comprobar_vigente(api, version)
     assert official == api("07", f"/peis/{plan['id']}", 200)[0] and head["ETag"] == published_tag
     api("04", version, 409, "PATCH", official, published_tag)
     first, = api("07", versions, 200)[0]

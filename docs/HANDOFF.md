@@ -1,5 +1,29 @@
 # Traspaso de `feat/completar-gaps`
 
+## Continuación del 15-dic-2026 · evaluación final del PEI
+
+RF-017 dispone de una evaluación final por expediente, sobre la última versión
+publicada y únicamente después del fin de vigencia. Planificación registra los
+resultados finales, el balance de riesgos, las lecciones aprendidas y una conclusión
+por cada objetivo. No se exige una evaluación intermedia ni se inventa un promedio
+entre indicadores de unidades distintas. La consulta incluye las últimas mediciones
+validadas y los riesgos; al registrar se conserva una copia de ese contexto junto
+con la versión, la fecha y el actor. El registro no reemplaza la planificación ni
+admite sobrescritura. El Auditor conserva acceso de consulta.
+
+La pantalla recupera la propuesta en la pestaña sin enviarla automáticamente y
+conserva el texto ante errores. Los cambios de identidad, institución y ámbito
+cancelan las peticiones y separan las copias locales. Una propuesta recuperada no
+habilita el registro si la API indica que la vigencia o la versión no lo permiten.
+
+Verificación local: backend sin advertencias, 97 pruebas Angular, compilación de
+producción, contrato OpenAPI de 59 rutas y 76 operaciones. Chromium a 390 y 1280 px
+comprueba recuperación sin envío, registro explícito y consulta posterior mediante
+respuestas simuladas. La prueba HTTP `tests/evaluacion_pei_srs.py`, incorporada al
+flujo normal F1, comprobará en Actions migraciones, permisos, separación institucional,
+validaciones, unicidad, auditoría y conservación de las mediciones 75/100. Estos
+resultados locales no sustituyen la ejecución real de esa prueba antes del merge.
+
 ## Continuación del 15-dic-2026 · interfaz de programación
 
 El cronograma mensual del formulario POA ocupa una fila completa: cuatro

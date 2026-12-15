@@ -1,5 +1,31 @@
 # Traspaso de `feat/completar-gaps`
 
+## Continuación del 15-dic-2026 · borradores de ficha y descarte
+
+RF-059: las fichas de producto y solicitudes de descarte conservan su texto en
+`sessionStorage`, separado por emisor, usuario, institución, rol, área y recurso.
+Recuperar nunca presenta una solicitud ni confirma un guardado. Se conserva la
+versión de base y se pide revisar la versión vigente si cambió. Un envío sin
+respuesta queda identificado como incierto; una ventana cerrada no borra el texto.
+Las copias se eliminan al confirmar el guardado o descartar expresamente la ficha.
+
+Los archivos de descarte se deben seleccionar de nuevo al recuperar el texto:
+no se almacenan sus bytes en la pestaña ni se pierde silenciosamente el adjunto.
+La ficha pendiente puede consultarse aunque el POA haya dejado de ser editable.
+La infraestructura compartida está en `auth/borradores-locales.ts`.
+
+Validación local: 93 pruebas Angular y compilación de producción. Seis pruebas
+nuevas cubren recuperación, ámbitos, almacenamiento fallido, versión cambiada,
+adjunto y rechazo por ventana cerrada. Chromium comprobó ambas recuperaciones a
+390 y 1280 px, sin POST/PUT durante la recuperación; usa respuestas simuladas.
+La suite de integración ordinaria se ejecuta en Actions antes del merge.
+
+RF-059 sigue parcial: faltan modificaciones ordinarias, reprogramaciones,
+continuidad, participación, formularios de ejecución y otras propuestas. En la
+revisión visual se observó que el formulario de programación mensual distribuye
+su bloque completo como una sola columna alta en escritorio; requiere una mejora
+de composición en el bloque de interfaz, sin cambiar sus reglas.
+
 ## Continuación del 15-dic-2026 · informes del POA
 
 `/poas/informe` ofrece una pantalla con año, trimestre, área, producto, responsable,

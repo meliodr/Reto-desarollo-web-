@@ -89,8 +89,19 @@ def test_poa(api, base, tokens):
         tag = decidir('observar','06',tag,'Verificar el objetivo operativo.')
         _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida'),tag)
         tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
-        detalle,_ = api('03',path+'/programacion',200); version=detalle['productos'][0]['versionId']
-        seleccion={'accion':'enviar','versiones':[version]}
+        detalle, _ = api('03', path + '/programacion', 200)
+        version = next(p['versionId'] for p in detalle['productos'] if p['id'] == product['id'])
+        seleccion = {'accion': 'enviar', 'versiones': [version]}
+        if year == 2312:
+            rechazado, h = api(actor, path + '/productos', 201, 'POST', {'nombre': 'Producto rechazado'}, tag)
+            _, h = api(actor, path + f'/actividades/{uuid4()}', 200, 'PUT',
+                       dict(activity, productoId=rechazado['id'], nombre='Z actividad rechazada'), h['ETag'])
+            url_rechazado = path + '/productos/' + rechazado['id'] + '/transiciones'
+            _, h = api(actor, url_rechazado, 200, 'POST', {'accion': 'remitir'}, h['ETag'])
+            _, h = api('06', url_rechazado, 200, 'POST', {'accion': 'rechazar', 'motivo': 'Fuera de alcance'}, h['ETag'])
+            tag = h['ETag']
+            api('03', path + '/transiciones', 409, 'POST',
+                dict(seleccion, versiones=[version, rechazado['id']]), tag)
         if year == 2312:
             def concurrent():
                 req = Request(base + path + "/transiciones", method="POST", data=json.dumps(seleccion).encode(),
@@ -112,6 +123,14 @@ def test_poa(api, base, tokens):
         _,tag=transition('devolver','08',tag,reason='Verificar el objetivo operativo.')
         _,head=api('03',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
         _,tag=transition('aprobar_area','08',tag)
+        if year == 2312:
+            aprobado, _ = api('07', path + '/programacion', 200)
+            assert aprobado['plan']['estado'] == 'aprobado_area'
+            assert not any(c['poaVersion'] for c in aprobado['composiciones'])
+            assert any(c['area'] and c['estado'] == 'aprobada' for c in aprobado['composiciones'])
+            transition('publicar', '03', tag, 409)
+            api('03', path + '/transiciones', 409, 'POST',
+                {'accion': 'consolidar', 'versiones': [str(uuid4())]}, tag)
         _, tag = transition("consolidar", "03", tag)
         _, tag = transition("aprobar", "08", tag)
         official, tag = transition("publicar", "03", tag)
@@ -119,7 +138,8 @@ def test_poa(api, base, tokens):
         api(actor, activity_path, 409, "PUT", activity, tag)
         saved, _ = api("07", path + "/programacion", 200)
         assert saved["plan"]["estado"] == "publicado"
-        assert saved["actividades"][0]["nombre"] == "Actividad corregida"
+        assert next(a['nombre'] for a in saved['actividades'] if a['id'] == activity_path.rsplit('/', 1)[-1]) == "Actividad corregida"
+        assert {c['versionId'] for c in saved['composiciones'] if c['poaVersion'] == 1} == {version}
         assert [e["accion"] for e in saved["historial"]] == [
             "publicar", "aprobar", "consolidar", "aprobar_area", "enviar", "devolver", "enviar",
         ]

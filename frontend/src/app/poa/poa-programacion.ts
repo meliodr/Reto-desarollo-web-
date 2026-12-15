@@ -46,7 +46,7 @@ interface Programacion {
   productos: { id: string; nombre: string; estado: string; versionId: string | null }[];
   actividades: Actividad[];
   responsables: Responsable[];
-  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null}[];
+  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
   participaciones: Participacion[];
   involucrados: Persona[];
@@ -315,6 +315,21 @@ export class PoaProgramacion {
     this.reload();
   }
 
+  readonly composicionLabels: Record<string, string> = {
+    pendiente: 'Pendiente de aprobación', aprobada: 'Aprobada por Máxima Autoridad',
+    observada: 'Observada', rechazada: 'Rechazada', publicada: 'Publicada',
+  };
+  readonly estadoEnComposicion = computed(() => {
+    const result = new Map<string, string>();
+    for (const entry of this.data()?.composiciones ?? []) {
+      if (entry.poaVersion) {
+        result.set(entry.versionId, 'Publicado en el POA');
+      } else if (['pendiente', 'aprobada'].includes(entry.estado) && !result.has(entry.versionId)) {
+        result.set(entry.versionId, 'Seleccionado para consolidación');
+      }
+    }
+    return result;
+  });
   readonly seleccion = new Set<string>();
   productActions(state: string): string[] {
     if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];

@@ -94,7 +94,10 @@ internal static partial class PoaProgramacionEndpoints
             SELECT accion, estado_anterior, estado_nuevo, revision, motivo, sujeto, registrada_en
                 FROM sisplan.poa_transicion WHERE poa_id=@id ORDER BY revision DESC;
             SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
-            SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero FROM sisplan.poa_composicion_area c
+            SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero,
+                   d.nombre
+            FROM sisplan.poa_composicion_area c
+            JOIN sisplan.dependencia d ON d.id=c.dependencia_id AND d.institucion_id=c.institucion_id
             JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
             JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
             LEFT JOIN sisplan.poa_version_oficial o ON o.poa_id=c.poa_id AND c.id=ANY(o.composiciones)
@@ -134,7 +137,8 @@ internal static partial class PoaProgramacionEndpoints
                 responsables.Add(new(reader.GetString(0), reader.GetString(1)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
-                composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6) });
+                composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6),
+                    area=reader.GetString(7) });
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 participaciones.Add(ReadParticipation(reader));
@@ -341,6 +345,9 @@ internal static partial class PoaProgramacionEndpoints
         var reason = input.Motivo?.Trim();
         if ((rule.Motivo && string.IsNullOrEmpty(reason)) || reason is { Length: > 1000 } || reason?.Contains('\0') == true)
             return FieldError("motivo", "Indica un motivo de hasta 1.000 caracteres para la decisión.");
+
+        if (action != "enviar" && input.Versiones is not null)
+            return Conflict("Los cambios de selección deben enviarse como una nueva composición para aprobación.");
 
         var compositionError = await ApplyCompositionAsync(plan!, action, input.Versiones, reason, transaction, ct);
         if (compositionError is not null) return compositionError;

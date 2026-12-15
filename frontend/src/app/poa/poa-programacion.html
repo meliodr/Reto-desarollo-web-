@@ -44,6 +44,9 @@
         <div class="detail-item">
           <h3>{{ product.nombre }}</h3>
           <p>Estado del producto: {{ productLabels[product.estado] || 'Borrador' }}</p>
+          @if (product.estado === 'aprobado_tecnico' && product.versionId && estadoEnComposicion().get(product.versionId); as inclusion) {
+            <p>{{ inclusion }}</p>
+          }
           @if (productActions(product.estado); as actions) {
             @if (actions.length) {
               <div><input #motivo [hidden]="!actions.includes('observar')" maxlength="1000" aria-label="Motivo de la decisión" placeholder="Motivo de observación o rechazo" />
@@ -179,16 +182,30 @@
   <section class="panel form-section" aria-labelledby="aprobacion">
     <header class="form-section-heading"><h2 id="aprobacion">Revisión y publicación</h2></header>
     <div class="form-section-body detail-stack">
-      @for (entry of detail.composiciones; track entry.composicionId + entry.versionId) {
-        <p>{{ entry.producto }} · versión {{ entry.numero }} · composición {{ entry.estado }}
-          @if (entry.poaVersion) { · POA oficial v{{ entry.poaVersion }} }
-          @if (entry.motivo) { · {{ entry.motivo }} }
-        </p>
+      @if (detail.composiciones.length) {
+        <div class="table-scroll" role="region" aria-label="Decisiones por área" tabindex="0">
+          <table>
+            <thead><tr><th>Área</th><th>Producto</th><th>Versión</th><th>Revisión técnica</th><th>Decisión de la composición</th></tr></thead>
+            <tbody>
+              @for (entry of detail.composiciones; track entry.composicionId + entry.versionId + entry.poaVersion) {
+                <tr>
+                  <td>{{ entry.area }}</td><td>{{ entry.producto }}</td><td>{{ entry.numero }}</td>
+                  <td>Versión aprobada</td>
+                  <td>
+                    {{ composicionLabels[entry.estado] }}
+                    @if (entry.poaVersion) { · POA oficial v{{ entry.poaVersion }} }
+                    @if (entry.motivo) { · {{ entry.motivo }} }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @if (allowedActions().includes('enviar')) {
         <fieldset><legend>Versiones técnicas que se presentarán a aprobación</legend>
           @for (product of detail.productos; track product.id) {
-            @if (product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
+            @if (product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
           }
         </fieldset>
       }

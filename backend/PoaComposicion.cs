@@ -33,9 +33,25 @@ internal static partial class PoaProgramacionEndpoints
             cmd.Parameters.AddWithValue("reason",NpgsqlDbType.Text,(object?)reason ?? DBNull.Value);
             return await cmd.ExecuteNonQueryAsync(ct)>0 ? null : Conflict("No hay una composición vigente para esta decisión.");
         }
-        if (action is "consolidar" or "aprobar") {
-            cmd.CommandText="SELECT EXISTS(SELECT FROM sisplan.poa_composicion_area WHERE poa_id=@id AND estado='aprobada')";
-            return await cmd.ExecuteScalarAsync(ct) is true ? null : Conflict("Ninguna composición de área tiene autorización vigente.");
+        if (action is "consolidar" or "aprobar" or "publicar") {
+            cmd.CommandText = """
+                SELECT EXISTS(SELECT FROM sisplan.poa_composicion_area WHERE poa_id=@id AND estado='aprobada'),
+                       EXISTS (
+                         SELECT FROM sisplan.poa_composicion_area c
+                         JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
+                         JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
+                         LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=v.producto_id AND f.poa_id=v.poa_id
+                         WHERE c.poa_id=@id AND c.estado='aprobada'
+                           AND (f.estado IS DISTINCT FROM 'aprobado_tecnico' OR EXISTS (
+                             SELECT FROM sisplan.poa_producto_version nueva
+                             WHERE nueva.producto_id=v.producto_id AND nueva.numero > v.numero
+                           ))
+                       )
+                """;
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            if (!reader.GetBoolean(0)) return Conflict("Ninguna composición de área tiene autorización vigente.");
+            if (reader.GetBoolean(1)) return Conflict("Cambió una versión seleccionada. Presenta la composición revisada a la Máxima Autoridad.");
         }
         if(action=="publicar") {
             cmd.CommandText="""

@@ -1,0 +1,25 @@
+:host { display: block; min-width: 0; }
+.plan-evaluado { margin-block: 0 1.5rem; }
+.plan-evaluado p, .page-heading p, .acciones-finales p, .campos-finales > p { color: var(--muted); line-height: 1.6; max-width: 75ch; }
+.plan-evaluado p { margin-block-start: .5rem; }
+.balance-final, .campos-finales { padding: 1.5rem; margin-block: 1.5rem; }
+.balance-final > p, .balance-final > a, .campos-finales > p { display: block; margin-block: .75rem; }
+.balance-final h3, .propuesta-local h3 { margin-block: 1.5rem .5rem; }
+.narrative { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; max-width: 75ch; }
+.field { margin-block: 1.25rem 0; min-width: 0; }
+.field label { font-size: .875rem; }
+.field :is(select, textarea) { width: 100%; max-width: 100%; font-size: 1rem; }
+.field textarea { min-height: 7rem; }
+.objetivos-finales { margin-block: 2rem; }
+.objetivo-final { padding-block: 1.5rem; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.objetivo-final h3 { font-size: 1.125rem; line-height: 1.5; }
+.objetivo-final > p { margin-block: .75rem; line-height: 1.6; }
+.objetivo-final details { margin-block-start: 1rem; line-height: 1.6; }
+.objetivo-final summary, .propuesta-local summary { cursor: pointer; padding-block: .5rem; }
+.objetivo-final h4 { margin-block: 1rem .5rem; }
+.objetivo-final details p + p { margin-block-start: .5rem; }
+.valoracion { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: 1.5rem; }
+.acciones-finales { display: grid; justify-items: start; gap: 1rem; margin-block: 1.5rem; }
+.propuesta-local { margin-block: 1rem; }
+.button { font-size: .9375rem; }
+@media (max-width: 640px) { .valoracion { grid-template-columns: minmax(0, 1fr); gap: 0; } .balance-final, .campos-finales { padding: 1rem; } }

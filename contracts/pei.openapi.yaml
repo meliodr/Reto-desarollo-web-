@@ -885,6 +885,52 @@ paths:
         '412': { description: El ETag corresponde a una revisión anterior }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta el encabezado If-Match }
+  /poas/{id}/productos/{producto}/transiciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Revisar individualmente un producto del POA (RF-018 y RF-023)
+      description: >-
+        Remitir exige descripción, área, responsable principal activo y actividades programadas
+        con responsable activo y medio de verificación. Se aplica también a borradores antiguos
+        e importados. Una validación fallida devuelve todos los campos pendientes sin cambiar
+        el estado ni el ETag. Las tareas y el indicador descriptivo son opcionales si ya existe
+        una meta operativa. Elevar autoriza las participaciones y aprobar_tecnico crea la versión formal.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accion]
+              properties:
+                accion: { enum: [remitir, elevar, aprobar_tecnico, observar, rechazar] }
+                motivo: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: Decisión registrada sobre el producto
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productoId, estado]
+                properties:
+                  productoId: { type: string, format: uuid }
+                  estado: { enum: [en_revision_area, en_revision_tecnica, aprobado_tecnico, observado, rechazado] }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Producto o POA inexistente o fuera del ámbito }
+        '409': { description: La etapa del POA o las conformidades impiden la operación }
+        '412': { $ref: '#/components/responses/VersionObsoleta' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
   /poas/{id}/actividades/{activityId}:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

@@ -42,7 +42,9 @@ def comprobar(api):
     _, h = api('05', path + '/participaciones', 201, 'POST', dict(actividadId=b1, **persona, responsabilidad='Atender el primer nivel',
                                                                   avanzar=True, evidenciar=False, unidadOrigenId=AREA_1), tag); tag = h['ETag']
     versiones = []
+    from formulacion_srs import completar_ficha
     for producto in (A, B):
+        tag = completar_ficha(api, path, producto['id'])
         flujo = path + '/productos/' + producto['id'] + '/transiciones'
         for actor, accion in [('05', 'remitir'), ('06', 'elevar'), ('03', 'aprobar_tecnico')]:
             _, h = api(actor, flujo, 200, 'POST', {'accion': accion}, tag); tag = h['ETag']

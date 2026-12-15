@@ -1,5 +1,23 @@
 # Traspaso de `feat/completar-gaps`
 
+## Continuación del 15-dic-2026 · validación de remisión
+
+Tras los PR #13–#17, `PoaValidacionRemision.cs` comprueba la descripción y el
+responsable principal activo del área, las actividades y sus medios de verificación
+antes de remitir. No completa datos automáticamente en productos antiguos ni
+importados. Los campos pendientes se devuelven juntos (422); el borrador y su
+ETag se conservan. La programación existente proporciona la meta operativa;
+indicador descriptivo y tareas siguen siendo opcionales según la tabla del SRS.
+
+Regresiones: `f2_f3_avance.py` (borrador parcial → denegación sin cambios → ficha
+completa → revisión), `poa_excel_confirmacion.py` (la importación incompleta
+también se deniega) y `poa-programacion.spec.ts` (se muestran todos los campos
+pendientes y no se anuncia una remisión efectiva). Los escenarios históricos
+completan expresamente sus fichas por API en `tests/formulacion_srs.py`.
+
+Este bloque no cierra por sí solo RF-022 ni el soporte de varias áreas en el
+expediente anual. Los apartados históricos siguientes conservan su fecha de base.
+
 Estado al 14-dic-2026 de la rama que completa los requisitos del SRS v1.0 marcados como faltantes o parciales en
 [GAPS.md](GAPS.md). Base: `main` 43c3d70. Documento que manda: `SRS-v1.0.pdf` (62 RF, sin RNF medibles).
 

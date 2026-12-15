@@ -74,5 +74,18 @@ it('solo ofrece editar y programar actividades en productos en borrador u observ
   fixture.componentInstance.saveActivity();
   expect(fixture.componentInstance.error()).toContain('Solo se pueden programar actividades');
   http.expectNone(req => req.method === 'PUT' && req.url.includes('/actividades/'));
+  fixture.componentInstance.productTransition('Borrador', 'remitir', '');
+  const remision = http.expectOne('/api/v1/poas/a/productos/Borrador/transiciones');
+  remision.flush({errors: {
+    descripcion: ['Completa la descripción.'],
+    responsablePrincipal: ['Asigna el responsable principal.'],
+    'actividades.x.medioVerificacion': ['Indica el medio de verificación.'],
+  }}, {status: 422, statusText: 'Unprocessable Entity'});
+  fixture.detectChanges();
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('Completa la descripción.');
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('Asigna el responsable principal.');
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('Indica el medio de verificación.');
+  expect(fixture.componentInstance.data()?.productos.find(p => p.id === 'Borrador')?.estado).toBe('borrador');
+  expect(fixture.componentInstance.message()).toBe('');
   http.verify();
 });

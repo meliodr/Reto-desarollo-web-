@@ -17,6 +17,8 @@ def comprobar(api):
     _,h=api('04',path+'/actividades/'+str(uuid4()),200,'PUT',dict(body,productoId=omitido,nombre='No publicada'),tag);tag=h['ETag']
     cobertura_id=str(uuid4())
     _,h=api('04',path+'/actividades/'+cobertura_id,200,'PUT',dict(body,nombre='Cobertura',meta='80',regla='valor_final',meses=['70',None,'80']+[None]*9),tag);tag=h['ETag']
+    from formulacion_srs import completar_ficha
+    tag = completar_ficha(api, path, principal)
     flujo=path+'/productos/'+principal+'/transiciones'
     for accion,actor,estado in [('remitir','05','en_revision_area'),('elevar','06','en_revision_tecnica'),('aprobar_tecnico','03','aprobado_tecnico')]:
         previo=tag; result,h=api(actor,flujo,200,'POST',{'accion':accion},tag);tag=h['ETag'];assert result['estado']==estado

@@ -92,6 +92,11 @@ def test_poa(api, base, tokens):
         assert found["actividades"][0]["meses"] == ["0", None, "2.45"] + [None] * 9
 
         ficha_producto = path + '/productos/' + product['id']
+        flujo = ficha_producto + '/transiciones'
+        errores, _ = api(actor, flujo, 422, 'POST', {'accion': 'remitir'}, tag)
+        assert {'descripcion', 'responsablePrincipal'} <= set(errores['errors'])
+        sin_remitir, sin_cambio = api(actor, path + '/programacion', 200)
+        assert sin_cambio['ETag'] == tag and sin_remitir['productos'][0]['estado'] == 'borrador'
         ficha = {'nombre': product['nombre'], 'descripcion': 'Programa de formación',
                  'responsablePrincipal': data['responsables'][0]}
         api(actor, ficha_producto, 422, 'PUT', dict(ficha, responsablePrincipal=invalid), tag)
@@ -102,6 +107,11 @@ def test_poa(api, base, tokens):
         flujo = path + '/productos/' + product['id'] + '/transiciones'
         def decidir(accion, quien, revision, motivo=None, status=200):
             return api(quien, flujo, status, 'POST', {'accion':accion,'motivo':motivo},revision)[1].get('ETag')
+        errores, _ = api(actor, flujo, 422, 'POST', {'accion': 'remitir'}, tag)
+        assert any(campo.endswith('.medioVerificacion') for campo in errores['errors'])
+        activity['medioVerificacion'] = 'Acta de los talleres realizados'
+        _, head = api(actor, activity_path, 200, 'PUT', activity, tag)
+        tag = head['ETag']
         tag = decidir('remitir',actor,tag)
         decidir('observar','06',tag,status=422)
         tag = decidir('observar','06',tag,'Verificar el objetivo operativo.')
@@ -117,7 +127,9 @@ def test_poa(api, base, tokens):
             _, h = api(actor, path + f'/actividades/{uuid4()}', 200, 'PUT',
                        dict(activity, productoId=rechazado['id'], nombre='Z actividad rechazada'), h['ETag'])
             url_rechazado = path + '/productos/' + rechazado['id'] + '/transiciones'
-            _, h = api(actor, url_rechazado, 200, 'POST', {'accion': 'remitir'}, h['ETag'])
+            from formulacion_srs import completar_ficha
+            tag_rechazado = completar_ficha(api, path, rechazado['id'], actor)
+            _, h = api(actor, url_rechazado, 200, 'POST', {'accion': 'remitir'}, tag_rechazado)
             _, h = api('06', url_rechazado, 200, 'POST', {'accion': 'rechazar', 'motivo': 'Fuera de alcance'}, h['ETag'])
             tag = h['ETag']
             api('03', path + '/transiciones', 409, 'POST',

@@ -455,6 +455,6 @@ export class PoaProgramacion {
 
   private showError(error: HttpErrorResponse) {
     const fields = error.error?.errors as Record<string, string[]> | undefined;
-    this.error.set(Object.values(fields ?? {})[0]?.[0] ?? error.error?.title ?? 'No pudimos completar la operación.');
+    this.error.set(Object.values(fields ?? {}).flat().join(' ') || error.error?.title || 'No pudimos completar la operación.');
   }
 }

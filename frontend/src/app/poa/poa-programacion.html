@@ -45,6 +45,9 @@
   <section class="panel form-section" aria-labelledby="productos">
     <header class="form-section-heading"><h2 id="productos">Productos y actividades</h2></header>
     <div class="form-section-body detail-stack">
+      @if (editable()) {
+        <p>El borrador admite datos pendientes. Antes de remitir, completa la descripción, el responsable principal y el medio de verificación de cada actividad.</p>
+      }
       @if (detail.productos.length === 0) { <p>Todavía no hay productos programados.</p> }
       @for (product of detail.productos; track product.id) {
         <div class="detail-item">

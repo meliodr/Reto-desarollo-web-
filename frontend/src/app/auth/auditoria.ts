@@ -16,6 +16,32 @@ interface EventoAuditoria {
 
 @Component({
   imports: [DatePipe],
+  styles: `
+    td small {
+      display: block;
+      margin-top: 0.2rem;
+      color: var(--subtle);
+      font-size: 0.875rem;
+      overflow-wrap: anywhere;
+    }
+    .aud-fecha {
+      white-space: nowrap;
+    }
+    .aud-sujeto {
+      font-size: 0.9375rem;
+      word-break: break-all;
+    }
+    td .button {
+      white-space: nowrap;
+    }
+    .aud-ref {
+      font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      font-size: 0.875rem;
+      color: var(--muted);
+      word-break: break-all;
+      min-width: 11rem;
+    }
+  `,
   template: `
     <div class="page-heading"><h1>Historial de auditoría</h1></div>
     @if (events().length) {
@@ -34,15 +60,27 @@ interface EventoAuditoria {
           <tbody>
             @for (event of events(); track event.id) {
               <tr>
-                <td>{{ event.fecha | date: 'dd/MM/yyyy HH:mm:ss' : '-0400' }} (UTC−4)</td>
+                <td class="aud-fecha">
+                  {{ event.fecha | date: 'dd/MM/yyyy' : '-0400'
+                  }}<small>{{ event.fecha | date: 'HH:mm:ss' : '-0400' }} (UTC−4)</small>
+                </td>
                 <td>
-                  {{ event.sujeto }}<small>{{ event.emisor }}</small>
+                  <span class="aud-sujeto">{{ event.sujeto }}</span><small>{{
+                    event.emisor
+                  }}</small>
                 </td>
                 <td>{{ actions[event.accion] }}</td>
-                <td>{{ event.entidad }}</td>
-                <td>{{ event.referencia }}</td>
                 <td>
-                  <button class="button button-secondary" type="button" [attr.aria-expanded]="selected() === event.id" (click)="compare(event.id)">
+                  {{ entidadNombre(event.entidad) }}<small>{{ event.entidad }}</small>
+                </td>
+                <td class="aud-ref">{{ event.referencia }}</td>
+                <td>
+                  <button
+                    class="button button-secondary"
+                    type="button"
+                    [attr.aria-expanded]="selected() === event.id"
+                    (click)="compare(event.id)"
+                  >
                     {{ selected() === event.id ? 'Ocultar' : 'Comparar' }}
                   </button>
                   @if (selected() === event.id) {
@@ -51,8 +89,7 @@ interface EventoAuditoria {
                     } @else if (changes(); as rows) {
                       @for (row of rows; track row.campo) {
                         <p>
-                          <strong>{{ row.campo }}</strong
-                          >: {{ row.antes }} → {{ row.despues }}
+                          <strong>{{ row.campo }}</strong>: {{ row.antes }} → {{ row.despues }}
                         </p>
                       } @empty {
                         <p>Sin campos comparables.</p>
@@ -85,6 +122,29 @@ interface EventoAuditoria {
   `,
 })
 export class Auditoria {
+  private readonly entidades: Record<string, string> = {
+    pei_version: 'Versión del PEI',
+    pei_transicion: 'Cambio de estado del PEI',
+    pei_medicion_oficial: 'Medición del PEI',
+    eje: 'Eje estratégico',
+    eje_version: 'Versión de eje',
+    objetivo: 'Objetivo',
+    indicador: 'Indicador',
+    poa: 'POA',
+    poa_transicion: 'Cambio de estado del POA',
+    poa_producto: 'Producto del POA',
+    poa_actividad: 'Actividad del POA',
+    poa_ejecucion: 'Avance del POA',
+    poa_evidencia: 'Evidencia',
+    poa_evidencia_revision: 'Revisión de evidencia',
+    calendario_trimestral: 'Calendario trimestral',
+    calendario_aprobado: 'Aprobación de calendario',
+    membresia: 'Membresía',
+  };
+  entidadNombre(entidad: string) {
+    return this.entidades[entidad] ?? entidad.replaceAll('_', ' ');
+  }
+
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
   readonly events = signal<EventoAuditoria[]>([]);

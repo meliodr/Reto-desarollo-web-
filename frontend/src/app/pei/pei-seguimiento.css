@@ -1,0 +1,145 @@
+.seg-layout {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+@media (min-width: 1280px) {
+  .seg-layout.con-registro {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+  }
+  .seg-layout.con-registro .seg-registro {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 1rem;
+  }
+  .seg-layout.con-registro .seg-mediciones {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .seg-registro .detail-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 1rem;
+}
+.seg-eje + .seg-eje {
+  margin-top: 1.75rem;
+}
+.seg-eje-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 1.25rem;
+  margin-bottom: 0.85rem;
+}
+.seg-eje-titulo span {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.seg-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+}
+.seg-tarjeta {
+  --luz: var(--subtle);
+  display: grid;
+  gap: 0.55rem;
+  align-content: start;
+  padding: 1.15rem 1.25rem;
+  border-radius: 22px;
+  border: 1px solid var(--glass-border);
+  border-top: 4px solid var(--luz);
+  background: rgba(255, 255, 255, 0.045);
+}
+.seg-tarjeta[data-semaforo='verde'] {
+  --luz: var(--ok);
+}
+.seg-tarjeta[data-semaforo='amarillo'] {
+  --luz: var(--warn);
+}
+.seg-tarjeta[data-semaforo='rojo'] {
+  --luz: var(--bad);
+}
+.seg-tarjeta p {
+  margin: 0;
+}
+.seg-cabecera {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.seg-cabecera h3 {
+  font-size: 1.1rem;
+  line-height: 1.35;
+  margin: 0 auto 0 0;
+}
+.seg-luz {
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  background: var(--luz);
+  box-shadow: 0 0 12px var(--luz);
+}
+.seg-objetivo,
+.seg-registro-fecha {
+  color: var(--muted);
+}
+.seg-objetivo strong {
+  color: var(--pink);
+}
+.seg-periodo strong {
+  color: #fff;
+}
+.rango {
+  color: var(--subtle);
+  margin-left: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.seg-cumplimiento {
+  display: grid;
+  gap: 0.35rem;
+}
+.seg-cumplimiento .barra-progreso i {
+  background: var(--luz);
+}
+.seg-semaforo-texto {
+  font-weight: 700;
+  color: var(--luz);
+}
+.measurement-result {
+  font-weight: 650;
+  color: #fff;
+}
+.seg-evidencia {
+  font-weight: 650;
+  width: fit-content;
+}
+.seg-revision {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.seg-filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  margin-bottom: 0.75rem;
+}
+.seg-filtros .field {
+  min-width: 0;
+}
+.seg-filtros input,
+.seg-filtros select {
+  width: 100%;
+}

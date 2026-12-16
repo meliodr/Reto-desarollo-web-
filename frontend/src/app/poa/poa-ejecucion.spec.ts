@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { Session } from '../auth/session';
 import { PoaEjecucion } from './poa-ejecucion';
+// La pantalla consulta los nombres de las actividades del POA; estas pruebas no los necesitan.
+const sinProgramacion=(http:HttpTestingController)=>http.match(r=>r.url.endsWith('/programacion')).forEach(r=>r.cancelled||r.flush({actividades:[]}));
 
 it('el Director observa una evidencia con motivo y vuelve a consultar el historial', () => {
   TestBed.configureTestingModule({ imports: [PoaEjecucion], providers: [provideHttpClient(), provideHttpClientTesting(),
@@ -23,7 +25,7 @@ it('el Director observa una evidencia con motivo y vuelve a consultar el histori
   const form=root.querySelector<HTMLFormElement>('form[aria-label="Revisar evidencia"]');expect(form).not.toBeNull();
   const select=form!.querySelector('select')!, motivo=form!.querySelector('textarea')!;select.value='observada';motivo.value='Falta firma';form!.dispatchEvent(new Event('submit',{cancelable:true}));
   const post=http.expectOne(url+'/evidencias/evid/revision');expect(post.request.method).toBe('POST');expect(post.request.body).toEqual({estado:'observada',observacion:'Falta firma'});post.flush({});
-  row.evidencias[0].estado='observada';http.expectOne(url).flush(respuesta);fixture.detectChanges();expect(root.textContent).toContain('observada');http.verify();
+  row.evidencias[0].estado='observada';http.expectOne(url).flush(respuesta);fixture.detectChanges();expect(root.textContent).toContain('observada');sinProgramacion(http);http.verify();
 });
 
 it('al validar una corrección actualiza también el estado visible de la evidencia', () => {
@@ -43,7 +45,7 @@ it('al validar una corrección actualiza también el estado visible de la eviden
   const post=http.expectOne(correcciones);expect(post.request.body.accion).toBe('validar');post.flush({});
   http.expectOne(correcciones).flush([previo,{...previo,paso:5,accion:'validar'}]);
   http.expectOne(url).flush({...data,avances:[{...data.avances[0],evidencias:[{...evidencia,estado:'validada'}]}]});f.detectChanges();
-  expect(root.textContent).toContain('acta · validada · Acta 23');http.verify();
+  expect(root.textContent).toContain('acta · validada · Acta 23');sinProgramacion(http);http.verify();
 });
 
 it('regulariza solo evidencias pendientes del cierre y muestra el resultado original por separado', () => {
@@ -78,7 +80,7 @@ it('regulariza solo evidencias pendientes del cierre y muestra el resultado orig
   fixture.detectChanges();
   expect(root.textContent).toContain('verificado original 0, regularizado 2');
   expect(root.querySelector('form[aria-label="Regularizar evidencia"]')).toBeNull();
-  http.verify();
+  sinProgramacion(http);http.verify();
 });
 it('conserva el corte de tres declarados y uno verificado después de regularizar', () => {
   TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
@@ -109,7 +111,7 @@ it('conserva el corte de tres declarados y uno verificado después de regulariza
   fixture.detectChanges();verificarOriginal();
   expect(root.textContent).toContain('verificado original 1, regularizado 3 (diferencia 2)');
   expect(root.querySelector('form[aria-label="Regularizar evidencia"]')).toBeNull();
-  http.verify();
+  sinProgramacion(http);http.verify();
 });
 it('Planificación completa la acción pendiente sin perder la fecha del cierre rechazado', () => {
   TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
@@ -121,7 +123,7 @@ it('Planificación completa la acción pendiente sin perder la fecha del cierre 
   const fecha=form.querySelector('input')!;fecha.value='2002-01-01';const enviar=()=>form.dispatchEvent(new Event('submit',{cancelable:true}));
   enviar();const ruta=url+'/cierres?periodo=2002-01-01';http.expectOne(ruta).flush({title:'Falta la acción',pendientes:[{id:'actividad',nombre:'Cobertura'}]},{status:422,statusText:'Unprocessable Entity'});f.detectChanges();
   expect(form.textContent).toContain('Acción correctiva para Cobertura');expect(fecha.value).toBe('2002-01-01');
-  form.querySelector('textarea')!.value='Cotejar el padrón';enviar();const reintento=http.expectOne(ruta);expect(reintento.request.body).toEqual({actividad:'Cotejar el padrón'});reintento.flush({});http.expectOne(url).flush(respuesta);f.detectChanges();expect(form.querySelector('textarea')).toBeNull();http.verify();
+  form.querySelector('textarea')!.value='Cotejar el padrón';enviar();const reintento=http.expectOne(ruta);expect(reintento.request.body).toEqual({actividad:'Cotejar el padrón'});reintento.flush({});http.expectOne(url).flush(respuesta);f.detectChanges();expect(form.querySelector('textarea')).toBeNull();sinProgramacion(http);http.verify();
 });
 it('filtra por área y responsable sin atribuir cierres antiguos', () => {
   TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
@@ -143,5 +145,5 @@ it('filtra por área y responsable sin atribuir cierres antiguos', () => {
   elegir('#area-cierre','Sur');expect(f.componentInstance.cortesFiltrados()[0].actividades.map(a=>a.actividadId)).toEqual(['b']);
   elegir('#nivel-cierre','rojo');
   expect(f.nativeElement.textContent).toContain('No hay resultados para los filtros seleccionados.');
-  http.verify();
+  sinProgramacion(http);http.verify();
 });

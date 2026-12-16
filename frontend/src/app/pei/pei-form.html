@@ -34,7 +34,9 @@
   </div>
 } @else {
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-    @if (recoveryNotice()) { <p class="notice" role="status">{{ recoveryNotice() }}</p> }
+    @if (recoveryNotice()) {
+      <p class="notice" role="status">{{ recoveryNotice() }}</p>
+    }
     @if (saveError() || (submitted() && errors().length)) {
       <div #errorSummary class="notice notice-error error-summary" tabindex="-1" role="alert">
         <h2>{{ conflict() ? 'Hay una versión más reciente' : 'Revisa antes de guardar' }}</h2>
@@ -284,7 +286,11 @@
                 class="button button-primary"
                 type="submit"
                 [disabled]="
-                  workflowPending() || saving() || conflict() || requestUncertain() || (!!current() && !etag())
+                  workflowPending() ||
+                  saving() ||
+                  conflict() ||
+                  requestUncertain() ||
+                  (!!current() && !etag())
                 "
               >
                 {{ saving() ? 'Guardando…' : isNew() ? 'Crear borrador' : 'Guardar cambios' }}
@@ -325,10 +331,54 @@
     </div>
   </form>
   @if (current(); as pei) {
-      @if (!isReadOnly() && pei.estado === 'borrador') { <app-pei-excel [peiId]="pei.id" /> }
+    @if (!isReadOnly() && pei.estado === 'borrador') {
+      <app-pei-excel [peiId]="pei.id" />
+    }
     @for (version of [pei]; track version.versionId) {
-      @if (!isReadOnly() && !version.versionOrigenId) { <app-pei-sucesion [id]="version.id" (cambio)="refreshStructure()" /> }
+      @if (!isReadOnly() && !version.versionOrigenId) {
+        <app-pei-sucesion [id]="version.id" (cambio)="refreshStructure()" />
+      }
+      <nav class="secciones-pei" aria-label="Secciones del plan">
+        <a href="#estructura-titulo" (click)="irA($event, 'estructura-titulo')">Estructura</a>
+        @if (
+          (session.canRead() || session.canPlan()) &&
+          version.estado === 'publicado' &&
+          session.poa()
+        ) {
+          <a href="#pei-poas-heading" (click)="irA($event, 'pei-poas-heading')"
+            >Planes operativos</a
+          >
+        }
+        @if (session.canRead() || session.canPlan()) {
+          <a href="#gestion-titulo" (click)="irA($event, 'gestion-titulo')">Revisión y versiones</a>
+        }
+        <a href="#mapa-titulo" (click)="irA($event, 'mapa-titulo')">Mapa y ejes</a>
+      </nav>
+      <app-pei-estructura
+        [peiId]="version.id"
+        [refreshKey]="
+          version.versionId + ':' + etag() + ':' + structureRevision() + ':' + objectiveRevision()
+        "
+      />
       @if (session.canRead() || session.canPlan()) {
+        @if (version.estado === 'publicado' && session.poa()) {
+          <app-pei-poas [peiId]="version.id" />
+        }
+        <h2 class="bloque-titulo" id="gestion-titulo">Revisión, seguimiento y versiones</h2>
+        @if (version.estado === 'publicado') {
+          <div class="panel seccion fila-seguimiento">
+            <div>
+              <h3>Seguimiento de indicadores</h3>
+              <p class="kpi-nota">Mediciones por periodo, con su cumplimiento y evidencias.</p>
+            </div>
+            <a
+              class="button button-primary"
+              [routerLink]="['/peis', version.id, 'versiones', version.versionId, 'seguimiento']"
+            >
+              Consultar seguimiento
+            </a>
+          </div>
+        }
         <app-pei-workflow
           [pei]="version"
           [etag]="etag()"
@@ -344,15 +394,8 @@
           (refreshPlan)="refreshWorkflow()"
           (revisionCreated)="load()"
         />
-        @if (version.estado === 'publicado') {
-          <a class="button button-secondary" [routerLink]="['/peis', version.id, 'versiones', version.versionId, 'seguimiento']">
-            Consultar seguimiento
-          </a>
-        }
-        @if (version.estado === 'publicado' && session.poa()) {
-          <app-pei-poas [peiId]="version.id" />
-        }
       }
+      <h2 class="bloque-titulo" id="mapa-titulo">Mapa estratégico y gestión de ejes</h2>
       <app-pei-mapa
         [peiId]="version.id"
         [readOnly]="isReadOnly() || workflowPending()"

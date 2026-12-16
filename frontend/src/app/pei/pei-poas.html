@@ -1,58 +1,97 @@
-<section class="panel form-section" aria-labelledby="pei-poas-heading">
-  <header class="form-section-heading">
-    <div><h2 id="pei-poas-heading">Planes operativos anuales</h2></div>
-  </header>
-  <div class="form-section-body">
-    @if (loading()) {
-      <p role="status">Consultando POA…</p>
-    } @else if (error()) {
-      <p class="notice notice-error" role="alert">{{ error() }}</p>
-      <button type="button" class="button button-secondary" (click)="retry()">Reintentar</button>
-    } @else if (!poas().length) {
-      <p>Este PEI todavía no tiene planes operativos anuales.</p>
-    } @else {
-      <ul class="poa-list">
-        @for (poa of poas(); track poa.id) {
-          <li>
-            <details>
-              <summary>
-                <span class="poa-year">POA {{ poa.anio }}</span>
-                <span class="poa-state">{{
-                  poa.estado === 'borrador'
-                    ? 'Borrador'
-                    : poa.estado === 'formulacion'
-                      ? 'En formulación'
-                      : poa.estado
-                }}</span>
-                @if (poa.vigente) {
-                  <span class="poa-current">Vigente</span>
-                }
-              </summary>
-              <div class="poa-detail">
-                <p>
-                  Período del POA: {{ poa.fechaInicio | date: 'dd/MM/yyyy' }} –
-                  {{ poa.fechaFin | date: 'dd/MM/yyyy' }}
-                </p>
-                @if (poa.evaluaciones.length) {
-                  <h3>Evaluaciones del plan anterior</h3>
-                  <ul>
-                    @for (periodo of poa.evaluaciones; track periodo.id) {
-                      <li>
-                        <strong>Cuatrimestre {{ periodo.cuatrimestre }}</strong>
-                        <span
-                          >{{ periodo.fechaInicio | date: 'dd/MM/yyyy' }} –
-                          {{ periodo.fechaFin | date: 'dd/MM/yyyy' }}</span
-                        >
-                        <span>{{ periodLabel(periodo.estado) }}</span>
-                      </li>
-                    }
-                  </ul>
+<section class="panel seccion" aria-labelledby="pei-poas-heading">
+  <div class="seccion-titulo">
+    <h2 id="pei-poas-heading">Planes operativos anuales</h2>
+    <span>POA vinculados a este plan estratégico</span>
+  </div>
+  @if (loading()) {
+    <p role="status">Consultando POA…</p>
+  } @else if (error()) {
+    <p class="notice notice-error" role="alert">{{ error() }}</p>
+    <button type="button" class="button button-secondary" (click)="retry()">Reintentar</button>
+  } @else if (!poas().length) {
+    <p class="vacio">Este PEI todavía no tiene planes operativos anuales.</p>
+  } @else {
+    <ul class="lista-poa">
+      @for (poa of poas(); track poa.id) {
+        <li class="poa">
+          <div class="poa-cabecera">
+            <h3>POA {{ poa.anio }}</h3>
+            <span class="chip" [class]="'chip ' + tono(poa.estado)">{{ estado(poa.estado) }}</span>
+            @if (poa.vigente) {
+              <span class="chip chip-ok chip-sin-punto">Vigente</span>
+            }
+          </div>
+          <p class="periodo">
+            {{ poa.fechaInicio | date: 'dd/MM/yyyy' }} – {{ poa.fechaFin | date: 'dd/MM/yyyy' }}
+          </p>
+          @if (cifras()[poa.id]; as c) {
+            <dl class="cifras">
+              <div>
+                <dt>Versión oficial</dt>
+                <dd>{{ c.version === null ? 'Sin versión oficial' : 'V' + c.version }}</dd>
+              </div>
+              <div>
+                <dt>Productos</dt>
+                <dd>{{ c.productos }}</dd>
+              </div>
+              <div>
+                <dt>Actividades</dt>
+                <dd>{{ c.actividades }}</dd>
+              </div>
+              <div class="avance">
+                <dt>
+                  Avance
+                  @if (c.avance) {
+                    · T{{ c.avance.trimestre }}
+                  }
+                </dt>
+                @if (c.avance && c.avance.verde !== null) {
+                  <dd>
+                    <strong>{{ c.avance.verde }} %</strong> de actividades en verde
+                    <span class="barra-progreso" aria-hidden="true"
+                      ><i
+                        [style.width.%]="c.avance.verde"
+                        [style.--barra]="semaforo(c.avance.verde)"
+                      ></i
+                    ></span>
+                  </dd>
+                } @else {
+                  <dd>Sin avances verificados</dd>
                 }
               </div>
+            </dl>
+          } @else if (cifras()[poa.id] === null) {
+            <p class="kpi-nota">No se pudieron consultar las cifras de este POA.</p>
+          } @else {
+            <p class="kpi-nota" role="status">Consultando cifras…</p>
+          }
+          <div class="acciones">
+            <a class="button button-primary" [routerLink]="['/poas', poa.id]"
+              >Abrir POA {{ poa.anio }}</a
+            >
+            <a class="button button-secondary" [routerLink]="['/poas', poa.id, 'ejecucion']"
+              >Avances y evidencias</a
+            >
+          </div>
+          @if (poa.evaluaciones.length) {
+            <details class="evaluaciones poa-detail">
+              <summary>Evaluaciones del plan anterior ({{ poa.evaluaciones.length }})</summary>
+              <ul>
+                @for (periodo of poa.evaluaciones; track periodo.id) {
+                  <li>
+                    <strong>Cuatrimestre {{ periodo.cuatrimestre }}</strong>
+                    <span
+                      >{{ periodo.fechaInicio | date: 'dd/MM/yyyy' }} –
+                      {{ periodo.fechaFin | date: 'dd/MM/yyyy' }}</span
+                    >
+                    <span>{{ periodLabel(periodo.estado) }}</span>
+                  </li>
+                }
+              </ul>
             </details>
-          </li>
-        }
-      </ul>
-    }
-  </div>
+          }
+        </li>
+      }
+    </ul>
+  }
 </section>

@@ -46,7 +46,19 @@ describe('Flujo del PEI en Angular', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // La vista de estructura y las cifras de cada POA son consultas de lectura propias de la página.
+    for (const req of http.match('/api/v1/peis/pei-1/mapa')) {
+      if (!req.cancelled)
+        req.flush({ peiId: pei.id, versionId: pei.versionId, estado: pei.estado, ejes: [] });
+    }
+    for (const req of http.match((r) =>
+      /^\/api\/v1\/poas\/[^/]+\/(programacion|ejecucion)$/.test(r.url),
+    )) {
+      if (!req.cancelled) req.flush(null, { status: 404, statusText: 'Not Found' });
+    }
+    http.verify();
+  });
 
   function openPlan(
     estado: Pei['estado'],
@@ -233,11 +245,15 @@ describe('Flujo del PEI en Angular', () => {
     fixture.detectChanges();
     click('Solicitar cambio estratégico');
     expect(button('Confirmar cambio estratégico')?.disabled).toBe(true);
-    const windows = [...view.querySelectorAll<HTMLOptionElement>('#pei-revision-window option')].map((o) => o.value);
+    const windows = [
+      ...view.querySelectorAll<HTMLOptionElement>('#pei-revision-window option'),
+    ].map((o) => o.value);
     expect(windows.length).toBe(16);
     expect([windows[0], windows[15]]).toEqual(['2026-01-01', '2029-10-01']);
     const write = (selector: string, value: string, event = 'input') => {
-      const field = view.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector)!;
+      const field = view.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        selector,
+      )!;
       field.value = value;
       field.dispatchEvent(new Event(event));
       fixture.detectChanges();
@@ -289,7 +305,9 @@ describe('Flujo del PEI en Angular', () => {
   it('RF-015: la Máxima Autoridad rechaza el cambio estratégico solo con motivo', () => {
     openPlan('en_revision', ['aprobar', 'devolver', 'rechazar']);
     click('Rechazar cambio estratégico');
-    expect(view.querySelector('label[for=pei-return-reason]')?.textContent).toBe('Motivo del rechazo');
+    expect(view.querySelector('label[for=pei-return-reason]')?.textContent).toBe(
+      'Motivo del rechazo',
+    );
     expect(button('Rechazar cambio estratégico')?.disabled).toBe(true);
     const reason = view.querySelector<HTMLTextAreaElement>('#pei-return-reason')!;
     reason.value = 'La reorganización no está aprobada.';
@@ -297,9 +315,14 @@ describe('Flujo del PEI en Angular', () => {
     fixture.detectChanges();
     click('Rechazar cambio estratégico');
     const submit = http.expectOne({ method: 'POST', url: workflowUrl });
-    expect(submit.request.body).toEqual({ accion: 'rechazar', motivo: 'La reorganización no está aprobada.' });
+    expect(submit.request.body).toEqual({
+      accion: 'rechazar',
+      motivo: 'La reorganización no está aprobada.',
+    });
     submit.flush({ ...pei, estado: 'rechazado' }, { headers: { ETag: '"rev-3"' } });
     fixture.detectChanges();
-    expect(view.textContent).toContain('Cambio estratégico rechazado. Sigue vigente la versión oficial anterior.');
+    expect(view.textContent).toContain(
+      'Cambio estratégico rechazado. Sigue vigente la versión oficial anterior.',
+    );
   });
 });

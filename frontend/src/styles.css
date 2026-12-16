@@ -1873,3 +1873,57 @@ a.tarjeta-enlace:hover,
   gap: 1.25rem;
   align-items: start;
 }
+/* Detalle del PEI */
+.secciones-pei {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+  padding: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(20, 12, 38, 0.75);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  width: fit-content;
+  max-width: 100%;
+}
+.secciones-pei a {
+  padding: 0.4rem 1rem;
+  border-radius: 999px;
+  text-decoration: none;
+  font-weight: 650;
+  color: var(--muted);
+}
+.secciones-pei a:hover {
+  background: var(--soft);
+  color: #fff;
+}
+.bloque-titulo {
+  font-size: 1.5rem;
+  margin: 2.25rem 0 1rem;
+  scroll-margin-top: 5rem;
+}
+#estructura-titulo,
+#pei-poas-heading {
+  scroll-margin-top: 5rem;
+}
+.fila-seguimiento {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+.fila-seguimiento h3 {
+  font-size: 1.2rem;
+}
+@media (max-width: 640px) {
+  .fila-seguimiento {
+    grid-template-columns: 1fr;
+  }
+  .secciones-pei {
+    border-radius: 22px;
+  }
+}

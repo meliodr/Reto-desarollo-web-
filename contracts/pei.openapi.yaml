@@ -694,6 +694,41 @@ paths:
                     accion: { type: string }
                     detalle: { type: string }
                     ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
+  /calendario/eventos:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar la agenda institucional de un rango de fechas
+      description: >-
+        Solo lectura. Reúne fechas que ya existen en el sistema: ventanas de solicitudes, límites de entrega,
+        evaluación y cierre de los calendarios trimestrales aprobados, feriados, vencimientos de actividades según
+        la versión oficial vigente, aprobaciones y publicaciones de PEI y POA, e inicio y fin de cada POA. Las
+        fuentes dependen de los módulos activos; la institución y el área las delimitan las políticas de filas.
+      parameters:
+        - { name: desde, in: query, required: true, schema: { type: string, format: date } }
+        - { name: hasta, in: query, required: true, schema: { type: string, format: date }, description: 'Igual o posterior a desde y a no más de 400 días.' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { description: 'Rango de fechas ausente, invertido o mayor de 400 días.' }
+        '200':
+          description: Eventos ordenados por fecha de inicio, como máximo 2000.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, tipo, titulo, detalle, inicio, fin, ruta]
+                  properties:
+                    id: { type: string }
+                    tipo: { type: string, enum: [solicitudes, entrega, evaluacion, cierre, vencimiento, aprobacion, plan, feriado] }
+                    titulo: { type: string }
+                    detalle: { type: [string, 'null'] }
+                    inicio: { type: string, format: date }
+                    fin: { type: [string, 'null'], format: date }
+                    ruta: { type: [string, 'null'], pattern: '^/(peis|poas|calendario)(/|$)' }
   /pei-versiones/{versionId}/evaluacion-final:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

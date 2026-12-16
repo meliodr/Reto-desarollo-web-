@@ -4,7 +4,14 @@
     <p>{{ fechaHoy }}</p>
   </div>
   <div class="tools">
-    <select aria-label="Año del tablero" #anio [value]="year()" (change)="year.set(+anio.value)">
+    <label class="sr-only" for="anio-tablero">Año del tablero</label>
+    <select
+      id="anio-tablero"
+      aria-label="Año del tablero"
+      #anio
+      [value]="year()"
+      (change)="year.set(+anio.value)"
+    >
       @for (y of years(); track y) {
         <option [value]="y" [selected]="y === year()">{{ y }}</option>
       }
@@ -20,59 +27,103 @@
   </div>
 </header>
 <nav class="journey" aria-label="Accesos de trabajo">
-  @if(session.pei()) {
+  @if (session.pei()) {
     <a routerLink="/peis">Planes estratégicos</a>
   }
-  @if(session.poa()) {
+  @if (session.poa()) {
     <a routerLink="/poas">Planes operativos</a>
     <a routerLink="/poas/informe">Informe del POA</a>
   }
-  @if(session.canAudit()) {
+  @if (session.canAudit()) {
     <a routerLink="/auditoria">Auditoría</a>
   }
 </nav>
 @if (estrategico()?.id === 'dea00000-0000-4000-8000-000000002026') {
-  <p class="demo">Demostración · Metas de ejemplo, avances y decisiones simulados.</p>
+  <p class="demo">Datos de demostración: metas, avances y decisiones simulados.</p>
 }
 @if (fallo() || unavailable()) {
   <p role="alert" class="notice notice-error">
-    No se pudieron consultar todos los datos. <button (click)="reload()">Reintentar</button>
+    No se pudieron consultar todos los datos.
+    <button type="button" class="text-button" (click)="reload()">Reintentar</button>
   </p>
 }
 @if (!session.pei() && !session.poa()) {
-  <p>Tu acceso actual no incluye la consulta de expedientes PEI o POA. Usa los accesos disponibles para tu responsabilidad.</p>
+  <div class="layout">
+    <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
+    <section class="box">
+      <h2>Tu acceso</h2>
+      <p class="nota">
+        Tu rol no consulta expedientes PEI ni POA. Usa la barra lateral para las funciones de tu
+        responsabilidad.
+      </p>
+    </section>
+  </div>
 } @else if (loading() || (!detalle() && !fallo())) {
   <p role="status">Consultando planes…</p>
 } @else if (!actuales().length && !unavailable()) {
-  <section class="box">
-    <h2>No hay planes para {{ year() }}</h2>
-    <p>Selecciona otro año o abre un módulo para consultar todos los expedientes.</p>
-  </section>
-} @else if (detalle()) {
   <div class="layout">
-    <section class="box graph">
+    <section class="box">
+      <h2>No hay planes para {{ year() }}</h2>
+      <p class="nota">Selecciona otro año o abre un módulo para consultar todos los expedientes.</p>
+    </section>
+    <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
+  </div>
+} @else if (detalle()) {
+  <div class="kpis">
+    @if (session.pei()) {
+      <section class="box kpi kpi-destacado" aria-labelledby="kpi-pei">
+        <h2 id="kpi-pei" class="kpi-etiqueta">PEI · Mediciones que cumplen la meta</h2>
+        <strong class="kpi-valor"
+          >{{ corte().pei === null ? '—' : corte().pei
+          }}<small>{{ corte().pei === null ? '' : '%' }}</small></strong
+        >
+        <span class="kpi-nota"
+          >T{{ quarter() }} {{ year() }} · {{ corte().total }} mediciones validadas</span
+        >
+        @if (estrategico()) {
+          <a class="link" [routerLink]="seguimiento()">Ver mediciones del PEI</a>
+        }
+      </section>
+    }
+    @if (session.poa()) {
+      <section class="box kpi" aria-labelledby="kpi-poa">
+        <h2 id="kpi-poa" class="kpi-etiqueta">POA · Actividades en verde</h2>
+        <strong class="kpi-valor"
+          >{{ corte().poa === null ? '—' : corte().poa
+          }}<small>{{ corte().poa === null ? '' : '%' }}</small></strong
+        >
+        <span class="kpi-nota"
+          >T{{ quarter() }} · {{ estados()[0] }} de {{ corte().valores.length }} actividades con
+          meta</span
+        >
+        @if (operativo()) {
+          <a class="link" [routerLink]="ejecucion()">Ver avances del POA</a>
+        }
+      </section>
+    }
+    <section class="box kpi" aria-labelledby="kpi-avisos">
+      <h2 id="kpi-avisos" class="kpi-etiqueta">Avisos por atender</h2>
+      <strong class="kpi-valor">{{ pendientes() }}</strong>
+      <span class="kpi-nota">En todos los años</span>
+      <a class="link" routerLink="/avisos">Abrir avisos y tareas</a>
+    </section>
+  </div>
+
+  <div class="layout">
+    <section class="box graph" aria-labelledby="avance-titulo">
       <header>
-        <h2>Avance trimestral</h2>
-        <span class="sub">T{{ quarter() }} · {{ year() }}</span>
+        <h2 id="avance-titulo">Avance trimestral {{ year() }}</h2>
+        <span class="leyenda">
+          @if (session.pei()) {
+            <span class="key">PEI</span>
+          }
+          @if (session.poa()) {
+            <span class="key teal">POA</span>
+          }
+        </span>
       </header>
-      <div class="totals">
-        @if (session.pei()) {
-          <div>
-            <span class="key">PEI · Mediciones que cumplen</span
-            ><strong>{{ corte().pei === null ? '—' : corte().pei + '%' }}</strong
-            ><small>{{ corte().total }} mediciones validadas</small>
-          </div>
-        }
-        @if (session.poa()) {
-          <div>
-            <span class="key teal">POA · Actividades en verde</span
-            ><strong>{{ corte().poa === null ? '—' : corte().poa + '%' }}</strong
-            ><small>{{ estados()[0] }} de {{ corte().valores.length }} con meta</small>
-          </div>
-        }
-      </div>
       <div class="plot" role="group" aria-label="Seleccionar trimestre">
-        <div class="scale"><span>100%</span><span>50%</span><span>0%</span></div>
+        <div class="scale" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
         @for (t of trimestres(); track t.q) {
           <button
             type="button"
@@ -89,24 +140,36 @@
           >
             <span class="bars">
               @if (session.pei() && t.pei !== null) {
-                <i [style.height.%]="t.pei"></i>
+                <i [style.height.%]="t.pei"
+                  ><em>{{ t.pei }}%</em></i
+                >
               }
               @if (session.poa() && t.poa !== null) {
-                <i class="teal" [style.height.%]="t.poa"></i>
+                <i class="teal" [style.height.%]="t.poa"
+                  ><em>{{ t.poa }}%</em></i
+                >
               }
               @if (t.poa === null && t.pei === null) {
-                —
+                <span class="sin-datos">Sin datos</span>
               }</span
             ><b>T{{ t.q }}</b>
           </button>
         }
       </div>
-      <small>Selecciona un trimestre. El guion indica que no hay datos evaluables.</small>
+      <p class="nota">Pulsa un trimestre para ver su detalle en los indicadores de arriba.</p>
     </section>
-    <section class="box inbox">
+    <section class="box inbox" aria-label="Mi bandeja">
       <ng-container [ngTemplateOutlet]="tareas" />
-      @if (session.poa()) {
-        <h3>Estado operativo · T{{ quarter() }}</h3>
+    </section>
+  </div>
+
+  <div class="layout tres">
+    @if (session.poa()) {
+      <section class="box" aria-labelledby="estado-titulo">
+        <header>
+          <h2 id="estado-titulo">Estado operativo</h2>
+          <span class="sub">T{{ quarter() }}</span>
+        </header>
         @if (corte().valores.length) {
           <div class="strip" aria-hidden="true">
             @for (count of estados(); track $index) {
@@ -114,99 +177,99 @@
             }
           </div>
           @for (
-            label of ['Verde · 90% o más', 'Amarillo · 70% a menos de 90%', 'Rojo · menos de 70%'];
+            label of ['Verde · 90 % o más', 'Amarillo · de 70 % a 89 %', 'Rojo · menos de 70 %'];
             track label
           ) {
             <div class="level">
               <i></i>{{ label }}<b>{{ estados()[$index] }}</b>
             </div>
           }
-          <small>Avance verificado sobre la meta. Vista provisional, no sustituye el cierre.</small>
+          <p class="nota">
+            Avance verificado sobre la meta. Vista provisional, no sustituye el cierre.
+          </p>
         } @else {
-          <p>Sin metas positivas en el trimestre.</p>
+          <p class="nota">Sin metas positivas en el trimestre.</p>
         }
-      }
-    </section>
-    @if (session.poa()) {
-      <section class="box">
+      </section>
+      <section class="box" aria-labelledby="vence-titulo">
         <header>
-          <h2>Próximos vencimientos</h2>
-          <small>30 días</small>
+          <h2 id="vence-titulo">Próximos vencimientos</h2>
+          <span class="sub">30 días</span>
         </header>
-        @for (a of fechas().slice(0, 4); track a.id) {
-          <a class="row" [routerLink]="operativo()?.route"
-            ><time>{{ fecha(a.fin) }}</time
-            ><span>{{ a.nombre }}</span></a
-          >
-        } @empty {
-          <p>Sin actividades que finalicen en los próximos 30 días.</p>
-        }
+        <ul class="filas">
+          @for (a of fechas().slice(0, 5); track a.id) {
+            <li>
+              <a class="row" [routerLink]="operativo()?.route"
+                ><time>{{ fecha(a.fin) }}</time
+                ><span>{{ a.nombre }}</span></a
+              >
+            </li>
+          } @empty {
+            <li class="nota">Sin actividades que finalicen en los próximos 30 días.</li>
+          }
+        </ul>
         @if (operativo(); as plan) {
           <a class="link" [routerLink]="plan.route">Ver programación del POA</a>
         }
       </section>
     }
-    <section class="box">
-      <header><h2>Últimos movimientos</h2></header>
-      @for (m of movimientos(); track $index) {
-        <a class="row" [routerLink]="m.route"
-          ><span
-            ><small>{{ m.tipo }}</small
-            >{{ m.nombre }}</span
-          ><time>{{ fecha(m.fecha) }}</time></a
-        >
-      } @empty {
-        <p>No hay mediciones, avances ni solicitudes para este año.</p>
-      }
+    <section class="box" aria-labelledby="mov-titulo">
+      <header><h2 id="mov-titulo">Últimos movimientos</h2></header>
+      <ul class="filas">
+        @for (m of movimientos(); track $index) {
+          <li>
+            <a class="row" [routerLink]="m.route"
+              ><span
+                ><small>{{ m.tipo }}</small
+                >{{ m.nombre }}</span
+              ><time>{{ fecha(m.fecha) }}</time></a
+            >
+          </li>
+        } @empty {
+          <li class="nota">No hay mediciones, avances ni solicitudes para este año.</li>
+        }
+      </ul>
     </section>
   </div>
-}
-@if (!loading() && (session.pei() || session.poa()) && (!actuales().length || fallo())) {
-  <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
+} @else {
+  <div class="layout">
+    <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
+  </div>
 }
 <ng-template #tareas>
   <header>
     <h2>Mi bandeja</h2>
-    <small>Todos los años</small>
+    @if (bandeja(); as items) {
+      <span class="sub">{{ items.length }} {{ items.length === 1 ? 'aviso' : 'avisos' }}</span>
+    }
   </header>
   @if (bandeja(); as items) {
-    @for (item of items.slice(0, 3); track item.ruta + item.id + item.accion) {
-      <ng-container [ngTemplateOutlet]="fila" [ngTemplateOutletContext]="{ $implicit: item }" />
-    } @empty {
-      <p>No hay avisos para tu cuenta.</p>
-    }
-    @if (items.length > 3) {
-      <details>
-        <summary>Ver {{ items.length - 3 }} avisos más</summary>
-        @for (item of items.slice(3); track item.ruta + item.id + item.accion) {
-          <ng-container [ngTemplateOutlet]="fila" [ngTemplateOutletContext]="{ $implicit: item }" />
+    <ul class="filas desplazable" tabindex="0" aria-label="Avisos recientes">
+      @for (item of items.slice(0, 8); track item.ruta + item.id + item.accion) {
+        <li>
+          <a class="task" [routerLink]="item.ruta"
+            ><span
+              >{{ item.accion }}<small>{{ fecha(item.fecha) }} · {{ item.detalle }}</small></span
+            ></a
+          >
+        </li>
+      } @empty {
+        <li class="nota">No hay avisos para tu cuenta.</li>
+      }
+    </ul>
+    @if (items.length) {
+      <a class="link" routerLink="/avisos">
+        @if (items.length > 8) {
+          Ver los {{ items.length }} avisos
+        } @else {
+          Abrir avisos y tareas
         }
-      </details>
+      </a>
     }
   } @else {
     <p role="alert">
-      No se pudo consultar la bandeja. <button (click)="reload()">Reintentar</button>
+      No se pudo consultar la bandeja.
+      <button type="button" class="text-button" (click)="reload()">Reintentar</button>
     </p>
   }
 </ng-template>
-<ng-template #fila let-item>
-  <a class="task" [routerLink]="item.ruta"
-    ><span
-      >{{ item.accion }}<small>{{ item.fecha }} · {{ item.detalle }}</small></span
-    ></a
-  >
-</ng-template>
-<nav class="quick" aria-label="Accesos a planes">
-  @if (session.pei()) {
-    <a routerLink="/peis">Ver todos los PEI</a>
-  }
-  @if (estrategico(); as pe) {
-    <a [routerLink]="seguimiento()">Seguimiento · {{ pe.name }}</a>
-  }
-  @if (session.poa()) {
-    <a routerLink="/poas">Ver todos los POA</a>
-  }
-  @if (operativo(); as po) {
-    <a [routerLink]="ejecucion()">Ejecución · {{ po.name }}</a>
-  }
-</nav>

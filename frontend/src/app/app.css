@@ -1,44 +1,54 @@
 .app-shell {
   display: grid;
-  grid-template-columns: 235px minmax(0, 1fr);
+  grid-template-columns: 272px minmax(0, 1fr);
   align-items: start;
   min-height: 100dvh;
 }
+/* Barra lateral flotante de vidrio */
 .institutional-header {
   position: sticky;
   top: 0;
   height: 100dvh;
-  overflow-y: auto;
-  background: var(--navy);
+  padding: 16px 0 16px 16px;
+  background: transparent;
   border: 0;
-  color: #f5f6ff;
+  color: var(--ink);
 }
 .institutional-header-inner {
-  min-height: 100dvh;
+  height: 100%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: start;
-  padding: 26px 16px 20px;
-  gap: 24px;
+  padding: 24px 14px 18px;
+  gap: 22px;
+  background: rgba(20, 12, 38, 0.62);
+  border: 1px solid var(--glass-border);
+  border-radius: 28px;
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
 }
 .brand {
-  padding: 0 7px;
-  gap: 10px;
+  padding: 0 8px;
+  gap: 12px;
 }
 .sisplan-mark {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   flex: none;
-  color: #d6daff;
+  color: var(--purple);
+  filter: drop-shadow(0 0 12px rgba(168, 121, 255, 0.55));
 }
 .brand > span:last-child {
-  font-size: 22px;
-  letter-spacing: -0.035em;
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+  color: #fff;
 }
 .brand small {
-  color: #c3cdea;
-  font-size: 11.5px;
+  color: var(--muted);
+  font-size: 0.9375rem;
   margin-top: 2px;
 }
 .institutional-header nav {
@@ -46,47 +56,56 @@
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
-  border-block-start: 1px solid #3b4768;
+  border-block-start: 1px solid var(--line);
   padding-block-start: 16px;
 }
 .institutional-nav-link {
-  font-size: 14px;
-  border: 0;
-  border-radius: 10px;
-  gap: 10px;
-  padding: 10px 11px;
-  color: #e3e8ff;
+  font-size: 1rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  gap: 12px;
+  padding: 11px 14px;
+  color: var(--muted);
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 .institutional-nav-link svg {
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.65;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
   flex: none;
 }
 .institutional-nav-link:hover {
-  background: #293964;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
 }
 .institutional-nav-link.selected {
-  background: #d6daff;
-  color: #172447;
-  font-weight: 750;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.85), rgba(180, 35, 127, 0.8));
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: var(--glow);
 }
 .institutional-header :focus-visible {
-  outline-color: #f4e2ae;
+  outline-color: var(--focus);
 }
 .session-action {
-  align-self: start;
+  align-self: stretch;
   margin: auto 0 0;
-  background: transparent;
-  border-color: #8494b7;
-  color: #f4f6ff;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--control-border);
+  color: var(--ink);
 }
 .session-action:hover {
-  background: #293964;
+  background: rgba(251, 113, 133, 0.16);
+  border-color: rgba(251, 113, 133, 0.6);
+  color: #fff;
 }
 .workspace {
   min-height: 100dvh;
@@ -95,7 +114,7 @@ main {
   padding: clamp(20px, 2vw, 32px) clamp(22px, 3vw, 46px) 50px;
 }
 .footer {
-  font-size: 12px;
+  font-size: 15px;
   padding-inline: clamp(23px, 4vw, 56px);
 }
 @media (max-width: 840px) {
@@ -108,6 +127,7 @@ main {
     position: static;
     height: auto;
     overflow: visible;
+    padding: 12px 12px 0;
   }
   .institutional-header-inner {
     min-height: 0;
@@ -136,7 +156,7 @@ main {
     padding: 6px 8px;
     justify-content: center;
     text-align: center;
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
   }
   .institutional-nav-link svg {
     display: none;
@@ -176,7 +196,7 @@ main {
   margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.9375rem;
 }
 
 .institution-context strong,
@@ -188,6 +208,6 @@ main {
   max-width: 100%;
   font: inherit;
   padding: 0.5rem 1.75rem 0.5rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
 }

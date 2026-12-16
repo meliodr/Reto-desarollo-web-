@@ -61,7 +61,7 @@
   cursor: pointer;
   padding: 13px 14px;
   color: var(--accent);
-  background: #f0f4ff;
+  background: var(--soft);
   border-radius: inherit;
 }
 
@@ -70,7 +70,7 @@
 }
 
 .mapa-eje-titulo {
-  color: #213963;
+  color: #c2d0eb;
   font-weight: 650;
   margin-inline-end: 12px;
 }
@@ -80,7 +80,7 @@
 .mapa-relaciones dt,
 .mapa-codigo {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.9375rem;
 }
 
 .mapa-codigo,
@@ -120,7 +120,7 @@
 }
 
 .mapa-objetivo h4 {
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
 }
 
 .mapa-texto,
@@ -144,14 +144,14 @@
 
 .mapa-relaciones > div {
   border-radius: 7px;
-  background: #f4f6fb;
+  background: var(--surface);
   padding: 8px 10px;
 }
 
 .mapa-relaciones dd,
 .mapa-datos dd {
   margin: 3px 0 0;
-  font-size: 0.85rem;
+  font-size: 0.9375rem;
 }
 
 .mapa-indicadores,
@@ -171,32 +171,32 @@
   display: inline-block;
   border-radius: 999px;
   padding: 3px 8px;
-  color: #34435a;
-  background: #edf1f6;
-  font-size: 0.76rem;
+  color: #c9d2e0;
+  background: var(--surface);
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
 .mapa-listo {
-  color: #075b41;
-  background: #e2f6ed;
+  color: #c2f6e6;
+  background: #173125;
 }
 
 .mapa-pendiente {
-  color: #7b4109;
-  background: #fff1d8;
+  color: #f5d6b7;
+  background: #3e2b0b;
 }
 
 .mapa-alto {
-  color: #952a37;
-  background: #fde9ec;
+  color: #e8afb6;
+  background: #330d13;
 }
 
 .mapa-confirmacion,
 .mapa-formulario {
   padding: 14px;
   border-radius: 9px;
-  background: #f0f4ff;
+  background: var(--soft);
   margin-top: 10px;
 }
 
@@ -229,7 +229,7 @@
 }
 
 .mapa-puntuacion {
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
   color: var(--accent);
   font-weight: 600;
   margin: 0 0 10px;

@@ -1,12 +1,17 @@
 :host {
   display: block;
   font-variant-numeric: tabular-nums;
-  --teal: #087970;
-  --green: #098157;
-  --amber: #d5931b;
-  --red: #ce4155;
+  --teal: #2dd4bf;
+  --green: var(--ok);
+  --amber: var(--warn);
+  --red: var(--bad);
 }
-.journey { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem 1.25rem; }
+.journey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem 1.25rem;
+}
 .journey a {
   display: inline-flex;
   align-items: center;
@@ -20,7 +25,11 @@
   font-weight: 650;
   text-decoration: none;
 }
-.journey a:hover { border-color: var(--accent); background: var(--soft); text-decoration: underline; }
+.journey a:hover {
+  border-color: var(--accent);
+  background: var(--soft);
+  text-decoration: underline;
+}
 header,
 .tools,
 .totals,
@@ -63,14 +72,14 @@ time {
   color: var(--muted);
 }
 p {
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
   margin-top: 5px;
 }
 small,
 .sub,
 time {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 480;
   display: block;
   line-height: 1.45;
@@ -89,13 +98,13 @@ time {
   min-height: 41px;
   border-radius: 9px;
   padding: 9px 14px;
-  font-size: 14px;
+  font-size: 15px;
 }
 select {
-  border: 1px solid #9ba9c2;
+  border: 1px solid var(--control-border);
 }
 .demo {
-  font-size: 13px;
+  font-size: 15px;
   margin: -9px 0 16px;
 }
 .layout {
@@ -104,9 +113,7 @@ select {
   gap: 18px;
 }
 .box {
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   padding: clamp(18px, 1.75vw, 28px);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -134,7 +141,7 @@ select {
   margin-top: 4px;
 }
 .key {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 650;
   color: var(--accent);
 }
@@ -164,7 +171,7 @@ select {
   justify-content: space-between;
   text-align: right;
   padding-bottom: 32px;
-  font-size: 12px;
+  font-size: 15px;
   color: var(--muted);
 }
 .plot button {
@@ -199,7 +206,7 @@ select {
   background: var(--teal);
 }
 .plot b {
-  font-size: 13px;
+  font-size: 15px;
   border-radius: 6px;
   margin-top: 4px;
   padding: 6px;
@@ -214,7 +221,7 @@ select {
 }
 .task,
 .row {
-  font-size: 14px;
+  font-size: 15px;
   text-decoration: none;
   font-weight: 590;
   padding: 12px 0;
@@ -254,7 +261,7 @@ select {
   background: var(--red);
 }
 .level {
-  font-size: 13px;
+  font-size: 15px;
   gap: 2px;
   margin-block: 8px;
 }
@@ -280,7 +287,7 @@ time {
 .quick a {
   display: inline-block;
   color: var(--accent);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
   text-underline-offset: 4px;
 }
@@ -294,8 +301,8 @@ time {
 }
 .row:hover,
 .task:hover {
-  color: var(--accent);
-  background: var(--paper);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
 }
 @media (max-width: 1050px) {
   .layout {
@@ -316,7 +323,7 @@ time {
   .tools .button,
   .tools select {
     padding: 8px;
-    font-size: 13px;
+    font-size: 15px;
   }
   .totals {
     align-items: flex-start;
@@ -334,5 +341,5 @@ time {
   flex: 1;
 }
 .plot button[aria-pressed='true'] .bars {
-  background-color: #f5f6ff;
+  background-color: rgba(168, 121, 255, 0.14);
 }

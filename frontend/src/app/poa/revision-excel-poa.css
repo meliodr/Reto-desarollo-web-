@@ -1,14 +1,91 @@
-:host { display:block; margin-block:1.5rem; }
-details { border:1px solid var(--color-border, #d3daec); border-radius:.5rem; padding:1rem; margin-block:.75rem; background:var(--color-surface, #fff); }
-summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; min-height:2.75rem; align-content:center; }
-p { line-height:1.6; overflow-wrap:anywhere; }
-fieldset { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; min-width:0; border:0; padding:1rem 0; }
-legend { font-weight:600; padding-block:.5rem; }
-label { display:flex; flex-direction:column; gap:.4rem; min-width:0; font-size:.95rem; font-weight:500; }
-input, select, textarea { width:100%; min-width:0; box-sizing:border-box; font:inherit; min-height:2.75rem; padding:.65rem; border:1px solid var(--color-border, #a8b7d4); border-radius:.3rem; background:#fff; color:inherit; }
-textarea { min-height:6rem; resize:vertical; }
-input[type=file] { width:auto; max-width:100%; }
-fieldset p, .constancia, .meses { grid-column:1/-1; }
-.meses { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.75rem; }
-button { font:inherit; min-height:2.75rem; padding:.7rem 1rem; margin:.5rem .5rem .5rem 0; }
-@media(max-width:700px) { fieldset { grid-template-columns:1fr; } .meses { grid-template-columns:repeat(3,minmax(0,1fr)); } details { padding:.75rem; } }
+:host {
+  display: block;
+  margin-block: 1.5rem;
+}
+details {
+  border: 1px solid var(--color-border, #2f3953);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin-block: 0.75rem;
+  background: var(--color-surface, #1a1a1a);
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-height: 2.75rem;
+  align-content: center;
+}
+p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+  border: 0;
+  padding: 1rem 0;
+}
+legend {
+  font-weight: 600;
+  padding-block: 0.5rem;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.65rem;
+  border: 1px solid var(--color-border, #3d4a63);
+  border-radius: 0.3rem;
+  background: var(--surface);
+  color: inherit;
+}
+textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+input[type='file'] {
+  width: auto;
+  max-width: 100%;
+}
+fieldset p,
+.constancia,
+.meses {
+  grid-column: 1/-1;
+}
+.meses {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+button {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.7rem 1rem;
+  margin: 0.5rem 0.5rem 0.5rem 0;
+}
+@media (max-width: 700px) {
+  fieldset {
+    grid-template-columns: 1fr;
+  }
+  .meses {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  details {
+    padding: 0.75rem;
+  }
+}

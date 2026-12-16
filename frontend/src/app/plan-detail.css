@@ -20,7 +20,7 @@
 }
 
 .detail-item {
-  border-block-end: 1px solid var(--border, #e2e8f0);
+  border-block-end: 1px solid var(--border, #2f3b4a);
   padding-block-end: 0.75rem;
   overflow-wrap: anywhere;
 }

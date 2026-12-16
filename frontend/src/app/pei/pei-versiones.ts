@@ -77,7 +77,7 @@ const changeLabels: Record<string, string> = {
       align-items: baseline;
     }
     .history-heading time {
-      font-size: 0.85rem;
+      font-size: 0.9375rem;
     }
     .pei-history p {
       margin: 0.35rem 0;

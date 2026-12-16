@@ -22,19 +22,19 @@ summary {
 .poa-state,
 .poa-current {
   margin-left: 8px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 .poa-state {
   color: var(--muted);
 }
 .poa-current {
-  color: #275842;
+  color: #c7e6d9;
 }
 .poa-detail {
   margin: 0 0 12px;
   border-left: 3px solid var(--blue);
   padding: 12px;
-  background: #edf4fc;
+  background: var(--soft);
 }
 .poa-detail h3 {
   margin-top: 12px;
@@ -46,7 +46,7 @@ summary {
   gap: 4px 10px;
   padding: 8px 0;
   border-top: 1px solid var(--line);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 .notice {
   margin-bottom: 12px;

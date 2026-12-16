@@ -47,7 +47,7 @@
   }
 
   .poa-table tbody tr + tr {
-    border-block-start: 1px solid var(--border, #e2e8f0);
+    border-block-start: 1px solid var(--border, #2f3b4a);
   }
 
   .poa-table td {
@@ -55,7 +55,7 @@
     border: 0;
     white-space: normal;
     overflow-wrap: anywhere;
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
   }
 
   .poa-year {

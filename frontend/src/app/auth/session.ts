@@ -26,6 +26,8 @@ export class Session {
   readonly active = signal<Institucion | null>(null);
   readonly loading = signal(false);
   readonly name = signal('');
+  readonly fullName = signal('');
+  readonly email = signal('');
   readonly error = signal('');
   readonly canRead = computed(() => this.active() !== null && this.active()?.rol !== 'Involucrado');
   // RF-050: las funciones administrativas no consultan expedientes PEI ni POA.
@@ -69,6 +71,8 @@ export class Session {
       this.authenticated.set(client.authenticated === true);
       if (!this.authenticated()) return;
       this.name.set(client.tokenParsed?.['preferred_username'] ?? '');
+      this.fullName.set(client.tokenParsed?.['name'] ?? '');
+      this.email.set(client.tokenParsed?.['email'] ?? '');
       let preferred: string | undefined;
       try {
         preferred = sessionStorage.getItem(this.preferenceKey()) ?? undefined;
@@ -184,6 +188,8 @@ export class Session {
     this.active.set(null);
     this.institutions.set([]);
     this.name.set('');
+    this.fullName.set('');
+    this.email.set('');
     this.authenticated.set(false);
     this.loading.set(false);
   }

@@ -1,5 +1,38 @@
 # SISPLAN · entrega al equipo
 
+## Rediseño de la interfaz · rama `feat/rediseno-ui` (16-dic-2026)
+
+Ampliación de presentación, no del SRS: no cambia reglas de negocio ni permisos y no se tocaron las pruebas de
+`tests/`. No hay presupuesto ni montos en ninguna pantalla nueva; la columna «Por definir» de la lista de POA
+sigue igual porque las pruebas la verifican.
+
+- **Tema**: oscuro con vidrio y acentos morado y rosa. Letra base de 17 px, mínimo 15 px y contraste alto.
+  Los tokens y los componentes compartidos (`.kpi`, `.chip`, `.seccion`, `.filtros`, `.barra-progreso`, `.vacio`)
+  están en `frontend/src/styles.css`.
+- **Barra lateral por rol**: Tablero, Avisos (con contador), Planes estratégicos, Planes operativos, Seguimiento,
+  Informes, Calendario, Auditoría, Mi perfil, Configuración y Cerrar sesión. Cada opción usa los mismos permisos de
+  `auth/session.ts`. Pantallas nuevas en `frontend/src/app/cuenta/`: Avisos (bandeja completa con filtros),
+  Seguimiento (resumen PEI y POA), Mi perfil y Configuración. Las preferencias de letra, contraste, transparencia y
+  movimiento se guardan en el navegador.
+- **Tablero**: KPI grandes y gráfico de altura fija. La bandeja se desplaza dentro de su tarjeta y enlaza a Avisos;
+  ya no se expande con «ver N avisos más».
+- **Planes estratégicos**: tarjetas seleccionables y detalle por secciones: estructura eje → objetivos →
+  indicadores con meta, POA con estado, versión oficial, productos, actividades y avance, y revisión y mapa.
+- **Seguimiento PEI y ejecución POA**: KPI, filtros (trimestre, búsqueda, actividad, mes, evidencia, semáforo),
+  tarjetas con semáforo (umbrales del cierre oficial: 90 % y 70 %) y fechas con meses en español.
+- **Calendario**: nuevo `GET /api/v1/calendario/eventos?desde&hasta` (solo lectura, documentado en OpenAPI) con
+  vista de mes, agenda y filtros por tipo.
+- **Demo**: segundo bloque idempotente en `infra/demo/datos.sql`; ver `infra/demo/README.md`.
+- **Fechas**: los meses salen en español con `locale-es.ts` en las fechas largas. No se fijó `LOCALE_ID` global
+  para no cambiar el formato de los números que verifican las pruebas.
+
+### Pendiente
+
+- Gestión de usuarios (RF-004, RF-006 y RF-008): por ahora solo hay «Mi perfil». Queda como bloque aparte.
+- Los cierres trimestrales oficiales no se simulan en la demo; se hacen desde Ejecución con Dirección de Planificación.
+- Pantallas que solo recibieron el tema base sin reestructurar: programación del POA, continuidad,
+  reprogramaciones, evaluación final del PEI e informe del POA.
+
 ## POA multiárea · formulación en un borrador compartido
 
 Desde Programación, Planificación puede añadir áreas activas al expediente anual

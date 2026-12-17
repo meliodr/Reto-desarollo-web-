@@ -19,7 +19,36 @@ const allow =
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'institucion' },
   { path: 'institucion', title: 'Institución · SISPLAN', component: InstitutionHome },
-  { path: 'calendario', title: 'Calendario institucional · SISPLAN', canActivate: [allow(s => s.canRead())], loadComponent: () => import('./calendario').then(m => m.Calendario) },
+  {
+    path: 'seguimiento',
+    title: 'Seguimiento · SISPLAN',
+    canActivate: [allow((s) => s.pei() || s.poa())],
+    loadComponent: () => import('./cuenta/seguimiento').then((m) => m.Seguimiento),
+  },
+  {
+    path: 'avisos',
+    title: 'Avisos y tareas · SISPLAN',
+    canActivate: [allow((s) => s.canRead())],
+    loadComponent: () => import('./cuenta/avisos').then((m) => m.Avisos),
+  },
+  {
+    path: 'perfil',
+    title: 'Mi perfil · SISPLAN',
+    canActivate: [allow((s) => s.active() !== null)],
+    loadComponent: () => import('./cuenta/perfil').then((m) => m.Perfil),
+  },
+  {
+    path: 'configuracion',
+    title: 'Configuración · SISPLAN',
+    canActivate: [allow((s) => s.active() !== null)],
+    loadComponent: () => import('./cuenta/configuracion').then((m) => m.Configuracion),
+  },
+  {
+    path: 'calendario',
+    title: 'Calendario institucional · SISPLAN',
+    canActivate: [allow((s) => s.canRead())],
+    loadComponent: () => import('./calendario').then((m) => m.Calendario),
+  },
   {
     path: 'peis',
     canActivate: [allow((session) => session.pei())],
@@ -42,9 +71,9 @@ export const routes: Routes = [
   },
   {
     path: 'peis/:id/versiones/:versionId/evaluacion-final',
-    canActivate: [allow(s => s.pei())],
+    canActivate: [allow((s) => s.pei())],
     title: 'Evaluación final del PEI · SISPLAN',
-    loadComponent: () => import('./pei/pei-evaluacion-final').then(m => m.PeiEvaluacionFinal),
+    loadComponent: () => import('./pei/pei-evaluacion-final').then((m) => m.PeiEvaluacionFinal),
   },
   {
     path: 'peis/:id/versiones/:versionId',
@@ -68,27 +97,28 @@ export const routes: Routes = [
   },
   {
     path: 'poas/informe',
-    canActivate: [allow(s => s.poa())],
+    canActivate: [allow((s) => s.poa())],
     title: 'Informe del POA · SISPLAN',
-    loadComponent: () => import('./poa/poa-informe').then(m => m.PoaInforme),
+    loadComponent: () => import('./poa/poa-informe').then((m) => m.PoaInforme),
   },
   {
     path: 'poas/pendientes-de-cierre',
-    canActivate: [allow(s => s.poa() && s.active()?.rol === 'DirectorPlanificacion')],
+    canActivate: [allow((s) => s.poa() && s.active()?.rol === 'DirectorPlanificacion')],
     title: 'Evidencias pendientes · SISPLAN',
-    loadComponent: () => import('./poa/poa-pendientes').then(m => m.PoaPendientes),
+    loadComponent: () => import('./poa/poa-pendientes').then((m) => m.PoaPendientes),
   },
   {
     path: 'poas/conformidades',
-    canActivate: [allow(s => s.poa() && s.active()?.rol === 'DirectorArea')],
+    canActivate: [allow((s) => s.poa() && s.active()?.rol === 'DirectorArea')],
     title: 'Conformidad de participación · SISPLAN',
-    loadComponent: () => import('./poa/conformidades-participacion').then(m => m.ConformidadesParticipacion),
+    loadComponent: () =>
+      import('./poa/conformidades-participacion').then((m) => m.ConformidadesParticipacion),
   },
   {
     path: 'poas/:id/continuidad',
-    canActivate: [allow(s => s.poa() && s.canFormulatePoa())],
+    canActivate: [allow((s) => s.poa() && s.canFormulatePoa())],
     title: 'Continuidad entre años · SISPLAN',
-    loadComponent: () => import('./poa/poa-continuidad').then(m => m.PoaContinuidad),
+    loadComponent: () => import('./poa/poa-continuidad').then((m) => m.PoaContinuidad),
   },
   {
     path: 'poas/:id/ejecucion',

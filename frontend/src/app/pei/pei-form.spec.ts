@@ -45,12 +45,16 @@ describe('PeiForm save failure recovery', () => {
   });
   it('RF-059: recupera el texto de la pestaña tras recargar sin reenviar ni adoptar una revisión nueva', () => {
     const session = component.session;
-    const scope = vi.spyOn(session, 'draftScope').mockReturnValue(['realm', 'editora', 'institución']);
+    const scope = vi
+      .spyOn(session, 'draftScope')
+      .mockReturnValue(['realm', 'editora', 'institución']);
     component.load();
     sessionStorage.clear();
     component.form.markAsDirty();
     component.form.controls.vision.setValue('Propuesta pendiente');
-    api.get.mockReturnValue(of({ data: { ...example, vision: 'Versión aceptada' }, etag: '"rev-2"' }));
+    api.get.mockReturnValue(
+      of({ data: { ...example, vision: 'Versión aceptada' }, etag: '"rev-2"' }),
+    );
     const reopened = TestBed.createComponent(PeiForm).componentInstance;
     reopened.ngOnInit();
     expect(reopened.form.controls.vision.value).toBe('Propuesta pendiente');
@@ -67,7 +71,11 @@ describe('PeiForm save failure recovery', () => {
     component.form.patchValue({ mision: '', vision: '', valores: '' });
     api.update.mockReturnValue(new Subject<VersionedPei>());
     component.submit();
-    expect(api.update).toHaveBeenCalledWith(example.versionId, expect.objectContaining({ mision: '', vision: '', valores: '' }), '"rev-1"');
+    expect(api.update).toHaveBeenCalledWith(
+      example.versionId,
+      expect.objectContaining({ mision: '', vision: '', valores: '' }),
+      '"rev-1"',
+    );
   });
   it('keeps the local draft and old ETag on 412 without announcing success', () => {
     component.form.controls.mision.setValue('Edición de esta sesión.');

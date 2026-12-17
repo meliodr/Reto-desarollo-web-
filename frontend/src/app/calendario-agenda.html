@@ -1,0 +1,154 @@
+<section class="panel agenda" aria-labelledby="mes-titulo">
+  <div class="barra">
+    <h2 id="mes-titulo">{{ mes() | date: 'MMMM y' : '' : es }}</h2>
+    <div class="navegacion-mes">
+      <button
+        type="button"
+        class="button button-secondary"
+        (click)="mover(-1)"
+        aria-label="Mes anterior"
+      >
+        ‹
+      </button>
+      <button type="button" class="button button-secondary" (click)="irAHoy()">Hoy</button>
+      <button
+        type="button"
+        class="button button-secondary"
+        (click)="mover(1)"
+        aria-label="Mes siguiente"
+      >
+        ›
+      </button>
+    </div>
+  </div>
+
+  <div class="tipos" role="group" aria-label="Mostrar tipos de evento">
+    @for (t of tipos; track t.tipo) {
+      <button
+        type="button"
+        class="tipo"
+        [attr.data-tipo]="t.tipo"
+        [attr.aria-pressed]="!ocultos().has(t.tipo)"
+        (click)="alternar(t.tipo)"
+      >
+        <span class="marca" aria-hidden="true"></span>{{ t.nombre }}
+        <span class="cuenta">{{ conteo().get(t.tipo) ?? 0 }}</span>
+      </button>
+    }
+  </div>
+
+  @if (error()) {
+    <p class="notice notice-error" role="alert">
+      No se pudieron consultar los eventos.
+      <button type="button" class="text-button" (click)="reintentar()">Reintentar</button>
+    </p>
+  }
+
+  <div class="rejilla" role="grid" aria-label="Días del mes" [attr.aria-busy]="cargando()">
+    <div class="fila semana" role="row">
+      @for (d of semana; track d) {
+        <span role="columnheader">{{ d }}</span>
+      }
+    </div>
+    <div class="dias">
+      @for (d of dias(); track clave(d)) {
+        @let eventos = porDia().get(clave(d)) ?? [];
+        <button
+          type="button"
+          role="gridcell"
+          class="dia"
+          [class.fuera]="!enMes(d)"
+          [class.hoy]="clave(d) === hoy"
+          [class.elegido]="clave(d) === diaElegido()"
+          [attr.aria-label]="
+            (d | date: 'EEEE d MMMM' : '' : es) +
+            ', ' +
+            eventos.length +
+            (eventos.length === 1 ? ' evento' : ' eventos')
+          "
+          (click)="elegir(d)"
+        >
+          <span class="numero">{{ d.getDate() }}</span>
+          <span class="eventos-dia" aria-hidden="true">
+            @for (e of eventos.slice(0, 3); track e.id) {
+              <span class="evento-mini" [attr.data-tipo]="e.tipo">{{ e.titulo }}</span>
+            }
+            @if (eventos.length > 3) {
+              <span class="mas">+{{ eventos.length - 3 }} más</span>
+            }
+          </span>
+          <span class="puntos" aria-hidden="true">
+            @for (e of eventos.slice(0, 4); track e.id) {
+              <i [attr.data-tipo]="e.tipo"></i>
+            }
+          </span>
+        </button>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="panel agenda-lista" aria-labelledby="agenda-titulo">
+  <div class="seccion-titulo">
+    <h2 id="agenda-titulo">
+      @if (diaElegido(); as d) {
+        Agenda del {{ fecha(d) | date: "EEEE d 'de' MMMM" : '' : es }}
+      } @else {
+        Agenda de {{ mes() | date: 'MMMM' : '' : es }}
+      }
+    </h2>
+    @if (diaElegido()) {
+      <button type="button" class="button button-secondary" (click)="diaElegido.set(null)">
+        Ver todo el mes
+      </button>
+    }
+  </div>
+  @if (cargando()) {
+    <p role="status">Consultando eventos…</p>
+  } @else {
+    @for (grupo of agenda(); track grupo[0]) {
+      <div class="grupo">
+        <h3 class="grupo-fecha">
+          <span class="dia-num">{{ fecha(grupo[0]).getDate() }}</span>
+          <span
+            >{{ fecha(grupo[0]) | date: 'EEEE' : '' : es
+            }}<small>{{ fecha(grupo[0]) | date: 'MMMM y' : '' : es }}</small></span
+          >
+        </h3>
+        <ul>
+          @for (e of grupo[1]; track e.id) {
+            <li class="evento" [attr.data-tipo]="e.tipo">
+              <span class="marca" aria-hidden="true"></span>
+              <div>
+                <p class="evento-titulo">{{ e.titulo }}</p>
+                <p class="evento-meta">
+                  {{ nombreTipo(e.tipo) }}
+                  @if (e.fin && e.fin !== e.inicio) {
+                    · del {{ fecha(e.inicio) | date: "d 'de' MMMM" : '' : es }} al
+                    {{ fecha(e.fin) | date: "d 'de' MMMM" : '' : es }}
+                  }
+                  @if (e.detalle) {
+                    · {{ e.detalle }}
+                  }
+                </p>
+              </div>
+              @if (e.ruta) {
+                <a class="abrir" [routerLink]="e.ruta"
+                  >Abrir<span class="sr-only"> {{ e.titulo }}</span></a
+                >
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    } @empty {
+      <p class="vacio">
+        {{
+          diaElegido()
+            ? 'No hay eventos este día.'
+            : 'No hay eventos este mes con los tipos seleccionados.'
+        }}
+      </p>
+    }
+  }
+</section>

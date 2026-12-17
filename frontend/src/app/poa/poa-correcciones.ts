@@ -9,7 +9,7 @@ interface Evento { expediente:string; paso:number; accion:string; detalle:string
   @if(error()){<p role="alert">{{error()}}</p>}
   @if(listo()){
     @for(grupo of expedientes();track grupo.id){<h4>Expediente {{grupo.id}}</h4><ol>
-      @for(e of grupo.eventos;track e.paso){<li>{{nombres[e.accion]}} · {{e.fecha | date:'short'}} · {{e.sujeto}}: {{e.detalle}}</li>}
+      @for(e of grupo.eventos;track e.paso){<li>{{nombres[e.accion]}} · {{e.fecha | date:'dd/MM/yyyy, HH:mm'}} · {{e.sujeto}}: {{e.detalle}}</li>}
     </ol>
     @if(grupo.acciones.length){<form (submit)="enviar($event,grupo.id)"><label>Decisión<select name="accion">@for(a of grupo.acciones;track a){<option [value]="a">{{nombres[a]}}</option>}</select></label>
       <label>{{grupo.acciones[0]==='corregir'?'Referencia corregida':'Motivo de la decisión'}}<textarea name="detalle" required maxlength="2048"></textarea></label><button [disabled]="ocupado()">Guardar en el expediente</button></form>}

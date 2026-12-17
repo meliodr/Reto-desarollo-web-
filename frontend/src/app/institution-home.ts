@@ -83,6 +83,10 @@ export class InstitutionHome {
     this.planes().filter((p) => p.inicio <= this.year() && p.fin >= this.year()),
   );
   readonly bandeja = signal<Tarea[] | null>(null);
+  /** Avisos que piden una acción; los de consulta son informativos. */
+  readonly pendientes = computed(
+    () => (this.bandeja() ?? []).filter((t) => !t.accion.startsWith('Consultar')).length,
+  );
   readonly estrategico = computed(() =>
     this.actuales().find((p) => p.versionId && p.state === 'publicado'),
   );

@@ -19,7 +19,7 @@ interface Pendiente {
       <h2>{{p.producto}} · {{p.actividad}}</h2><p>POA {{p.anio}} · período de origen {{p.periodoOrigen}}</p>
       <p>Declaración: {{p.declaracion}}</p><p>Evidencia {{p.tipo}} v{{p.version}}: {{p.referencia}}</p>
       <p>{{p.observacion || 'Pendiente de validación al cierre.'}}</p>
-      <p>Presentada: {{p.presentadaEn | date:'short'}} · Cerrada: {{p.cerradaEn | date:'short'}}</p>
+      <p>Presentada: {{p.presentadaEn | date:'dd/MM/yyyy, HH:mm'}} · Cerrada: {{p.cerradaEn | date:'dd/MM/yyyy, HH:mm'}}</p>
       <p>Al cierre: {{p.estadoAlCierre}} · @if(p.aportanteAlCierre){Corrección del aportante: {{p.aportanteAlCierre}}}@else{Revisión del área pendiente.}</p>
       <p>Regularización del cierre: {{p.responsableRevision}}</p>
       <a [routerLink]="['/poas',p.poaId,'ejecucion']">Abrir ejecución del POA {{p.anio}}</a>

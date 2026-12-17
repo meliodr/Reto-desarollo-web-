@@ -2,30 +2,19 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Session } from './auth/session';
+import { CalendarioAgenda } from './calendario-agenda';
 
 interface Trimestre {
   id: string; periodo: string; zona: string; feriados: string[]; apertura: string; inicioCierre: string;
   limiteEntrega: string; inicioSolicitudes: string; limiteSolicitudes: string; aprobado: boolean;
 }
-@Component({imports:[FormsModule], styleUrls:['./plan-detail.css','./calendario.css'], template:`
+@Component({imports:[FormsModule,CalendarioAgenda], styleUrls:['./plan-detail.css','./calendario.css'], template:`
   <header class="page-heading"><div>
     <h1>Calendario institucional</h1>
     <p>Consulta las fechas de evaluación, entrega y solicitudes. Solo un calendario aprobado habilita las entregas.</p>
   </div></header>
-  @if (session.active()?.rol === 'AdministradorInstitucional') {
-    <form class="panel form-section form-section-body detail-fields" #form="ngForm" (ngSubmit)="proponer()">
-      <h2>Proponer un trimestre</h2>
-      <div class="field"><label for="cal-periodo">Primer día del trimestre</label><input id="cal-periodo" type="date" required name="periodo" [(ngModel)]="periodo" /></div>
-      <div class="field"><label for="cal-zona">Zona horaria institucional</label><input id="cal-zona" required name="zona" placeholder="America/Santo_Domingo" [(ngModel)]="zona" /></div>
-      <div class="field calendario-ancho"><label for="cal-feriados">Feriados del trimestre</label><input id="cal-feriados" name="feriados" aria-describedby="cal-feriados-ayuda" [(ngModel)]="feriados" />
-        <p id="cal-feriados-ayuda" class="field-hint">Usa AAAA-MM-DD y separa las fechas con comas.</p></div>
-      <p id="cal-horas-ayuda" class="field-hint calendario-ancho">Incluye el desplazamiento horario en cada fecha, como en 2026-03-21T16:00:00-04:00.</p>
-      <div class="field"><label for="cal-entrega">Límite de entrega</label><input id="cal-entrega" required name="entrega" aria-describedby="cal-horas-ayuda" [(ngModel)]="entrega" /></div>
-      <div class="field"><label for="cal-inicio">Inicio de solicitudes</label><input id="cal-inicio" required name="inicio" aria-describedby="cal-horas-ayuda" [(ngModel)]="inicio" /></div>
-      <div class="field"><label for="cal-limite">Límite de solicitudes</label><input id="cal-limite" required name="limite" aria-describedby="cal-horas-ayuda" [(ngModel)]="limite" /></div>
-      <div class="calendario-ancho"><button class="button button-primary" [disabled]="!form.valid || ocupado()">Guardar propuesta</button></div>
-    </form>
-  }
+  <app-calendario-agenda [revision]="revisionAgenda()" />
+  <h2 class="calendario-seccion">Calendarios trimestrales</h2>
   @if (error()) { <p class="notice notice-error" role="alert">{{error()}}</p> }
   @if (filas(); as items) {
     @for (t of items; track t.id) { <section class="panel form-section form-section-body calendario-trimestre">
@@ -41,10 +30,24 @@ interface Trimestre {
       @if (!t.aprobado && session.active()?.rol === 'SuperAdministrador') { <button class="button button-secondary" [disabled]="ocupado()" (click)="aprobar(t.id)">Aprobar trimestre</button> }
     </section> } @empty { <div class="panel form-section-body"><p>No hay calendarios registrados para esta institución.</p></div> }
   } @else if (!error()) { <p role="status">Consultando calendario…</p> }
+  @if (session.active()?.rol === 'AdministradorInstitucional') {
+    <form class="panel form-section form-section-body detail-fields" #form="ngForm" (ngSubmit)="proponer()">
+      <h2>Proponer un trimestre</h2>
+      <div class="field"><label for="cal-periodo">Primer día del trimestre</label><input id="cal-periodo" type="date" required name="periodo" [(ngModel)]="periodo" /></div>
+      <div class="field"><label for="cal-zona">Zona horaria institucional</label><input id="cal-zona" required name="zona" placeholder="America/Santo_Domingo" [(ngModel)]="zona" /></div>
+      <div class="field calendario-ancho"><label for="cal-feriados">Feriados del trimestre</label><input id="cal-feriados" name="feriados" aria-describedby="cal-feriados-ayuda" [(ngModel)]="feriados" />
+        <p id="cal-feriados-ayuda" class="field-hint">Usa AAAA-MM-DD y separa las fechas con comas.</p></div>
+      <p id="cal-horas-ayuda" class="field-hint calendario-ancho">Incluye el desplazamiento horario en cada fecha, como en 2026-03-21T16:00:00-04:00.</p>
+      <div class="field"><label for="cal-entrega">Límite de entrega</label><input id="cal-entrega" required name="entrega" aria-describedby="cal-horas-ayuda" [(ngModel)]="entrega" /></div>
+      <div class="field"><label for="cal-inicio">Inicio de solicitudes</label><input id="cal-inicio" required name="inicio" aria-describedby="cal-horas-ayuda" [(ngModel)]="inicio" /></div>
+      <div class="field"><label for="cal-limite">Límite de solicitudes</label><input id="cal-limite" required name="limite" aria-describedby="cal-horas-ayuda" [(ngModel)]="limite" /></div>
+      <div class="calendario-ancho"><button class="button button-primary" [disabled]="!form.valid || ocupado()">Guardar propuesta</button></div>
+    </form>
+  }
 `})
 export class Calendario {
   readonly session=inject(Session); private readonly http=inject(HttpClient);
-  readonly filas=signal<Trimestre[]|null>(null); readonly error=signal(''); readonly ocupado=signal(false); private readonly revision=signal(0);
+  readonly filas=signal<Trimestre[]|null>(null); readonly error=signal(''); readonly ocupado=signal(false); private readonly revision=signal(0); readonly revisionAgenda=this.revision.asReadonly();
   periodo=''; zona=''; feriados=''; entrega=''; inicio=''; limite='';
   constructor(){effect(cleanup=>{const active=this.session.active();this.revision();this.filas.set(null);if(!active)return;const sub=this.http.get<Trimestre[]>('/api/v1/calendario').subscribe({next:rows=>this.filas.set(rows),error:()=>this.error.set('No se pudo consultar el calendario.')});cleanup(()=>sub.unsubscribe());});}
   local(value:string,zone:string){return new Intl.DateTimeFormat('es-DO',{timeZone:zone,dateStyle:'medium',timeStyle:'long'}).format(new Date(value));}

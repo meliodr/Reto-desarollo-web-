@@ -30,12 +30,24 @@ import { Session } from '../auth/session';
 import { PeiWorkflow, needsReason } from './pei-workflow';
 import { PeiPoas } from './pei-poas';
 import { PeiMapa } from './pei-mapa';
+import { PeiEstructura } from './pei-estructura';
 import { PeiVersiones } from './pei-versiones';
 import { PeiExcel } from './pei-excel';
 import { PeiSucesion } from './pei-sucesion';
 
 @Component({
-  imports: [RouterLink, ReactiveFormsModule, PeiEjes, PeiWorkflow, PeiPoas, PeiMapa, PeiVersiones, PeiExcel, PeiSucesion],
+  imports: [
+    RouterLink,
+    ReactiveFormsModule,
+    PeiEjes,
+    PeiWorkflow,
+    PeiPoas,
+    PeiMapa,
+    PeiVersiones,
+    PeiExcel,
+    PeiSucesion,
+    PeiEstructura,
+  ],
   templateUrl: './pei-form.html',
 })
 export class PeiForm implements OnInit {
@@ -88,16 +100,30 @@ export class PeiForm implements OnInit {
   readonly recoveryNotice = signal('');
   private draftKey() {
     const scope = this.session.draftScope();
-    return scope && this.session.canPlan() ? 'sisplan.borrador.pei.' + JSON.stringify([...scope, this.id]) : null;
+    return scope && this.session.canPlan()
+      ? 'sisplan.borrador.pei.' + JSON.stringify([...scope, this.id])
+      : null;
   }
   private remember(uncertain = this.requestUncertain()) {
     if (!this.localKey || this.localKey !== this.draftKey() || this.isReadOnly()) return;
     try {
-      sessionStorage.setItem(this.localKey, JSON.stringify({ fields: this.form.getRawValue(), etag: this.etag(), uncertain }));
-    } catch { this.recoveryNotice.set('No hay almacenamiento disponible en esta pestaña. No la cierres sin guardar.'); }
+      sessionStorage.setItem(
+        this.localKey,
+        JSON.stringify({ fields: this.form.getRawValue(), etag: this.etag(), uncertain }),
+      );
+    } catch {
+      this.recoveryNotice.set(
+        'No hay almacenamiento disponible en esta pestaña. No la cierres sin guardar.',
+      );
+    }
   }
   private forget() {
-    if (this.localKey) try { sessionStorage.removeItem(this.localKey); } catch { /* Almacenamiento no disponible. */ }
+    if (this.localKey)
+      try {
+        sessionStorage.removeItem(this.localKey);
+      } catch {
+        /* Almacenamiento no disponible. */
+      }
   }
   private recover() {
     if (!this.localKey || this.localKey !== this.draftKey() || this.isReadOnly()) return;
@@ -105,7 +131,11 @@ export class PeiForm implements OnInit {
       const raw = sessionStorage.getItem(this.localKey);
       if (!raw) return;
       const draft = JSON.parse(raw);
-      if (!fieldOrder.every(f => typeof draft?.fields?.[f] === 'string') || !['ordinario', 'extraordinario'].includes(draft.fields.tipo)) return;
+      if (
+        !fieldOrder.every((f) => typeof draft?.fields?.[f] === 'string') ||
+        !['ordinario', 'extraordinario'].includes(draft.fields.tipo)
+      )
+        return;
       if (this.id && typeof draft.etag !== 'string') return;
       if (this.id && this.etag() !== draft.etag) {
         this.latest.set({ data: this.current()!, etag: this.etag() });
@@ -116,12 +146,19 @@ export class PeiForm implements OnInit {
       this.form.patchValue(draft.fields, { emitEvent: false });
       this.form.markAsDirty();
       this.requestUncertain.set(draft.uncertain === true);
-      if (this.requestUncertain()) this.saveError.set('El último envío no está confirmado. Comprueba el registro antes de reintentar.');
+      if (this.requestUncertain())
+        this.saveError.set(
+          'El último envío no está confirmado. Comprueba el registro antes de reintentar.',
+        );
       this.recoveryNotice.set('Propuesta recuperada de esta pestaña. No se ha vuelto a enviar.');
-    } catch { this.recoveryNotice.set('No se pudo recuperar la propuesta de esta pestaña.'); }
+    } catch {
+      this.recoveryNotice.set('No se pudo recuperar la propuesta de esta pestaña.');
+    }
   }
   ngOnInit() {
-    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => { if (this.form.dirty) this.remember(); });
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      if (this.form.dirty) this.remember();
+    });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroy)).subscribe((params) => {
       this.id = params.get('id');
       this.current.set(null);
@@ -137,8 +174,12 @@ export class PeiForm implements OnInit {
     this.recoveryNotice.set('');
     if (!this.id) {
       this.form.reset(undefined, { emitEvent: false });
-      this.conflict.set(false); this.latest.set(null); this.requestUncertain.set(false);
-      this.saveError.set(''); this.loadError.set(''); this.loading.set(false);
+      this.conflict.set(false);
+      this.latest.set(null);
+      this.requestUncertain.set(false);
+      this.saveError.set('');
+      this.loadError.set('');
+      this.loading.set(false);
       this.recover();
       return;
     }
@@ -167,15 +208,18 @@ export class PeiForm implements OnInit {
     this.current.set(value.data);
     this.etag.set(value.etag);
     const p = value.data;
-    this.form.reset({
-      nombre: p.nombre,
-      tipo: p.tipo,
-      fechaInicio: p.fechaInicio,
-      fechaFin: p.fechaFin,
-      mision: p.mision,
-      vision: p.vision,
-      valores: p.valores,
-    }, { emitEvent: false });
+    this.form.reset(
+      {
+        nombre: p.nombre,
+        tipo: p.tipo,
+        fechaInicio: p.fechaInicio,
+        fechaFin: p.fechaFin,
+        mision: p.mision,
+        vision: p.vision,
+        valores: p.valores,
+      },
+      { emitEvent: false },
+    );
     this.syncFormDisabled();
     this.submitted.set(false);
     this.serverErrors.set({});
@@ -253,6 +297,15 @@ export class PeiForm implements OnInit {
     this.clearFieldError('fechaFin');
   }
 
+  /** Lleva al lector a una sección del plan sin cambiar la ruta. */
+  irA(event: Event, id: string) {
+    event.preventDefault();
+    const destino = document.getElementById(id);
+    destino?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    destino?.setAttribute('tabindex', '-1');
+    destino?.focus({ preventScroll: true });
+  }
+
   refreshStructure() {
     this.structureRevision.update((value) => value + 1);
   }
@@ -305,7 +358,13 @@ export class PeiForm implements OnInit {
     setTimeout(() => this.errorSummary?.nativeElement.focus());
   }
   submit() {
-    if (this.isReadOnly() || this.workflowPending() || this.saving() || this.requestUncertain() || this.conflict())
+    if (
+      this.isReadOnly() ||
+      this.workflowPending() ||
+      this.saving() ||
+      this.requestUncertain() ||
+      this.conflict()
+    )
       return;
     this.submitted.set(true);
     this.saveError.set('');
@@ -419,7 +478,11 @@ export class PeiForm implements OnInit {
       window.confirm(
         'Se reemplazarán los campos de este formulario por la versión guardada en el servidor. Tus cambios sin guardar se descartarán. ¿Continuar?',
       )
-    ) { this.forget(); this.recoveryNotice.set(''); this.apply(latest); }
+    ) {
+      this.forget();
+      this.recoveryNotice.set('');
+      this.apply(latest);
+    }
   }
   differences() {
     const latest = this.latest();

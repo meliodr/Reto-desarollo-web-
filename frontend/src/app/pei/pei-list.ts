@@ -57,6 +57,24 @@ export class PeiList {
     const path = ['/peis', pei.id];
     return this.officialOnly() ? [...path, 'versiones', pei.versionId] : path;
   }
+  tono(estado: string) {
+    return estado === 'publicado'
+      ? 'chip-ok'
+      : estado === 'observado' || estado === 'rechazado'
+        ? 'chip-bad'
+        : estado === 'borrador'
+          ? 'chip-neutral'
+          : 'chip-warn';
+  }
+
+  /** Situación del plan respecto a la fecha de hoy. */
+  vigencia(pei: Pei) {
+    const hoy = new Date().toISOString().slice(0, 10);
+    if (pei.fechaFin < hoy) return 'Concluido';
+    if (pei.fechaInicio > hoy) return 'Aún no inicia';
+    return 'En curso';
+  }
+
   period(pei: Pei) {
     return `${pei.fechaInicio.slice(0, 4)} — ${pei.fechaFin.slice(0, 4)}`;
   }

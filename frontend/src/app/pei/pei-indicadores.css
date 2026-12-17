@@ -11,7 +11,7 @@
 
 .indicadores-panel h6 {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .indicadores-row,
@@ -36,15 +36,15 @@
 .indicador-estado {
   border-radius: 999px;
   padding: 3px 9px;
-  background: #f9efdc;
-  color: #713f12;
-  font-size: 12px;
+  background: #372a13;
+  color: #f4d5b9;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .indicador-listo {
-  background: #e6edf9;
-  color: #214b88;
+  background: var(--soft);
+  color: #b3caec;
 }
 
 .indicadores-actions {
@@ -69,7 +69,7 @@
 .mediciones-panel {
   padding: 12px;
   margin-top: 12px;
-  background: #edf4fc;
+  background: var(--soft);
 }
 
 .indicadores-panel legend {
@@ -79,7 +79,7 @@
 
 .indicadores-muted {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .indicadores-panel .field {
@@ -104,12 +104,12 @@
 
 .indicadores-list dt {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .indicadores-list dd {
-  font-size: 14px;
+  font-size: 15px;
   white-space: pre-wrap;
   margin: 0;
 }

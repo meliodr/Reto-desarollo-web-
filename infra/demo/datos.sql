@@ -83,4 +83,68 @@ BEGIN
  (4,'consolidar','aprobado_area','consolidado',3),(5,'aprobar','consolidado','aprobado',8),
  (6,'publicar','aprobado','publicado',3)) t(r,accion,desde,hasta,actor);
 END $demo$;
+-- Ampliación de la demostración: calendario trimestral aprobado, mediciones por revisar u observadas y evidencias
+-- observadas. Cada parte comprueba si ya existe, así que también completa demos cargadas antes de esta ampliación.
+DO $ampliacion$
+DECLARE
+ inst uuid:=institucion_actual(); plan uuid:='dea00000-0000-4000-8000-000000002026';
+ direccion text:='30000000-0000-4000-8000-000000000003'; zona text:='America/Santo_Domingo';
+ feriados date[]:=ARRAY['2026-01-01','2026-01-06','2026-01-21','2026-01-26','2026-02-27','2026-04-03','2026-05-01',
+  '2026-06-04','2026-08-16','2026-09-24','2026-11-09','2026-12-25','2027-01-01','2027-01-06','2027-01-21','2027-01-26','2027-02-27']::date[];
+ ver uuid; op uuid; em text; trimestre date; fin date; apertura date; dias int; cal uuid; fila record; n int:=0;
+BEGIN
+ IF current_database() !~ '^sisplan_(main_c7d2096|demo_[a-z0-9_]+)$' THEN RAISE EXCEPTION 'Solo para copias locales de demostración'; END IF;
+ SELECT id INTO ver FROM pei_version WHERE pei_id=plan AND estado='publicado' ORDER BY numero DESC LIMIT 1;
+ IF ver IS NULL THEN RETURN; END IF;
+ SELECT id INTO op FROM poa WHERE pei_id=plan AND anio=2026;
+ SELECT emisor INTO STRICT em FROM membresia WHERE sujeto=current_setting('sisplan.sujeto') AND institucion_id=inst AND activa AND emisor=current_setting('demo.emisor');
+ PERFORM set_config('sisplan.emisor',em,true);
+ PERFORM set_config('sisplan.sujeto',direccion,true);
+
+ -- Calendario de 2026 y primer trimestre de 2027, con la misma regla de la API: la evaluación abre 20 días hábiles
+ -- antes del fin del trimestre y la fase de cierre empieza 9 días antes.
+ FOREACH trimestre IN ARRAY ARRAY['2026-01-01','2026-04-01','2026-07-01','2026-10-01','2027-01-01']::date[] LOOP
+  CONTINUE WHEN EXISTS(SELECT FROM calendario_aprobado WHERE institucion_id=inst AND calendario_aprobado.periodo=trimestre);
+  fin:=(trimestre+interval '3 months -1 day')::date; apertura:=fin; dias:=0;
+  WHILE dias<20 LOOP
+   apertura:=apertura-1;
+   IF extract(isodow FROM apertura)<6 AND NOT apertura=ANY(feriados) THEN dias:=dias+1; END IF;
+  END LOOP;
+  cal:=gen_random_uuid();
+  INSERT INTO calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes,registrada_en)
+  VALUES(cal,trimestre,zona,ARRAY(SELECT f FROM unnest(feriados) f WHERE f BETWEEN trimestre AND fin ORDER BY f),apertura,fin-9,
+   ((fin-3)+time '16:00') AT TIME ZONE zona,((trimestre+14)+time '08:00') AT TIME ZONE zona,((trimestre+45)+time '17:00') AT TIME ZONE zona,
+   trimestre-interval '20 days');
+  INSERT INTO calendario_aprobado(periodo,calendario_id,registrada_en) VALUES(trimestre,cal,trimestre-interval '15 days');
+ END LOOP;
+
+ -- Mediciones del tercer trimestre: tres esperan validación, una está observada y dos conservan un intento observado.
+ IF NOT EXISTS(SELECT FROM pei_medicion_oficial WHERE pei_version_id=ver AND estado<>'validada') THEN
+  FOR fila IN SELECT m.id, m.indicador_id, m.valor, row_number() OVER (ORDER BY o.codigo) AS orden
+   FROM pei_medicion_oficial m JOIN indicador i ON i.id=m.indicador_id JOIN objetivo o ON o.id=i.objetivo_id
+   WHERE m.pei_version_id=ver AND m.periodo_inicio='2026-07-01' LOOP
+   IF fila.orden>=18 THEN
+    UPDATE pei_medicion_oficial SET estado='pendiente',revisada_en=NULL WHERE id=fila.id;
+   ELSIF fila.orden=10 THEN
+    UPDATE pei_medicion_oficial SET estado='observada',motivo_revision='El acta no indica el trimestre medido. Corrige la evidencia y registra de nuevo.' WHERE id=fila.id;
+   ELSIF fila.orden IN (5,6) THEN
+    INSERT INTO pei_medicion_oficial(id,pei_version_id,indicador_id,periodo_inicio,periodo_fin,valor,valor_calculado,cumplimiento_porcentual,cumple,unidad,frecuencia,metodo,meta,evidencia_url,estado,motivo_revision,registrada_en,revisada_en,revision_ficha)
+    SELECT gen_random_uuid(),ver,indicador_id,periodo_inicio,periodo_fin,valor-10,valor-10,valor-10,false,unidad,frecuencia,metodo,meta,evidencia_url||'-borrador','observada',
+     'Actualiza la evidencia.',registrada_en-interval '5 days',registrada_en-interval '4 days',revision_ficha
+    FROM pei_medicion_oficial WHERE id=fila.id;
+   END IF;
+  END LOOP;
+ END IF;
+
+ -- Dos evidencias de agosto quedan observadas, con su revisión en el historial.
+ IF op IS NOT NULL AND NOT EXISTS(SELECT FROM poa_evidencia e JOIN poa_ejecucion x ON x.id=e.ejecucion_id WHERE x.poa_id=op AND e.estado='observada') THEN
+  FOR fila IN SELECT e.id FROM poa_evidencia e JOIN poa_ejecucion x ON x.id=e.ejecucion_id
+   WHERE x.poa_id=op AND x.periodo='2026-08-01' AND e.estado='validada' ORDER BY e.referencia LIMIT 2 LOOP
+   n:=n+1;
+   UPDATE poa_evidencia SET estado='observada',observacion=CASE n WHEN 1 THEN 'Falta la firma del responsable del área.' ELSE 'El acta no corresponde al mes declarado.' END WHERE id=fila.id;
+   INSERT INTO poa_evidencia_revision(id,evidencia_id,estado,observacion,registrada_en)
+   SELECT gen_random_uuid(),id,'observada',observacion,'2026-09-04 10:00-04' FROM poa_evidencia WHERE id=fila.id;
+  END LOOP;
+ END IF;
+END $ampliacion$;
 COMMIT;

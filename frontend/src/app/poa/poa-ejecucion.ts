@@ -4,6 +4,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '../auth/session';
 import { PoaCorrecciones } from './poa-correcciones';
+import { ES } from '../locale-es';
 import { PoaReprogramaciones } from './poa-reprogramaciones';
 
 interface Anual { anio:number; actividadesAnuales?:{actividadId:string;unidad:string;regla:string|null;programado:number|null;verificado:number|null;cumplimientoVerificado:number|null}[]; trimestres:{id:string;resultado:{actividades:{actividadId:string;verificado:number;unidad:string;cumplimientoVerificado:number|null}[]}}[] }
@@ -16,6 +17,12 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
   template: `
     <a class="back-link" [routerLink]="['/poas', poaId]">← Volver a la programación</a>
     <section class="page-heading"><p class="eyebrow">POA · Ejecución</p><h1>Avances y evidencias</h1><p>Declaraciones, revisión y cierres conservan por separado lo informado y lo verificado.</p></section>
+    <div class="kpi-grid" aria-label="Resumen de la ejecución">
+      <div class="kpi glass kpi-destacado"><span class="kpi-etiqueta">Avances en verde</span><span class="kpi-valor">{{ pctVerde() ?? '—' }}<small>{{ pctVerde() === null ? '' : '%' }}</small></span><span class="kpi-nota">{{ conteoSemaforo().verde }} de {{ conMeta() }} avances con meta del mes</span></div>
+      <div class="kpi glass"><span class="kpi-etiqueta">Evidencias por revisar</span><span class="kpi-valor">{{ evidencias('presentada') }}</span><span class="kpi-nota">Presentadas, sin decisión</span></div>
+      <div class="kpi glass"><span class="kpi-etiqueta">Evidencias observadas</span><span class="kpi-valor">{{ evidencias('observada') }}</span><span class="kpi-nota">Requieren corrección</span></div>
+      <div class="kpi glass"><span class="kpi-etiqueta">Trimestres cerrados</span><span class="kpi-valor">{{ closures().length }}<small>de 4</small></span><span class="kpi-nota">{{ evidencias('validada') }} evidencias validadas</span></div>
+    </div>
     <nav class="execution-nav" aria-label="Secciones de ejecución">
       <button type="button" (click)="irA('historial-ejecucion')"><span>01</span> Avances <strong>{{rows().length}}</strong></button>
       <button type="button" (click)="irA('cierres-ejecucion')"><span>02</span> Cierres <strong>{{closures().length}}</strong></button>
@@ -24,23 +31,43 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
     </nav>
     @if (error()) { <p role="alert" class="notice notice-error">{{ error() }}</p> }
     @if (message()) { <p role="status" class="notice">{{ message() }}</p> }
-    @if (canWrite()) { <section class="panel"><h2>Registrar avance</h2><form (submit)="declare($event)">
-      <label>Actividad ID <input name="actividadId" required></label><label>Período (primer día del mes) <input name="periodo" type="date" required></label>
+    @if (canWrite()) { <section class="panel registro-avance"><h2>Registrar avance</h2><form class="form-rejilla" (submit)="declare($event)">
+      @if (actividades().length) { <label>Actividad <select name="actividadId" required><option value="">Seleccionar actividad</option>@for (a of actividades(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }</select></label> }
+      @else { <label>Actividad ID <input name="actividadId" required></label> }<label>Período (primer día del mes) <input name="periodo" type="date" required></label>
       <label>Valor ejecutado <input name="valor" type="number" min="0" step="0.0001" required></label><label>Resultado <textarea name="resultado" required maxlength="2000"></textarea></label>
       <label>Motivo si no se alcanzó la meta <textarea name="desviacion" maxlength="2000"></textarea></label>
       <label>Consecuencias <textarea name="consecuencia" maxlength="2000"></textarea></label>
       <label>Acción correctiva propuesta <textarea name="accionCorrectiva" maxlength="2000"></textarea></label><button class="button button-primary" [disabled]="busy()">Guardar avance</button>
     </form></section> }
-    <section class="panel execution-section" id="historial-ejecucion" aria-labelledby="historial-ejecucion-titulo" tabindex="-1"><h2 id="historial-ejecucion-titulo">Historial de ejecución</h2>@if (rows().length) { <ul>@for (row of rows(); track row.id) { <li><strong>{{ row.periodo | date:'MMMM y' }} · {{ row.valor }}</strong><p>{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button [disabled]="busy()">Presentar evidencia</button></form>}
+    <section class="panel execution-section" id="historial-ejecucion" aria-labelledby="historial-ejecucion-titulo" tabindex="-1"><h2 id="historial-ejecucion-titulo">Historial de ejecución</h2>
+    @if (rows().length) {
+      <div class="filtros ejec-filtros" role="group" aria-label="Filtrar avances">
+        <label>Actividad<select (change)="fActividad.set($any($event.target).value)"><option value="">Todas</option>@for (a of actividadesConAvance(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }</select></label>
+        <label>Mes<select (change)="fMes.set($any($event.target).value)"><option value="">Todos</option>@for (m of meses(); track m) { <option [value]="m">{{ m + '-01' | date:'MMMM y':'':es }}</option> }</select></label>
+        <label>Estado de la evidencia<select (change)="fEvidencia.set($any($event.target).value)"><option value="">Todos</option><option value="presentada">Por revisar</option><option value="observada">Observada</option><option value="validada">Validada</option><option value="sin">Sin evidencia</option></select></label>
+        <label>Semáforo<select (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (70 % a 89 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option></select></label>
+      </div>
+      <p class="result-count" role="status">Mostrando {{ filasFiltradas().length }} de {{ rows().length }} avances</p>
+    }
+    @if (filasFiltradas().length) { <ul class="ejec-lista">@for (row of filasFiltradas(); track row.id) { <li class="ejec-avance" [attr.data-semaforo]="semaforo(row)">
+      <div class="ejec-cabecera"><span class="ejec-luz" aria-hidden="true"></span><h3>{{ nombre(row.actividadId) }}</h3>
+        <span class="chip" [class]="'chip ' + tonoEvidencia(row)">{{ estadoEvidencia(row) }}</span></div>
+      <div class="ejec-cifras">
+        <div><span>Periodo</span><strong>{{ row.periodo | date:'MMMM y':'':es }}</strong></div>
+        <div><span>Valor ejecutado</span><strong>{{ row.valor }}</strong></div>
+        <div><span>Meta del mes</span><strong>{{ row.metaAlDeclarar ?? '—' }}</strong></div>
+        <div><span>Cumplimiento</span><strong class="ejec-pct">{{ cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
+      </div>
+      <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button [disabled]="busy()">Presentar evidencia</button></form>}
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
     <details><summary>Planificación al declarar</summary>@if(row.poaVersionId){<p>Versión POA: {{row.poaVersionId}}</p><p>Versión del producto: {{row.productoVersionId}}</p>}@else{<p>El registro histórico no identifica las versiones de origen.</p>}@if(row.metaAlDeclarar!=null){<p>Meta mensual al declarar: {{row.metaAlDeclarar}}</p>}</details>
-    @for (item of row.evidencias; track item.id) { <p>Evidencia v{{ item.version }} · {{ item.tipo }} · {{ item.estado }} · {{ item.referencia }} @if(item.observacion){— {{item.observacion}}}</p>
-    <p>Presentada por {{item.autorSujeto}} · {{item.registradaEn | date:'short'}}</p>
+    @for (item of row.evidencias; track item.id) { <p class="ejec-evidencia">Evidencia v{{ item.version }} · {{ item.tipo }} · {{ item.estado }} · {{ item.referencia }} @if(item.observacion){— {{item.observacion}}}</p>
+    <p>Presentada por {{item.autorSujeto}} · {{item.registradaEn | date:'dd/MM/yyyy, HH:mm'}}</p>
     @if(item.tieneArchivo){<button type="button" (click)="descargar(item.id)">Descargar archivo de evidencia</button>}
     <app-poa-correcciones (cambioGuardado)="load()" [url]="url+'/evidencias/'+item.id+'/correcciones'" [cerrado]="cerrado(row.periodo)"/>
-    @if(item.revisiones?.length){<details><summary>Historial de revisión</summary>@for(h of item.revisiones;track $index){<p>{{h.registradaEn | date:'short'}} · {{h.sujeto}} · {{h.estado}} {{h.observacion}}</p>}</details>}
+    @if(item.revisiones?.length){<details><summary>Historial de revisión</summary>@for(h of item.revisiones;track $index){<p>{{h.registradaEn | date:'dd/MM/yyyy, HH:mm'}} · {{h.sujeto}} · {{h.estado}} {{h.observacion}}</p>}</details>}
     @if(puedeRevisar() && !cerrado(row.periodo)){<form aria-label="Revisar evidencia" (submit)="accion($event,'/evidencias/'+item.id+'/revision')"><label>Decisión<select name="estado" #decision (change)="0"><option value="observada">Observar</option><option value="validada">Validar</option></select></label><label>Motivo de la observación<textarea name="observacion" maxlength="1000" [required]="decision.value==='observada'"></textarea></label><button [disabled]="busy()">Guardar revisión</button></form>}
-    @if(puedeCerrar()){ @if(cierrePendiente(item.id);as c){<form aria-label="Regularizar evidencia" (submit)="accion($event,'/regularizaciones',{cierreId:c.id,evidenciaId:item.id})"><label>Decisión<select name="decision"><option value="validada">Validar</option><option value="rechazada">Rechazar</option></select></label><label>Período de resolución (primer día del mes)<input type="date" name="periodoResolucion" required></label><label>Motivo<textarea name="motivo" required maxlength="1000"></textarea></label><button [disabled]="busy()">Registrar sin modificar el cierre</button></form>} } }</li> }</ul> } @else { <p>Aún no hay avances registrados.</p> }</section>
+    @if(puedeCerrar()){ @if(cierrePendiente(item.id);as c){<form aria-label="Regularizar evidencia" (submit)="accion($event,'/regularizaciones',{cierreId:c.id,evidenciaId:item.id})"><label>Decisión<select name="decision"><option value="validada">Validar</option><option value="rechazada">Rechazar</option></select></label><label>Período de resolución (primer día del mes)<input type="date" name="periodoResolucion" required></label><label>Motivo<textarea name="motivo" required maxlength="1000"></textarea></label><button [disabled]="busy()">Registrar sin modificar el cierre</button></form>} } }</li> }</ul> } @else { <p class="vacio">{{ rows().length ? 'No hay avances que coincidan con los filtros.' : 'Aún no hay avances registrados.' }}</p> }</section>
     <section class="panel execution-section" id="cierres-ejecucion" aria-labelledby="cierres-ejecucion-titulo" tabindex="-1"><h2 id="cierres-ejecucion-titulo">Cierres</h2>@if(puedeCerrar()){<form aria-label="Cerrar trimestre" (submit)="cerrar($event,trimestre.value)"><label>Primer día del trimestre <input type="date" required #trimestre [readOnly]="busy()" (input)="rojos.set([])"></label>@for(r of rojos(); track r.id){<label>Acción correctiva para {{r.nombre}}<textarea [name]="r.id" required maxlength="2000"></textarea></label>}<button [disabled]="busy()">Cerrar trimestre</button></form>}@if (closures().length) {
       <fieldset><legend>Filtrar resultados históricos</legend><label>Trimestre del cierre<select #periodo (change)="fPeriodo.set(periodo.value)"><option value="">Todos</option>@for(c of closures();track c.id){<option [value]="c.periodo">{{c.periodo}}</option>}</select></label>
       <label>Área del cierre<select id="area-cierre" #areaCierre (change)="fArea.set(areaCierre.value)"><option value="">Todas</option>@for(a of areas();track a){<option [value]="a">{{a}}</option>}</select></label>
@@ -53,12 +80,12 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <option value="semaforo">Nivel de cumplimiento</option><option value="estado">Estado de reporte</option>
       </select></label>
       @if(grupo()){<ul aria-label="Actividades por grupo">@for(g of grupos();track g[0]){<li data-grupo>{{g[0]}}: {{g[1]}}</li>}</ul>}
-      <p class="result-count" role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p>@if(totalFiltrado() === 0){<p class="empty-results">No hay resultados para los filtros seleccionados. Prueba otro trimestre, área o responsable.</p>}<ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y' }} · resultado al cierre</summary>
-        @for(f of c.actividades;track f.actividadId){<section><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
+      <p class="result-count" role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p>@if(totalFiltrado() === 0){<p class="empty-results">No hay resultados para los filtros seleccionados. Prueba otro trimestre, área o responsable.</p>}<ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y':'':es }} · resultado al cierre</summary>
+        @for(f of c.actividades;track f.actividadId){<section class="corte-actividad"><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
           <p>Programado: {{f.programado === null ? 'Sin programación' : f.programado + ' ' + f.unidad}}</p>
           <p>Declarado: {{f.declarado === null ? 'Sin reporte' : f.declarado + ' ' + f.unidad}} ({{f.cumplimientoDeclarado == null ? 'No calculable' : f.cumplimientoDeclarado + ' %'}})</p>
           <p>Verificado: {{f.verificado}} {{f.unidad}} ({{f.cumplimientoVerificado == null ? 'No calculable' : f.cumplimientoVerificado + ' %'}})</p>
-          @if(f.semaforo){<p>Semáforo oficial: {{f.semaforo === 'no_aplica' ? 'No aplica' : f.semaforo}}</p>}
+          @if(f.semaforo){<p class="semaforo-oficial" [attr.data-nivel]="f.semaforo">Semáforo oficial: {{f.semaforo === 'no_aplica' ? 'No aplica' : f.semaforo}}</p>}
           @if(f.sinReporte){<p>Omisión: venció la entrega sin reporte.</p>}
           @if(f.accionCorrectiva){<p>Acción correctiva al cierre: {{f.accionCorrectiva}}</p>}
           @for(p of f.detallePendiente;track p.ejecucionId){<p>Pendiente: {{p.valor}} {{f.unidad}} · {{p.evidencias?.length ? 'Con evidencia sin aceptar al cierre' : 'Sin evidencia al cierre'}}</p>}
@@ -72,12 +99,13 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         </details>}
       } @else if(puedeCerrar()){<button type="button" class="button button-primary" [disabled]="busy() || closures().length < 4" (click)="consolidar()">Consolidar los cuatro cierres</button>} @else {<p>Aún no se ha consolidado el año.</p>}
     </section>
-    <section class="panel execution-section" id="regularizaciones-ejecucion" aria-labelledby="regularizaciones-ejecucion-titulo" tabindex="-1"><h2 id="regularizaciones-ejecucion-titulo">Regularizaciones</h2>@if (regularizations().length) { <ul>@for (r of regularizations(); track r.id) { <li>{{ r.decision }} · origen {{ r.periodoOrigen | date:'MMMM y' }} · cierre original {{ r.periodoCierre | date:'MMMM y' }} · verificado original {{r.verificadoOriginal}}, regularizado {{r.verificadoRegularizado}} (diferencia {{r.diferenciaValor}}) · decidió {{r.sujeto}} · resuelta en {{ r.periodoResolucion | date:'MMMM y' }} — {{ r.motivo }}</li> }</ul> } @else { <p>No hay regularizaciones.</p> }</section>
+    <section class="panel execution-section" id="regularizaciones-ejecucion" aria-labelledby="regularizaciones-ejecucion-titulo" tabindex="-1"><h2 id="regularizaciones-ejecucion-titulo">Regularizaciones</h2>@if (regularizations().length) { <ul>@for (r of regularizations(); track r.id) { <li>{{ r.decision }} · origen {{ r.periodoOrigen | date:'MMMM y':'':es }} · cierre original {{ r.periodoCierre | date:'MMMM y':'':es }} · verificado original {{r.verificadoOriginal}}, regularizado {{r.verificadoRegularizado}} (diferencia {{r.diferenciaValor}}) · decidió {{r.sujeto}} · resuelta en {{ r.periodoResolucion | date:'MMMM y':'':es }} — {{ r.motivo }}</li> }</ul> } @else { <p>No hay regularizaciones.</p> }</section>
     <app-poa-reprogramaciones [planUrl]="planUrl"/>
   `,
   styleUrl: './poa-ejecucion.css',
 })
 export class PoaEjecucion {
+  protected readonly es=ES;
   private readonly document=inject(DOCUMENT);
   irA(id:string){const destino=this.document.getElementById(id);destino?.scrollIntoView({block:'start'});destino?.focus({preventScroll:true});}
   cierrePendiente(id:string){return !this.regularizations().some(r=>r.evidenciaId===id) && this.closures().find(c=>c.resultado?.actividades.some(a=>a.detallePendiente?.some(p=>p.evidencias?.includes(id))));}
@@ -111,6 +139,24 @@ export class PoaEjecucion {
   });
   readonly totalFiltrado=computed(()=>this.cortesFiltrados().reduce((total,c)=>total+c.actividades.length,0));
   readonly error=signal('');readonly message=signal('');readonly busy=signal(false);
+  /** Nombres de las actividades del POA; si no se pueden consultar se muestra su identificador. */
+  readonly actividades=signal<{id:string;nombre:string}[]>([]);
+  readonly fActividad=signal(''); readonly fMes=signal(''); readonly fEvidencia=signal(''); readonly fSemaforo=signal('');
+  nombre(id:string){return this.actividades().find(a=>a.id===id)?.nombre ?? 'Actividad '+id;}
+  readonly actividadesConAvance=computed(()=>[...new Set(this.rows().map(r=>r.actividadId))].map(id=>({id,nombre:this.nombre(id)})).sort((a,b)=>a.nombre.localeCompare(b.nombre)));
+  readonly meses=computed(()=>[...new Set(this.rows().map(r=>r.periodo.slice(0,7)))].sort().reverse());
+  cumplimiento(row:Row){return row.metaAlDeclarar ? Math.round(row.valor/row.metaAlDeclarar*10000)/100 : null;}
+  /** Mismos umbrales que el semáforo oficial del cierre: 90 % verde, 70 % amarillo. */
+  semaforo(row:Row){const c=this.cumplimiento(row);return c===null?'sin_meta':c>=90?'verde':c>=70?'amarillo':'rojo';}
+  ultimaEvidencia(row:Row){return row.evidencias.reduce<Row['evidencias'][number]|null>((u,e)=>!u||e.version>u.version?e:u,null);}
+  estadoEvidencia(row:Row){const e=this.ultimaEvidencia(row);return !e?'Sin evidencia':e.estado==='presentada'?'Evidencia por revisar':e.estado==='validada'?'Evidencia validada':'Evidencia observada';}
+  tonoEvidencia(row:Row){const e=this.ultimaEvidencia(row)?.estado;return e==='validada'?'chip-ok':e==='observada'?'chip-bad':e==='presentada'?'chip-warn':'chip-neutral';}
+  readonly filasFiltradas=computed(()=>this.rows().filter(r=>(!this.fActividad()||r.actividadId===this.fActividad())&&(!this.fMes()||r.periodo.startsWith(this.fMes()))
+    &&(!this.fEvidencia()||(this.ultimaEvidencia(r)?.estado??'sin')===this.fEvidencia())&&(!this.fSemaforo()||this.semaforo(r)===this.fSemaforo())));
+  readonly conteoSemaforo=computed(()=>{const c={verde:0,amarillo:0,rojo:0};for(const r of this.rows()){const s=this.semaforo(r);if(s!=='sin_meta')c[s]++;}return c;});
+  readonly conMeta=computed(()=>{const c=this.conteoSemaforo();return c.verde+c.amarillo+c.rojo;});
+  readonly pctVerde=computed(()=>this.conMeta()?Math.round(this.conteoSemaforo().verde/this.conMeta()*100):null);
+  evidencias(estado:string){return this.rows().filter(r=>this.ultimaEvidencia(r)?.estado===estado).length;}
   readonly canWrite=()=>['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(this.session.active()?.rol??'');
   readonly anual=signal<Anual|null>(null);
   readonly puedeCerrar=()=>this.session.active()?.rol==='DirectorPlanificacion';
@@ -144,7 +190,8 @@ export class PoaEjecucion {
       const enlace=document.createElement('a');enlace.href=URL.createObjectURL(blob);enlace.download='evidencia-'+id+'.bin';enlace.click();setTimeout(()=>URL.revokeObjectURL(enlace.href),1000);
     },error:()=>this.error.set('No se pudo descargar el archivo de evidencia.')});
   }
-  constructor(){this.load();this.http.get<Anual|null>(this.url+'/cierre-anual').subscribe({next:a=>this.anual.set(a),error:()=>this.error.set('No se pudo consultar el cierre anual.')});}
+  constructor(){this.load();
+    this.http.get<{actividades:{id:string;nombre:string}[]}>(this.planUrl+'/programacion').subscribe({next:p=>this.actividades.set((p?.actividades??[]).map(a=>({id:a.id,nombre:a.nombre}))),error:()=>this.actividades.set([])});this.http.get<Anual|null>(this.url+'/cierre-anual').subscribe({next:a=>this.anual.set(a),error:()=>this.error.set('No se pudo consultar el cierre anual.')});}
   consolidar(){if(this.busy())return;this.busy.set(true);this.http.post<Anual>(this.url+'/cierre-anual',{}).subscribe({next:a=>{this.anual.set(a);this.busy.set(false);this.message.set('Cierre anual consolidado.');},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo consolidar el año.');}});}
   declare(event:Event){event.preventDefault();const form=event.target as HTMLFormElement;const data=new FormData(form);this.busy.set(true);this.http.post(this.url+'/avances',{actividadId:data.get('actividadId'),periodo:data.get('periodo'),valor:Number(data.get('valor')),resultado:data.get('resultado'),desviacion:data.get('desviacion')||null,consecuencia:data.get('consecuencia')||null,accionCorrectiva:data.get('accionCorrectiva')||null}).subscribe({next:()=>{this.busy.set(false);form.reset();this.message.set('Avance registrado.');this.load();},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo registrar el avance.');}});}
   protected load(){this.http.get<{avances:Row[];cierres:Cierre[];regularizaciones:Regularizacion[]}>(this.url).subscribe({next:r=>{this.rows.set(r.avances);this.closures.set(r.cierres);this.regularizations.set(r.regularizaciones);},error:(e:HttpErrorResponse)=>this.error.set(e.error?.title??'No se pudo cargar la ejecución.')});}

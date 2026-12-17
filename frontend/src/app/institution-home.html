@@ -247,11 +247,12 @@
     <ul class="filas desplazable" tabindex="0" aria-label="Avisos recientes">
       @for (item of items.slice(0, 8); track item.ruta + item.id + item.accion) {
         <li>
-          <a class="task" [routerLink]="item.ruta"
-            ><span
-              >{{ item.accion }}<small>{{ fecha(item.fecha) }} · {{ item.detalle }}</small></span
-            ></a
-          >
+          <a class="task" [routerLink]="item.ruta">
+            <span>{{ item.accion }}<small>
+              <time [attr.datetime]="item.fecha" [attr.aria-label]="item.fecha">{{ fecha(item.fecha) }}</time>
+              · {{ item.detalle }}
+            </small></span>
+          </a>
         </li>
       } @empty {
         <li class="nota">No hay avisos para tu cuenta.</li>

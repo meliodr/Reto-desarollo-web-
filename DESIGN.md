@@ -2,7 +2,7 @@
 
 Conservar la identidad institucional con DM Sans local, cifras tabulares, azul
 tinta `#172447` para navegación, fondo frío `#f4f6fb`, superficies blancas,
-índigo `#4941bf` para acciones primarias y turquesa `#087970` para series POA.
+azul `#1259bd` para acciones primarias y turquesa `#066d69` para series POA.
 Rojo, ámbar y verde acompañan resultados con etiquetas visibles. Distinguir los
 datos ausentes del cero y los ejemplos de los registros reales.
 

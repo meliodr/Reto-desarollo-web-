@@ -16,7 +16,7 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
     legend {
       font-size: 1.25rem;
       font-weight: 600;
-      color: #fff;
+      color: var(--ink);
       margin-bottom: 0.25rem;
     }
     .opciones {
@@ -31,8 +31,8 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
       cursor: pointer;
     }
     .opcion:has(input:checked) {
-      border-color: var(--purple);
-      background: rgba(168, 121, 255, 0.14);
+      border-color: var(--blue);
+      background: var(--soft);
     }
     .opcion input {
       width: 1.25rem;

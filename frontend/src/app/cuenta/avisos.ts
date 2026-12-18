@@ -22,8 +22,8 @@ import { Aviso, BandejaService, esPendiente } from './bandeja';
       text-align: center;
       padding: 0.35rem 0.5rem;
       border-radius: 14px;
-      background: rgba(168, 121, 255, 0.14);
-      color: #fff;
+      background: var(--soft);
+      color: var(--ink);
       font-weight: 700;
       line-height: 1.2;
     }

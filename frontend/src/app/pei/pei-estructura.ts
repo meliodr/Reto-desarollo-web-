@@ -17,14 +17,14 @@ import { EjeMapa, MapaEstrategico, PeiMapaApi } from './pei-mapa-api';
     .resumen div {
       padding: 0.9rem 1.1rem;
       border-radius: 18px;
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--surface-2);
       border: 1px solid var(--glass-border);
     }
     .resumen strong {
       display: block;
       font-size: 2.2rem;
       line-height: 1.1;
-      color: #fff;
+      color: var(--ink);
     }
     .resumen span {
       color: var(--muted);
@@ -37,11 +37,11 @@ import { EjeMapa, MapaEstrategico, PeiMapaApi } from './pei-mapa-api';
     details.eje {
       border: 1px solid var(--glass-border);
       border-radius: 22px;
-      background: rgba(255, 255, 255, 0.035);
+      background: var(--surface-2);
       overflow: hidden;
     }
     details.eje[open] {
-      border-color: rgba(168, 121, 255, 0.5);
+      border-color: var(--blue);
     }
     details.eje > summary {
       display: flex;
@@ -83,7 +83,7 @@ import { EjeMapa, MapaEstrategico, PeiMapaApi } from './pei-mapa-api';
     }
     .eje-titulo strong {
       font-size: 1.15rem;
-      color: #fff;
+      color: var(--ink);
     }
     .eje-titulo span {
       color: var(--muted);
@@ -96,7 +96,7 @@ import { EjeMapa, MapaEstrategico, PeiMapaApi } from './pei-mapa-api';
     .objetivo {
       padding: 1rem 1.15rem;
       border-radius: 18px;
-      background: rgba(10, 6, 20, 0.45);
+      background: var(--surface-2);
       border: 1px solid var(--line);
       display: grid;
       gap: 0.6rem;
@@ -104,10 +104,10 @@ import { EjeMapa, MapaEstrategico, PeiMapaApi } from './pei-mapa-api';
     .objetivo h4 {
       margin: 0;
       font-size: 1.05rem;
-      color: #fff;
+      color: var(--ink);
     }
     .codigo {
-      color: var(--pink);
+      color: var(--teal);
       font-weight: 800;
       margin-right: 0.4rem;
     }
@@ -139,7 +139,7 @@ import { EjeMapa, MapaEstrategico, PeiMapaApi } from './pei-mapa-api';
     }
     .meta {
       font-weight: 700;
-      color: #fff;
+      color: var(--ink);
     }
   `,
   template: `

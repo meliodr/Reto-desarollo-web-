@@ -2,7 +2,6 @@
   display: grid;
   gap: 1.25rem;
   font-variant-numeric: tabular-nums;
-  --teal: #2dd4bf;
 }
 .intro,
 .box header {
@@ -49,7 +48,7 @@
   text-decoration: none;
 }
 .journey a:hover {
-  border-color: var(--purple);
+  border-color: var(--blue);
   background: var(--soft);
 }
 .demo {
@@ -104,7 +103,7 @@
 }
 .key {
   font-weight: 650;
-  color: var(--purple);
+  color: var(--blue);
 }
 .key::before,
 .level i {
@@ -153,7 +152,7 @@
   background: linear-gradient(transparent 49.6%, var(--line) 50%, transparent 50.4%);
 }
 .plot button[aria-pressed='true'] .bars {
-  background-color: rgba(168, 121, 255, 0.12);
+  background-color: var(--soft);
 }
 .bars i {
   position: relative;
@@ -161,7 +160,7 @@
   max-width: 44px;
   min-height: 3px;
   border-radius: 10px 10px 3px 3px;
-  background: var(--purple);
+  background: var(--blue);
 }
 .bars i.teal {
   background: var(--teal);
@@ -174,7 +173,7 @@
   padding-bottom: 4px;
   font-style: normal;
   font-weight: 700;
-  color: #fff;
+  color: var(--ink);
   font-size: 0.9375rem;
 }
 .sin-datos {
@@ -215,8 +214,8 @@
 }
 .task:hover,
 .row:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  background: var(--surface-2);
+  color: var(--ink);
 }
 .task small,
 .row small {
@@ -241,7 +240,7 @@ time {
 }
 .row time:first-child {
   font-weight: 700;
-  color: var(--pink);
+  color: var(--teal);
 }
 .strip {
   display: flex;
@@ -269,7 +268,7 @@ time {
 .level b {
   margin-left: auto;
   font-size: 1.25rem;
-  color: #fff;
+  color: var(--ink);
 }
 @media (max-width: 1050px) {
   .layout {

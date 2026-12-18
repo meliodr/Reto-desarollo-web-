@@ -2,14 +2,14 @@
   display: grid;
   gap: 1.5rem;
   margin-bottom: 2rem;
-  --c-solicitudes: #c4a1ff;
-  --c-entrega: #ff5fae;
-  --c-evaluacion: #60a5fa;
-  --c-cierre: #fbbf24;
-  --c-vencimiento: #fb7185;
-  --c-aprobacion: #4ade80;
-  --c-plan: #2dd4bf;
-  --c-feriado: #94a3b8;
+  --c-solicitudes: var(--blue);
+  --c-entrega: var(--teal);
+  --c-evaluacion: #36577e;
+  --c-cierre: var(--warn);
+  --c-vencimiento: var(--bad);
+  --c-aprobacion: var(--ok);
+  --c-plan: var(--teal);
+  --c-feriado: #536178;
 }
 [data-tipo='solicitudes'] {
   --c: var(--c-solicitudes);
@@ -73,7 +73,7 @@
   padding: 0.3rem 0.8rem;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-2);
   color: var(--ink);
   font: inherit;
   font-size: 0.9375rem;
@@ -88,7 +88,7 @@
   min-width: 1.6rem;
   padding: 0 0.4rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-2);
   text-align: center;
 }
 .marca {
@@ -121,7 +121,7 @@
   padding: 0.45rem;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface-2);
   color: var(--ink);
   font: inherit;
   text-align: left;
@@ -129,7 +129,7 @@
   min-width: 0;
 }
 .dia:hover {
-  border-color: rgba(168, 121, 255, 0.55);
+  border-color: var(--blue);
 }
 .dia.fuera {
   opacity: 0.42;
@@ -139,7 +139,7 @@
   color: #fff;
 }
 .dia.elegido {
-  border-color: var(--purple);
+  border-color: var(--blue);
   box-shadow: var(--glow);
 }
 .numero {
@@ -222,7 +222,7 @@
   gap: 0.8rem;
   padding: 0.75rem 1rem;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-left: 4px solid var(--c);
 }
@@ -231,7 +231,7 @@
 }
 .evento-titulo {
   font-weight: 700;
-  color: #fff;
+  color: var(--ink);
 }
 .evento-meta {
   color: var(--muted);

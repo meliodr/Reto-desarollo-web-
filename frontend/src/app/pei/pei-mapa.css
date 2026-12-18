@@ -70,7 +70,7 @@
 }
 
 .mapa-eje-titulo {
-  color: #c2d0eb;
+  color: var(--muted);
   font-weight: 650;
   margin-inline-end: 12px;
 }
@@ -102,7 +102,7 @@
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 9px;
-  border-inline-start: 3px solid #5368c1;
+  border-inline-start: 3px solid var(--blue);
 }
 
 .mapa-objetivo-cabecera {
@@ -171,25 +171,25 @@
   display: inline-block;
   border-radius: 999px;
   padding: 3px 8px;
-  color: #c9d2e0;
+  color: var(--muted);
   background: var(--surface);
   font-size: 0.9375rem;
   font-weight: 600;
 }
 
 .mapa-listo {
-  color: #c2f6e6;
-  background: #173125;
+  color: var(--ok);
+  background: #e5f6ed;
 }
 
 .mapa-pendiente {
-  color: #f5d6b7;
-  background: #3e2b0b;
+  color: var(--warn);
+  background: #fff4dc;
 }
 
 .mapa-alto {
-  color: #e8afb6;
-  background: #330d13;
+  color: var(--bad);
+  background: #ffeff1;
 }
 
 .mapa-confirmacion,

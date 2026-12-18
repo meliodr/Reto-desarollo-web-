@@ -23,19 +23,12 @@ internal static partial class PoaProgramacionEndpoints
             return Conflict("Asigna el área inicial del POA y agrega las demás durante la formulación.");
 
         await using var command = new NpgsqlCommand("""
-            SELECT EXISTS(SELECT FROM sisplan.dependencia WHERE id=@area AND activa),
-                   EXISTS(SELECT FROM sisplan.poa_participacion_propuesta WHERE poa_id=@id AND estado<>'retirada')
-                   OR EXISTS(SELECT FROM sisplan.poa_participacion_cambio WHERE poa_id=@id AND estado='presentada')
-                   OR EXISTS(SELECT FROM sisplan.poa_importacion WHERE poa_id=@id AND confirmada_en IS NULL);
+            SELECT EXISTS(SELECT FROM sisplan.dependencia WHERE id=@area AND activa);
             """, source.Conexion, tx);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("area", area);
-        await using (var reader = await command.ExecuteReaderAsync(ct))
-        {
-            await reader.ReadAsync(ct);
-            if (!reader.GetBoolean(0)) return FieldError("dependenciaId", "Elige una dependencia activa de esta institución.");
-            if (reader.GetBoolean(1)) return Conflict("Concluye la revisión de la matriz y las propuestas de participación antes de ampliar el expediente.");
-        }
+        if (await command.ExecuteScalarAsync(ct) is not true)
+            return FieldError("dependenciaId", "Elige una dependencia activa de esta institución.");
         if (plan.DependenciaId == area) return Conflict("Esta es el área inicial del expediente.");
 
         command.CommandText = """

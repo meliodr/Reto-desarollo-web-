@@ -316,7 +316,7 @@ internal static partial class PoaProgramacionEndpoints
                    EXISTS (SELECT FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo=@ventana);
             SELECT actividad_id, periodo, reconocido + reservado FROM sisplan.poa_saldo_mes WHERE poa_id=@id AND producto_id=@producto;
             SELECT DISTINCT actividad_id FROM sisplan.poa_ejecucion WHERE poa_id=@id;
-            SELECT codigo FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual();
+            SELECT codigo FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND activa;
             SELECT r.emisor, r.sujeto FROM sisplan.poa_producto p
             CROSS JOIN LATERAL sisplan.responsables_poa(p.dependencia_id) r
             WHERE p.poa_id=@id AND p.id=@producto;

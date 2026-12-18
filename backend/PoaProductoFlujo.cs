@@ -35,7 +35,8 @@ internal static partial class PoaProgramacionEndpoints
         if (next is null) return Results.Problem(statusCode:403,title:"La etapa y el rol no permiten esta decisión.");
         if (action == "remitir" && await ValidateSubmissionAsync(plan, producto, tx, ct) is { } submissionError)
             return submissionError;
-        if (action == "elevar" && await AuthorizeParticipationsAsync(id, producto, tx, ct) is { } participationError)
+        if (action is "elevar" or "aprobar_tecnico"
+            && await ValidateParticipationsAsync(id, producto, action == "elevar", tx, ct) is { } participationError)
             return participationError;
         cmd.CommandText = """
             INSERT INTO sisplan.poa_producto_flujo(poa_id,producto_id,estado,motivo) VALUES (@id,@producto,@next,@reason)

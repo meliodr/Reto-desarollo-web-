@@ -16,6 +16,8 @@ export interface HistorialProducto {
   productoId: string; producto: string;
   ejecucion: { periodos: PeriodoHistorial[]; evaluaciones: { trimestre: string; registradoEn: string; autor: Autor; actividades: unknown[] }[] };
   planificacion: {
+    revisiones?: { revision: number; anterior: string; estado: string; motivo: string | null; autor: Autor;
+      fecha: string; version: number | null; versionId: string | null }[];
     versiones: { id: string; numero: number; nombre: string; aprobadaEn: string; autor: Autor; versionesPoa: number[] }[];
     diferencias: { desde: number; hasta: number; fecha: string; autor: Autor; cambios: Cambio[] }[];
     decisiones: { expediente: string; id: string; estado: string; motivo: string; solicitante: Autor; presentadaEn: string;
@@ -74,6 +76,18 @@ const expedientes: Record<string, string> = { modificacion: 'Modificación', rep
         @for (d of datos()!.planificacion.diferencias; track d.hasta) {
           <h4>De la versión {{ d.desde }} a la {{ d.hasta }}</h4>
           <ul>@for (c of d.cambios; track $index) { <li>{{ cambio(c) }}</li> }</ul>
+        }
+        @if (datos()!.planificacion.revisiones?.length) {
+          <h4>Revisión inicial del producto</h4>
+          <ol aria-label="Revisión inicial del producto">
+            @for (r of datos()!.planificacion.revisiones; track r.revision) {
+              <li>Revisión {{ r.revision }} · {{ r.anterior.replaceAll('_', ' ') }} → {{ r.estado.replaceAll('_', ' ') }}
+                @if (r.version) { · Versión {{ r.version }} }
+                <br />{{ fecha(r.fecha) }} · {{ r.autor.sujeto }}
+                @if (r.motivo) { <br />{{ r.motivo }} }
+              </li>
+            }
+          </ol>
         }
         <h4>Decisiones</h4>
         <ul aria-label="Decisiones">

@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import yaml
-from jsonschema import Draft202012Validator, RefResolver
+from jsonschema import Draft202012Validator
 
 from f0_smoke import B
 
@@ -13,8 +13,7 @@ def comprobar(api, historico, objetivo_id, indicadores):
     ruta = f'/pei-versiones/{historico["versionId"]}/evaluacion-final'
     consulta, _ = api('04', ruta, 200)
     contrato = yaml.safe_load((Path(__file__).resolve().parents[1] / 'contracts/pei.openapi.yaml').read_text(encoding='utf-8'))
-    resolver = RefResolver.from_schema(contrato)
-    Draft202012Validator(contrato['components']['schemas']['ContextoEvaluacionFinalPei'], resolver=resolver).validate(consulta)
+    Draft202012Validator({'components': contrato['components'], '$ref': '#/components/schemas/ContextoEvaluacionFinalPei'}).validate(consulta)
     assert consulta['plan']['concluido'] and consulta['puedeRegistrar'] and consulta['evaluacion'] is None
     contexto = consulta['objetivos']
     objetivo = next(o for o in contexto if o['id'] == objetivo_id)
@@ -38,7 +37,7 @@ def comprobar(api, historico, objetivo_id, indicadores):
     api('04', ruta, 422, 'POST', dict(propuesta, objetivos=propuesta['objetivos'] + [propuesta['objetivos'][0]]))
     assert api('07', ruta, 200)[0]['evaluacion'] is None
     registrado, _ = api('03', ruta, 201, 'POST', propuesta)
-    Draft202012Validator(contrato['components']['schemas']['EvaluacionFinalPei'], resolver=resolver).validate(registrado)
+    Draft202012Validator({'components': contrato['components'], '$ref': '#/components/schemas/EvaluacionFinalPei'}).validate(registrado)
     assert registrado['versionId'] == historico['versionId'] and registrado['fecha'] and registrado['sujeto']
     assert registrado['datos']['contexto'] == contexto
     assert registrado['datos']['leccionesAprendidas'] == propuesta['leccionesAprendidas']

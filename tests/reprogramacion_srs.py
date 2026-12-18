@@ -42,7 +42,7 @@ def solicitar(api, path, actividad):
 
 def aplicar(api,path,actividad):
     import os, subprocess
-    assert os.environ.get('SISPLAN_CI_INTERNA')=='1'
+    assert os.environ.get('SISPLAN_CI_DESECHABLE')=='1'
     subprocess.run(['psql','-Xq','-h','127.0.0.1','-p','55432','-U','sisplan','-d','sisplan','-v','ON_ERROR_STOP=1'],input="""BEGIN;
 SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';SET LOCAL sisplan.emisor='fixture';SET LOCAL sisplan.sujeto='fixture';
 INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2313-01-01','UTC','{}',current_date-1,current_date,now()+interval '1 day',now()-interval '1 day',now()+interval '1 day');

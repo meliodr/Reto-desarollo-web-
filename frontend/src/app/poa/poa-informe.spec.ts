@@ -8,10 +8,10 @@ import { InformePoa, PoaInforme, ResultadoInforme } from './poa-informe';
 const fila = (extra: Partial<ResultadoInforme>): ResultadoInforme => ({
   poaId: 'plan', productoId: 'producto', producto: 'Infraestructura', actividadId: 'a', actividad: 'Instalar servidores',
   responsable: 'responsable', ejeId: null, eje: null, programado: 3, declarado: 3, verificado: 1,
-  cumplimiento: 33.33, semaforo: 'rojo', sinProgramacion: false, metaCero: false, sinDeclaracion: false, ...extra,
+  cumplimiento: 33.33, semaforo: 'rojo', estado: 'pendiente', sinProgramacion: false, metaCero: false, sinDeclaracion: false, ...extra,
 });
 const informe = (filas: ResultadoInforme[]): InformePoa => ({
-  anio: 2026, trimestre: 1, desde: '2026-01-01', hasta: '2026-03-31',
+  anio: 2026, trimestre: 1, desde: '2026-01-01', hasta: '2026-03-31', version: 3, versiones: [3, 2, 1],
   areas: [{dependenciaId: 'area', area: 'Tecnología', grupos: [{unidad: 'unidad', regla: 'acumulativa', actividades: filas.length,
     distribucion: {verde: 0, amarillo: 0, rojo: 1, noAplica: filas.length - 1}, totales: null, resultados: filas}]}],
   institucion: {grupos: []},
@@ -79,5 +79,39 @@ it('borra datos, opciones y solicitudes pendientes al perder el contexto institu
   session.expire(); fixture.detectChanges();
   expect(pendiente.cancelled).toBe(true); expect(component.data()).toBeNull(); expect(component.opciones()).toBeNull();
   expect(component.productos()).toEqual([]); expect(component.loading()).toBe(false);
+  http.verify();
+});
+
+it('limita la consulta a una publicación, muestra la verificación y permite restablecer la vigente', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url === '/api/v1/poas/informe' && !r.params.has('version')).flush(informe([fila({})]));
+  fixture.detectChanges();
+  const view: HTMLElement = fixture.nativeElement;
+  expect(view.querySelectorAll('#informe-version option').length).toBe(4);
+  component.version = '2'; component.estado = 'verificada';
+  component.consultar();
+  const historica = http.expectOne(r => r.params.get('version') === '2' && r.params.get('estado') === 'verificada');
+  historica.flush({...informe([fila({ estado: 'verificada', producto: 'Nombre histórico' })]), version: 2});
+  fixture.detectChanges();
+  expect(view.querySelector('.contexto-informe')?.textContent).toContain('Versión 2');
+  expect(view.querySelector('tbody')?.textContent).toContain('Verificada');
+  expect(view.querySelector('a[href="/poas/plan/ejecucion"]')).toBeNull();
+  expect(component.productos()).toEqual([['producto', 'Nombre histórico']]);
+  component.restablecer();
+  http.expectOne(r => !r.params.has('version') && !r.params.has('estado')).flush(informe([fila({})]));
+  fixture.detectChanges();
+  expect(view.querySelector('a[href="/poas/plan/ejecucion"]')).not.toBeNull();
+  http.verify();
+});
+
+it('descarta la versión del año anterior al cambiar de expediente', () => {
+  const {component, http} = preparar();
+  http.expectOne(r => r.url === '/api/v1/poas/informe').flush(informe([fila({})]));
+  component.version = '1'; component.anio = 2027; component.consultar();
+  const request = http.expectOne(r => r.params.get('anio') === '2027');
+  expect(request.request.params.has('version')).toBe(false);
+  request.flush({...informe([]), anio: 2027, version: null, versiones: []});
+  expect(component.version).toBe('');
+  expect(component.opciones()?.versiones).toEqual([]);
   http.verify();
 });

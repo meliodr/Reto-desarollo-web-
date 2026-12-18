@@ -51,8 +51,8 @@ internal static partial class PoaProgramacionEndpoints
         var plans = api.MapGroup("/poas/{id:guid}");
         plans.MapGet("/programacion", ReadAsync);
         plans.MapDelete("", DeleteDraftAsync).RequireAuthorization("FormularPoa");
-        plans.MapPost("/excel", PrepararExcel).RequireAuthorization("FormularPoa");
-        plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).RequireAuthorization("FormularPoa");
+        plans.MapPost("/excel", PrepararExcel).WithMetadata(LimiteCarga.Excel).RequireAuthorization("FormularPoa");
+        plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).WithMetadata(LimiteCarga.Excel).RequireAuthorization("FormularPoa");
         plans.MapGet("/excel", RevisionesExcel).RequireAuthorization("FormularPoa");
         plans.MapPut("/dependencia", AssignAreaAsync).RequireAuthorization("FormularPoa");
         plans.MapPut("/areas/{area:guid}", AddAreaAsync).RequireAuthorization("FormularPoa");
@@ -149,7 +149,7 @@ internal static partial class PoaProgramacionEndpoints
         var historial = new List<Evento>();
         var responsables = new List<Responsable>();
         var participaciones = new List<Participation>();
-        var involucrados = new List<Responsable>();
+        var involucrados = new List<object>();
         var unidades = new List<Unit>();
         var cambiosParticipacion = new List<object>();
         var participantesVigentes = new List<object>();
@@ -185,7 +185,10 @@ internal static partial class PoaProgramacionEndpoints
                 participaciones.Add(ReadParticipation(reader));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
-                involucrados.Add(new(reader.GetString(0), reader.GetString(1)));
+                involucrados.Add(reader.IsDBNull(3)
+                    ? new Responsable(reader.GetString(0), reader.GetString(1))
+                    : new { emisor = reader.GetString(0), sujeto = reader.GetString(1),
+                        nombre = reader.GetString(2), dependenciaId = reader.GetGuid(3) });
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 unidades.Add(new(reader.GetGuid(0), reader.GetString(1)));
@@ -380,7 +383,7 @@ internal static partial class PoaProgramacionEndpoints
 
         await using var command = new NpgsqlCommand("""
             SELECT EXISTS(SELECT FROM sisplan.poa_producto WHERE id=@producto AND poa_id=@id),
-                   EXISTS(SELECT FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND codigo=@unidad),
+                   EXISTS(SELECT FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND activa AND codigo=@unidad),
                    EXISTS(SELECT FROM sisplan.poa_producto p
                           CROSS JOIN LATERAL sisplan.responsables_poa(p.dependencia_id) r
                           WHERE p.id=@producto AND p.poa_id=@id AND r.emisor=@emisor AND r.sujeto=@sujeto);

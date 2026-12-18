@@ -76,6 +76,12 @@ import { rolDescripciones, rolEtiqueta } from './roles';
               <dt>Rol en esta institución</dt>
               <dd>{{ etiqueta(activa.rol) }}</dd>
             </div>
+            @if (activa.responsabilidad) {
+              <div><dt>Responsabilidad asignada</dt><dd>{{ activa.responsabilidad }}</dd></div>
+            }
+            @if (activa.soloLectura) {
+              <div><dt>Alcance</dt><dd>Solo lectura</dd></div>
+            }
             <div>
               <dt>Módulos habilitados</dt>
               <dd class="modulos">
@@ -143,5 +149,11 @@ export class Perfil {
     const partes = base.split(/[\s._-]+/).filter(Boolean);
     return ((partes[0]?.[0] ?? '?') + (partes[1]?.[0] ?? '')).toUpperCase();
   });
-  readonly permisos = computed(() => rolDescripciones[this.session.active()?.rol ?? ''] ?? []);
+  readonly permisos = computed(() => {
+    const activa = this.session.active();
+    if (activa?.soloLectura) {
+      return ['Consulta la información disponible para tu rol y ámbito sin realizar cambios.'];
+    }
+    return rolDescripciones[activa?.rol ?? ''] ?? [];
+  });
 }

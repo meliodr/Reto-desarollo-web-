@@ -31,6 +31,9 @@ def comprobar(api, path, actividad, version):
     avances=path+'/ejecucion/avances'
     api('sinMembresia',avances,404,'POST',datos)
     fixture("UPDATE sisplan.poa_participacion SET avanzar=true WHERE actividad_id=:'actividad';")
+    otro = next('/poas/' + p['id'] for p in api('07','/poas',200)[0] if p['anio'] == 2313)
+    ajena = api('07',otro + '/programacion',200)[0]['actividades'][0]['id']
+    api('sinMembresia',otro + '/ejecucion/avances',404,'POST',dict(datos,actividadId=ajena,periodo='2313-03-01'))
     avance=api('sinMembresia',avances,201,'POST',datos)[0]
     evidencia=dict(ejecucionId=avance['id'],tipo='acta',referencia='Acta del involucrado')
     api('sinMembresia',path+'/ejecucion/evidencias',404,'POST',evidencia)

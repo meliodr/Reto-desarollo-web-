@@ -1,0 +1,149 @@
+<section class="vista" aria-labelledby="accesos-titulo">
+  <header class="vista-encabezado">
+    <div>
+      <h1 id="accesos-titulo">Accesos institucionales</h1>
+      <p>El acceso cambia cuando el Superadministrador aprueba la solicitud.</p>
+    </div>
+  </header>
+  @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+  @if (mensaje()) { <p class="notice notice-success" role="status">{{ mensaje() }}</p> }
+  <app-directorio class="glass seccion" />
+
+  @if (esAdmin() && puedeEscribir()) {
+    <section class="glass seccion" aria-labelledby="solicitar-titulo">
+      <h2 id="solicitar-titulo">Solicitar un cambio</h2>
+      @if (miembros().length) {
+        <form (ngSubmit)="solicitar()">
+          <label for="cuenta">Persona de la institución</label>
+          <select id="cuenta" name="cuenta" required [ngModel]="objetivo" (ngModelChange)="elegir($event)">
+            <option value="">Selecciona una persona</option>
+            @for (m of miembros(); track m.emisor + ':' + m.sujeto) {
+              <option [value]="$index">
+                {{ m.nombre || m.sujeto }} · {{ m.rol ? rolEtiqueta(m.rol) : 'Sin acceso' }}
+                {{ m.rol && !m.activa ? ' · Deshabilitada' : '' }}
+              </option>
+            }
+          </select>
+          @if (objetivo && miembros()[+objetivo]; as elegida) {
+            <small>{{ elegida.cargo }} {{ elegida.sujeto }} · {{ elegida.emisor }}</small>
+            @if (elegida.vinculoVigente === false) {
+              <p>El vínculo laboral está inactivo. Solo se permite deshabilitar el acceso.</p>
+            }
+            <label for="operacion">Acción</label>
+            <select id="operacion" name="operacion" required [(ngModel)]="operacion">
+              @if (!elegida.rol) {
+                <option value="asignar">Asignar acceso</option>
+              } @else if (elegida.activa) {
+                <option value="">Selecciona una acción</option>
+                <option value="deshabilitar">Deshabilitar</option>
+                @if (elegida.vinculoVigente) {
+                  <option value="modificar">Modificar perfil</option>
+                }
+              } @else {
+                <option value="reactivar">Reactivar</option>
+              }
+            </select>
+            @if (requierePerfil) {
+              <fieldset>
+                <legend>Perfil propuesto</legend>
+                <label for="rol">Rol</label>
+                <select id="rol" name="rol" required [ngModel]="rol" (ngModelChange)="cambiarRol($event)">
+                  <option value="">Selecciona un rol</option>
+                  @for (r of roles; track r) { <option [value]="r">{{ rolEtiqueta(r) }}</option> }
+                </select>
+                @if (requiereArea) {
+                  <label for="area">Dependencia autorizada</label>
+                  <select id="area" name="area" required [(ngModel)]="dependenciaId">
+                    <option value="">Selecciona una dependencia activa</option>
+                    @for (d of dependencias(); track d.id) {
+                      <option [value]="d.id">{{ d.nombre }}</option>
+                    }
+                  </select>
+                }
+                <div class="permisos">
+                  @if (rol !== 'AdministradorInstitucional') {
+                    <label><input name="pei" type="checkbox" [(ngModel)]="permisoPei"
+                      [disabled]="rol === 'Involucrado'" /> PEI</label>
+                    <label><input name="poa" type="checkbox" [(ngModel)]="permisoPoa"
+                      [disabled]="requiereArea || rol === 'Involucrado'" /> POA</label>
+                  }
+                  <label><input name="lectura" type="checkbox" [(ngModel)]="soloLectura"
+                    [disabled]="rol === 'Auditor'" /> Solo lectura</label>
+                </div>
+                <small>El rol y los módulos activos de la institución delimitan estos permisos.</small>
+                <label for="responsabilidad">Responsabilidad asignada</label>
+                <textarea id="responsabilidad" name="responsabilidad" required maxlength="500" rows="2"
+                  [(ngModel)]="responsabilidad"></textarea>
+              </fieldset>
+            }
+            <label for="motivo">Motivo</label>
+            <textarea id="motivo" name="motivo" required maxlength="1000" rows="3"
+              [(ngModel)]="motivo"></textarea>
+            <button class="button button-primary" type="submit" [disabled]="guardando() || !valida">
+              Enviar a aprobación
+            </button>
+          }
+        </form>
+      } @else {
+        <p>No hay otras cuentas disponibles para administrar.</p>
+      }
+    </section>
+  }
+
+  <section class="glass seccion" aria-labelledby="solicitudes-titulo">
+    <h2 id="solicitudes-titulo">{{ esSuperadmin() ? 'Solicitudes para decidir' : 'Solicitudes enviadas' }}</h2>
+    @if (cargando()) { <p role="status">Cargando solicitudes…</p> }
+    @else if (!solicitudes().length) { <p>No hay solicitudes de acceso.</p> }
+    @else {
+      <ul class="lista-solicitudes">
+        @for (item of solicitudes(); track item.id) {
+          <li>
+            <div>
+              <strong>{{ acciones[item.operacion] }} · {{ item.nombre || item.objetivoSujeto }}</strong>
+              <small>{{ item.objetivoSujeto }} · {{ item.objetivoEmisor }}</small>
+              @if (item.rolAnterior) {
+                <p>Rol anterior · {{ rolEtiqueta(item.rolAnterior) }}</p>
+              }
+              @if (item.rol) {
+                <p>Rol propuesto · {{ rolEtiqueta(item.rol) }} {{ item.dependencia || '' }}</p>
+                <p>
+                  {{ item.permisoPei ? 'PEI' : '' }} {{ item.permisoPoa ? 'POA' : '' }}
+                  · {{ item.soloLectura ? 'Solo lectura' : 'Permisos del rol' }}
+                </p>
+                <p>Responsabilidad · {{ item.responsabilidad }}</p>
+              }
+              <p>{{ item.motivo }}</p>
+              <small>Solicitó {{ item.solicitanteSujeto }} · {{ item.creadaEn | date:'dd/MM/yyyy HH:mm' }}</small>
+              <small>
+                {{ item.estado }}
+                @if (item.decisionSujeto) {
+                  · {{ item.decisionSujeto }} · {{ item.decididaEn | date:'dd/MM/yyyy HH:mm' }}
+                }
+              </small>
+              @if (item.observacion) { <p>Observación · {{ item.observacion }}</p> }
+            </div>
+            @if (esSuperadmin() && puedeEscribir() && item.estado === 'pendiente') {
+              <div class="decision">
+                <label [for]="'obs-' + item.id">Observación de la decisión</label>
+                <input [id]="'obs-' + item.id" #obs maxlength="1000" />
+                <button class="button button-primary" type="button" [disabled]="guardando()"
+                  (click)="decidir(item.id, true, obs.value)">Aprobar y aplicar</button>
+                <button class="button button-secondary" type="button" [disabled]="guardando()"
+                  (click)="decidir(item.id, false, obs.value)">Rechazar</button>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (pagina() > 1 || hayMas()) {
+      <nav class="paginacion" aria-label="Páginas de solicitudes">
+        <button class="button button-secondary" type="button" (click)="cargarSolicitudes(pagina() - 1)"
+          [disabled]="pagina() === 1 || cargando() || guardando()">Anterior</button>
+        <span>Página {{ pagina() }}</span>
+        <button class="button button-secondary" type="button" (click)="cargarSolicitudes(pagina() + 1)"
+          [disabled]="!hayMas() || cargando() || guardando()">Siguiente</button>
+      </nav>
+    }
+  </section>
+</section>

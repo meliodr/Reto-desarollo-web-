@@ -26,7 +26,8 @@ internal static partial class PoaProgramacionEndpoints
         }
         if (nombre is null) return Results.Problem(statusCode: 404, title: "El producto no está disponible en este ámbito.");
 
-        await using var command = source.CreateCommand(ExecutionHistorySql + ";\n" + PlanningHistorySql + ";\n" + DecisionsSql + ";\n" + EvaluationsSql);
+        await using var command = source.CreateCommand(string.Join(";\n", ExecutionHistorySql, PlanningHistorySql,
+            DecisionsSql, EvaluationsSql, ReviewsSql));
         command.Parameters.AddWithValue("id", id); command.Parameters.AddWithValue("producto", producto);
         await using var reader = await command.ExecuteReaderAsync(ct);
         var periodos = await ReadJsonRowsAsync(reader, ct);
@@ -36,12 +37,14 @@ internal static partial class PoaProgramacionEndpoints
         var decisiones = await ReadJsonRowsAsync(reader, ct);
         await reader.NextResultAsync(ct);
         var evaluaciones = await ReadJsonRowsAsync(reader, ct);
+        await reader.NextResultAsync(ct);
+        var revisiones = await ReadJsonRowsAsync(reader, ct);
 
         return Results.Ok(new
         {
             productoId = producto, producto = nombre,
             ejecucion = new { periodos, evaluaciones },
-            planificacion = new { versiones, diferencias = VersionDifferences(versiones), decisiones },
+            planificacion = new { versiones, diferencias = VersionDifferences(versiones), decisiones, revisiones },
         });
     }
 
@@ -145,7 +148,7 @@ internal static partial class PoaProgramacionEndpoints
             'registradaEn', f.registrada_en)::text
         FROM filas f
         LEFT JOIN sisplan.poa_actividad w ON w.id=f.actividad_id
-        LEFT JOIN sisplan.poa_cierre c ON c.poa_id=@id AND c.periodo=date_trunc('quarter', f.periodo)::date
+        LEFT JOIN sisplan.cierre_por_ambito c ON c.poa_id=@id AND c.periodo=date_trunc('quarter', f.periodo)::date
         CROSS JOIN LATERAL (
             SELECT coalesce(bool_and(CASE WHEN c.id IS NULL THEN coalesce(h.estado, v.estado)='validada' ELSE
                        g.decision IS NOT DISTINCT FROM 'validada' OR NOT EXISTS (SELECT FROM jsonb_array_elements(c.resultado->'actividades') x
@@ -166,6 +169,16 @@ internal static partial class PoaProgramacionEndpoints
                     WHERE cp.composicion_id=ANY(ov.composiciones) AND cp.version_id=pv.id)), '[]'::jsonb),
             'actividades', coalesce(pv.contenido->'actividades', '[]'::jsonb))::text
         FROM sisplan.poa_producto_version pv WHERE pv.poa_id=@id AND pv.producto_id=@producto ORDER BY pv.numero
+        """;
+
+    private const string ReviewsSql = """
+        SELECT jsonb_build_object('revision', r.revision, 'anterior', r.anterior, 'estado', r.estado,
+            'fecha', r.fecha, 'motivo', r.motivo, 'autor', jsonb_build_object('emisor', r.emisor, 'sujeto', r.sujeto),
+            'versionId', v.id, 'version', v.numero)::text
+        FROM sisplan.poa_revision_producto r
+        LEFT JOIN sisplan.poa_producto_version v ON r.estado='aprobado_tecnico' AND v.numero=1
+            AND v.producto_id=r.producto_id AND v.poa_id=r.poa_id AND v.institucion_id=r.institucion_id
+        WHERE r.poa_id=@id AND r.producto_id=@producto ORDER BY r.auditoria_id
         """;
 
     private const string DecisionsSql = """
@@ -189,6 +202,6 @@ internal static partial class PoaProgramacionEndpoints
             'autor', jsonb_build_object('emisor', c.emisor, 'sujeto', c.sujeto),
             'actividades', coalesce((SELECT jsonb_agg(x ORDER BY x->>'actividadId') FROM jsonb_array_elements(c.resultado->'actividades') x
                 WHERE (x->>'actividadId')::uuid IN (SELECT a.id FROM sisplan.poa_actividad a WHERE a.producto_id=@producto)), '[]'::jsonb))::text
-        FROM sisplan.poa_cierre c WHERE c.poa_id=@id ORDER BY c.periodo
+        FROM sisplan.cierre_por_ambito c WHERE c.poa_id=@id ORDER BY c.periodo
         """;
 }

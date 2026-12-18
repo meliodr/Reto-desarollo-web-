@@ -236,6 +236,9 @@
     <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
   </div>
 }
+@if (session.canRead()) {
+  <app-directorio class="box" />
+}
 <ng-template #tareas>
   <header>
     <h2>Mi bandeja</h2>

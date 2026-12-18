@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-export interface Persona { emisor: string; sujeto: string }
+export interface Persona { emisor: string; sujeto: string; nombre?: string; dependenciaId?: string }
 export interface Unidad { id: string; nombre: string }
 export interface Conformidad { estado: 'conforme' | 'denegada'; por: string; en: string; motivo: string | null }
 export interface Participacion {
@@ -63,13 +63,13 @@ const estados: Record<Participacion['estado'], string> = {
         } @else {
           <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (ngSubmit)="proponer()">
             <div class="field"><label [for]="'persona-' + actividadId()">Persona</label>
-              <select [id]="'persona-' + actividadId()" name="persona" [(ngModel)]="persona" required>
+              <select [id]="'persona-' + actividadId()" name="persona" [(ngModel)]="persona" (ngModelChange)="unidadOrigenId = unidadRegistrada() ?? ''" required>
                 <option value="">Seleccionar persona</option>
-                @for (i of involucrados(); track clave(i)) { <option [value]="clave(i)">{{ i.sujeto }}</option> }
+                @for (i of involucrados(); track clave(i)) { <option [value]="clave(i)">{{ i.nombre ? i.nombre + ' · ' : '' }}{{ i.sujeto }} · {{ i.emisor }}</option> }
               </select>
             </div>
             <div class="field"><label [for]="'unidad-' + actividadId()">Unidad de procedencia</label>
-              <select [id]="'unidad-' + actividadId()" name="unidad" [(ngModel)]="unidadOrigenId" required>
+              <select [id]="'unidad-' + actividadId()" name="unidad" [(ngModel)]="unidadOrigenId" [disabled]="!!unidadRegistrada()" required>
                 <option value="">Seleccionar unidad</option>
                 @for (u of unidades(); track u.id) { <option [value]="u.id">{{ u.nombre }}</option> }
               </select>
@@ -111,11 +111,13 @@ export class PoaParticipaciones {
   clave(p: Persona) { return JSON.stringify([p.emisor, p.sujeto]); }
   nombreUnidad(id: string | null) { return this.unidades().find((u) => u.id === id)?.nombre ?? 'otra unidad'; }
 
+  unidadRegistrada() { return this.involucrados().find(i => this.clave(i) === this.persona)?.dependenciaId; }
+
   proponer() {
     const persona = this.involucrados().find((i) => this.clave(i) === this.persona);
     if (!persona || !this.unidadOrigenId || !this.responsabilidad.trim() || this.ocupado()) return;
     this.enviar(this.http.post(`${this.url()}/participaciones`, {
-      actividadId: this.actividadId(), ...persona, responsabilidad: this.responsabilidad.trim(),
+      actividadId: this.actividadId(), emisor: persona.emisor, sujeto: persona.sujeto, responsabilidad: this.responsabilidad.trim(),
       avanzar: this.avanzar, evidenciar: this.evidenciar, unidadOrigenId: this.unidadOrigenId,
     }, { headers: { 'If-Match': this.etag() } }), 'Involucrado propuesto.', () => {
       this.persona = ''; this.unidadOrigenId = ''; this.responsabilidad = ''; this.avanzar = this.evidenciar = false;

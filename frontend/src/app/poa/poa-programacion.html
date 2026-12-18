@@ -57,7 +57,12 @@
   @if (detail.plan.multiArea && canAddArea()) {
     <p>Áreas participantes: @for (item of detail.areasFormulacion; track item.id; let last = $last) { {{item.nombre}}{{last ? '' : ', '}} }</p>
   }
-  @if (editable() && !detail.plan.multiArea) { <sisplan-revision-excel [url]="url()" [etag]="etag()" [responsables]="detail.responsables" (incorporada)="reload()" /> }
+  @if (editable()) {
+    <sisplan-revision-excel [url]="url()" [etag]="etag()" [responsables]="detail.responsables"
+      [areas]="detail.plan.multiArea ? (detail.areasFormulacion ?? []) : null"
+      [unidades]="detail.unidades" [catalogo]="organization()?.unidadesMedida ?? []"
+      (incorporada)="reload()" />
+  }
   <section class="panel form-section" aria-labelledby="productos">
     <header class="form-section-heading"><h2 id="productos">Productos y actividades</h2></header>
     <div class="form-section-body detail-stack">
@@ -90,7 +95,7 @@
             </button>
           }
           <p>Presupuesto: Por definir</p>
-          @if (product.estado === 'aprobado_tecnico' && !detail.plan.multiArea) {
+          @if (product.estado === 'aprobado_tecnico') {
             <sisplan-cambios-participacion [url]="url()" [productoId]="product.id" [producto]="product.nombre"
               [actividades]="actividadesDe(product.id)" [cambios]="detail.cambiosParticipacion"
               [participantes]="detail.participantesVigentes" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
@@ -100,7 +105,7 @@
           @if (product.estado === 'aprobado_tecnico' && modificable()) {
             <sisplan-modificaciones [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
               [actividades]="detail.actividades" [modificaciones]="modificaciones()" [unidadesMedida]="organization()?.unidadesMedida ?? []"
-              [responsables]="detail.responsables" [rol]="session.active()?.rol" [puedeSolicitar]="session.canFormulatePoa()"
+              [responsables]="membersOf(product.dependenciaId)" [rol]="session.active()?.rol" [puedeSolicitar]="session.canFormulatePoa()"
               (cambiada)="participacionCambiada($event)" />
           }
           @if (['aprobado_tecnico', 'descartado'].includes(product.estado) && modificable()) {
@@ -134,7 +139,7 @@
               </details>
               <sisplan-participaciones [url]="url()" [etag]="etag()" [actividadId]="activity.id" [actividad]="activity.nombre"
                 [participaciones]="detail.participaciones" [involucrados]="detail.involucrados" [unidades]="detail.unidades"
-                [editable]="editable() && !detail.plan.multiArea && ['borrador','observado'].includes(product.estado)"
+                [editable]="editable() && ['borrador','observado'].includes(product.estado)"
                 (cambiada)="participacionCambiada($event)" />
               @if (editable() && ['borrador','observado'].includes(product.estado)) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"

@@ -1,8 +1,7 @@
 """RF-019/RF-020: participación propuesta por API, autorizada por el Director de Área y conformidad de otra unidad.
 
-Solo en la base aislada de la CI. Las membresías (RF-006) no tienen API: el acceso de Involucrado de la
-cuenta 15 y el cambio temporal de la cuenta 12 a Directora de Tecnología se provisionan con SQL y se
-restauran al terminar. La participación, en cambio, ya no se asigna por SQL.
+Solo en la base aislada de la CI. Las identidades 15 y 12 se preparan como datos de prueba
+y se restauran al terminar. La participación se solicita y decide por HTTP.
 """
 import os
 import subprocess
@@ -39,9 +38,11 @@ def directora_tecnologia(activa):
         f"WHERE sujeto='{CUENTA_12}' AND institucion_id='{INSTITUCION}';")
 
 
-def comprobar(api):
+def comprobar(api, base, token):
     membresia(True)
     try:
+        from participacion_multi_area_srs import comprobar as comprobar_multi
+        comprobar_multi(api, base, token)
         contexto = propuesta_inicial(api)
         from cambio_participantes_srs import comprobar as comprobar_cambios
         comprobar_cambios(api, contexto)

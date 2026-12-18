@@ -30,19 +30,23 @@ def comprobar(api,path,carga,etag):
     fuente=carga['revision']['filas']; cuenta=detalle['responsables'][0]
     # Correcciones controladas para el ensayo. No representan decisiones del dueño de la matriz.
     filas=[dict(filaExcel=f['filaExcel'],codigo=str(f['filaExcel']),producto=f"Producto de ensayo {f['filaExcel']}",actividad=f"Actividad de ensayo {f['filaExcel']}",unidad='unidad',meta='1',meses=['0',None,'1']+[None]*9,regla='acumulativa',responsable=cuenta,inicio='2026-01-01',fin='2026-12-31') for f in fuente]
+    for original, fila in zip(fuente, filas):
+        fila['participantes'] = [dict(origen=nombre, motivoExclusion='Fila de ensayo sin acceso asignado')
+                                 for nombre in original['referenciasInvolucrados']]
+    motivo = 'Ensayo de carga con el destino institucional simulado en CI.'
     ruta=f"{path}/excel/{carga['id']}/confirmar"
-    api('04',ruta,422,'POST',{'filas':filas[:-1]},etag)
+    api('04',ruta,422,'POST',{'motivoDestino':motivo,'filas':filas[:-1]},etag)
     for campo, invalido in [('unidad','unidad-inexistente'),('responsable',dict(cuenta,sujeto='sin-membresia'))]:
         ultima=dict(filas[-1], **{campo:invalido})
-        error,_=api('04',ruta,422,'POST',{'filas':filas[:-1]+[ultima]},etag)
+        error,_=api('04',ruta,422,'POST',{'motivoDestino':motivo,'filas':filas[:-1]+[ultima]},etag)
         assert isinstance(error,dict) and f"fila {ultima['filaExcel']}: {campo}" in error['errors'], error
         assert not api('04',path+'/excel',200)[0]['confirmada']
         assert api('04',path+'/programacion',200)[0]['productos']==[]
-    api('04',ruta,422,'POST',{'filas':filas[:-1]+[dict(filas[-1],meta='2')]},etag)
+    api('04',ruta,422,'POST',{'motivoDestino':motivo,'filas':filas[:-1]+[dict(filas[-1],meta='2')]},etag)
     assert api('04',path+'/programacion',200)[0]['productos']==[]
-    r,h=api('04',ruta,200,'POST',{'filas':filas},etag);assert r['incorporadas']==len(fuente)
+    r,h=api('04',ruta,200,'POST',{'motivoDestino':motivo,'filas':filas},etag);assert r['incorporadas']==len(fuente)
     datos,_=api('04',path+'/programacion',200);assert len(datos['productos'])==len(datos['actividades'])==len(fuente);assert all(p['estado']=='borrador' for p in datos['productos']);assert all(a['meses'][:3]==['0',None,'1'] for a in datos['actividades']);assert api('04',path+'/excel',200)[0]['confirmada']
-    api('04',ruta,409,'POST',{'filas':filas},h['ETag']);print('Excel: error en última fila revierte todo; correcciones explícitas incorporadas una sola vez, sin aprobar.')
+    api('04',ruta,409,'POST',{'motivoDestino':motivo,'filas':filas},h['ETag']);print('Excel: error en última fila revierte todo; correcciones explícitas incorporadas una sola vez, sin aprobar.')
     producto = datos['productos'][0]
     errors, _ = api('04', path + '/productos/' + producto['id'] + '/transiciones', 422,
                     'POST', {'accion': 'remitir'}, h['ETag'])

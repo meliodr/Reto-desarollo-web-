@@ -1,30 +1,102 @@
-import {Component,DestroyRef,effect,inject,input,output,signal} from '@angular/core';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {takeUntil} from 'rxjs';
-import {Session} from '../auth/session';
-import {FormsModule} from '@angular/forms';
-import {HttpClient,HttpErrorResponse} from '@angular/common/http';
-import {IncidenciaFila,revisarFilasExcel} from './revision-filas-excel';
-interface Responsable {emisor:string;sujeto:string}
-interface Fila {filaExcel:number;codigo:string;producto:string;actividad:string;unidad:string;meta:string;meses:(string|null)[];responsable:string;eje?:string}
-interface EjeExcel {id:string;nombre:string;activo:boolean;objetivos:{id:string;codigo:string;nombre:string;activo:boolean}[]}
-interface Revision {id:string;confirmada:boolean;estrategia?:{versionId:string;nombre:string;numero:number;ejes:EjeExcel[]}|null;revision:{institucion:string;area:string;periodo:string;filas:Fila[];incidencias:{fila:number;campo:string;causa:string}[]}}
+import { Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntil } from 'rxjs';
+import { Session } from '../auth/session';
+import { FormsModule } from '@angular/forms';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { IncidenciaFila, revisarFilasExcel } from './revision-filas-excel';
+
+interface Responsable { emisor: string; sujeto: string; nombre?: string; dependenciaId?: string | null }
+interface Cuenta extends Responsable { responsable: boolean }
+interface Unidad { id: string; nombre: string }
+interface Fila {
+  filaExcel: number; codigo: string; producto: string; actividad: string; unidad: string; meta: string;
+  meses: (string | null)[]; responsable: string; eje?: string; referenciasInvolucrados?: string[];
+}
+interface Vinculo {
+  origen: string; accion: string; persona: Cuenta | null; unidadOrigenId: string | null;
+  responsabilidad: string; avanzar: boolean; evidenciar: boolean; motivoExclusion: string;
+}
+interface Propuesta extends Fila {
+  regla: string; cuenta: Responsable | null; inicio: string; fin: string;
+  ejeId: string | null; objetivoId: string | null; motivoAlineacion: string;
+  unidadOriginal: string; vinculos: Vinculo[];
+}
+interface EjeExcel { id: string; nombre: string; activo: boolean; objetivos: {id: string; codigo: string; nombre: string; activo: boolean}[] }
+interface Revision {
+  id: string; confirmada: boolean; dependenciaId?: string; institucionDestino?: string; areaDestino?: string;
+  requiereMotivoDestino?: boolean; cuentas?: Cuenta[];
+  estrategia?: {versionId: string; nombre: string; numero: number; ejes: EjeExcel[]} | null;
+  revision: {institucion: string; area: string; periodo: string; filas: Fila[]; incidencias: {fila: number; campo: string; causa: string}[]};
+}
+
 @Component({selector:'sisplan-revision-excel',imports:[FormsModule],styleUrl:'./revision-excel-poa.css',template:`<details><summary>Revisar matriz Excel del POA</summary>
 <p>Revisa todas las filas. Solo la confirmación incorpora productos al borrador.</p>
-<label>Matriz institucional (.xlsx) <input type="file" accept=".xlsx" #archivo [disabled]="ocupado()" (change)="cargar(archivo.files?.[0]); archivo.value=''" /></label>
+@if (areas(); as inscritas) {
+  <label>Área de destino
+    <select [ngModel]="area()" (ngModelChange)="seleccion.set($event)" [disabled]="ocupado() || inscritas.length === 1">
+      <option value="">Seleccionar área</option>
+      @for (a of inscritas; track a.id) { <option [value]="a.id">{{a.nombre}}</option> }
+    </select>
+  </label>
+}
+<label>Matriz institucional (.xlsx) <input type="file" accept=".xlsx" #archivo [disabled]="ocupado() || !ruta()" (change)="cargar(archivo.files?.[0]); archivo.value=''" /></label>
 @if(error()){<p role="alert">{{error()}}</p>}
 @if(datos(); as carga){<p>{{carga.revision.institucion}} · {{carga.revision.area}} · {{carga.revision.periodo}}</p>
+@if (carga.areaDestino) { <p>Destino · {{carga.institucionDestino}} · {{carga.areaDestino}}</p> }
 @if(carga.confirmada){<p role="status">Matriz incorporada al borrador.</p>} @else {
+@if (carga.requiereMotivoDestino) {
+  <label>Explica por qué corresponde importar en esta institución y área
+    <textarea [(ngModel)]="motivoDestino" [disabled]="ocupado()" maxlength="1000" required></textarea>
+  </label>
+}
 <p>{{carga.revision.filas.length}} filas para revisar. Los datos de origen se conservan aunque corrijas la propuesta.</p>
 @if(carga.estrategia; as estrategia){<p>Integración con {{estrategia.nombre}} · Versión {{estrategia.numero}}. Selecciona el eje de cada fila; no se asignan correspondencias automáticamente.</p>}
 @for(i of carga.revision.incidencias;track $index){<p>Origen, fila {{i.fila}} · {{i.campo}}: {{i.causa}}</p>}
 @for(f of propuestas;track f.filaExcel){<details><summary>Fila {{f.filaExcel}} · {{ f.producto }}</summary><fieldset [disabled]="ocupado()"><legend>Correcciones de la fila {{f.filaExcel}}</legend>
 <label>Código <input [(ngModel)]="f.codigo" (ngModelChange)="invalidarComprobacion()" /></label><label>Producto <textarea [(ngModel)]="f.producto"></textarea></label>
-<label>Actividad <textarea [(ngModel)]="f.actividad" (ngModelChange)="invalidarComprobacion()"></textarea></label><label>Unidad del catálogo <input [(ngModel)]="f.unidad" /></label>
+<label>Actividad <textarea [(ngModel)]="f.actividad" (ngModelChange)="invalidarComprobacion()"></textarea></label><label>Unidad del catálogo · Origen {{f.unidadOriginal || 'sin unidad'}}
+  <select [(ngModel)]="f.unidad" required>
+    <option value="">Seleccionar unidad</option>
+    @for (unidad of catalogo(); track unidad.codigo) { <option [value]="unidad.codigo">{{unidad.nombre}}</option> }
+  </select>
+</label>
 <label>Meta anual <input inputmode="decimal" [(ngModel)]="f.meta" (ngModelChange)="invalidarComprobacion()" /></label>
 <label>Regla <select [(ngModel)]="f.regla" (ngModelChange)="invalidarComprobacion()"><option value="">Seleccionar regla</option><option value="acumulativa">Suma de aportes</option><option value="valor_final">Último valor</option></select></label>
 <div class="meses">@for(m of nombresMes;track m;let n=$index){<label>{{m}} <input inputmode="decimal" [(ngModel)]="f.meses[n]" (ngModelChange)="invalidarComprobacion()" /></label>}</div>
-<p>Cargo en origen: {{f.responsable}}</p><label>Cuenta responsable <select [(ngModel)]="f.cuenta"><option [ngValue]="null">Seleccionar responsable</option>@for(r of responsables();track r.emisor+r.sujeto){<option [ngValue]="r">{{r.sujeto}}</option>}</select></label>
+<p>Cargo en origen: {{f.responsable}}</p><label>Cuenta responsable <select [(ngModel)]="f.cuenta"><option [ngValue]="null">Seleccionar responsable</option>@for(r of responsablesArea();track r){<option [ngValue]="r">{{etiqueta(r)}}</option>}</select></label>
+@for(v of f.vinculos; track $index) {
+  <fieldset class="constancia">
+    <legend>Involucrado en origen · {{v.origen}}</legend>
+    <label>Qué hacer con la referencia
+      <select [(ngModel)]="v.accion">
+        <option value="">Revisar referencia</option>
+        <option value="proponer">Proponer una persona</option>
+        <option value="excluir">Excluir con justificación</option>
+      </select>
+    </label>
+    @if (v.accion === 'excluir') {
+      <label>Justificación de la exclusión <textarea [(ngModel)]="v.motivoExclusion" maxlength="1000" required></textarea></label>
+    } @else if (v.accion === 'proponer') {
+      <label>Cuenta de Involucrado
+        <select [(ngModel)]="v.persona" (ngModelChange)="v.unidadOrigenId = $event?.dependenciaId ?? null">
+          <option [ngValue]="null">Seleccionar persona</option>
+          @for (cuenta of involucrados(); track cuenta) { <option [ngValue]="cuenta">{{etiqueta(cuenta)}}</option> }
+        </select>
+      </label>
+      <label>Unidad de procedencia
+        <select [(ngModel)]="v.unidadOrigenId" [disabled]="!!v.persona?.dependenciaId" required>
+          <option [ngValue]="null">Seleccionar unidad</option>
+          @for (u of unidades(); track u.id) { <option [value]="u.id">{{u.nombre}}</option> }
+        </select>
+      </label>
+      <label>Responsabilidad <textarea [(ngModel)]="v.responsabilidad" maxlength="500" required></textarea></label>
+      <label class="permiso"><input type="checkbox" [(ngModel)]="v.avanzar"> Registrar avances</label>
+      <label class="permiso"><input type="checkbox" [(ngModel)]="v.evidenciar"> Aportar evidencias</label>
+      <p>La propuesta requiere autorización. Si procede de otra área, su director debe dar conformidad.</p>
+    }
+  </fieldset>
+}
 <label>Inicio <input type="date" [(ngModel)]="f.inicio" /></label><label>Fin <input type="date" [(ngModel)]="f.fin" /></label>
 @if(carga.estrategia; as estrategia){
 <p>Eje en origen: {{f.eje || 'Sin eje declarado'}}</p>
@@ -36,19 +108,139 @@ interface Revision {id:string;confirmada:boolean;estrategia?:{versionId:string;n
 </fieldset></details>}
 <button type="button" [disabled]="ocupado()" (click)="revisar()">Comprobar códigos, actividades y metas</button>
 @if(comprobacion(); as incidencias){<div role="status"><p>Comprobación de códigos, actividades y metas: {{incidencias.length}} incidencias. Vuelve a comprobar después de cada cambio; los demás campos se validan al confirmar.</p>@for(i of incidencias;track $index){<p>Fila {{i.fila}} · {{i.campo}}: {{i.causa}}</p>}</div>}
-<button type="button" class="button button-primary" [disabled]="ocupado()" (click)="confirmar(carga)">Confirmar todas las filas en el borrador</button>}}
+<button type="button" class="button button-primary" [disabled]="ocupado() || sinResolver()" (click)="confirmar(carga)">Confirmar todas las filas en el borrador</button>}}
 </details>`})
 export class RevisionExcelPoa {
-  readonly url=input.required<string>(); readonly etag=input.required<string>();readonly responsables=input.required<Responsable[]>();readonly incorporada=output<void>();readonly datos=signal<Revision|null>(null);readonly error=signal('');readonly ocupado=signal(false);private http=inject(HttpClient);private session=inject(Session);private destroy=inject(DestroyRef);
-  readonly nombresMes=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-  readonly comprobacion=signal<IncidenciaFila[]|null>(null);
-  propuestas:(Fila & {regla:string;cuenta:Responsable|null;inicio:string;fin:string;ejeId:string|null;objetivoId:string|null;motivoAlineacion:string})[]=[];
-  private mostrar(r:Revision|null){this.propuestas=(r?.revision.filas??[]).map(f=>({...f,meses:[...f.meses],regla:'',cuenta:null,inicio:'',fin:'',ejeId:null,objetivoId:null,motivoAlineacion:''}));this.comprobacion.set(null);this.datos.set(r);}
-  objetivos(eje:string|null){return this.datos()?.estrategia?.ejes.find(e=>e.id===eje)?.objetivos??[];}
-  revisar(){this.comprobacion.set(revisarFilasExcel(this.propuestas));}
-  invalidarComprobacion(){this.comprobacion.set(null);}
-  constructor(){this.session.contextChanged.pipe(takeUntilDestroyed()).subscribe(()=>{this.mostrar(null);this.ocupado.set(false);});effect(cleanup=>{const url=this.url();this.session.active();this.mostrar(null);this.error.set('');this.ocupado.set(false);const sub=this.http.get<Revision|null>(url+'/excel').pipe(takeUntil(this.session.contextChanged)).subscribe({next:r=>this.mostrar(r),error:()=>this.error.set('No se pudo consultar la última revisión.')});cleanup(()=>sub.unsubscribe());});}
-  private fallo(e:HttpErrorResponse){const detalles=Object.entries(e.error?.errors??{}).map(([campo,m])=>`${campo}: ${m}`).join('; ');this.error.set(detalles||e.error?.title||'No se pudo guardar. Comprueba el archivo y la versión del expediente.');this.ocupado.set(false);}
-  cargar(file?:File){if(!file||this.ocupado())return;if(file.size>3000000){this.error.set('El límite por matriz es 3 MB.');return;}this.ocupado.set(true);this.error.set('');const target=this.url();this.http.post<Revision>(target+'/excel',file,{headers:{'If-Match':this.etag(),'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}}).pipe(takeUntil(this.session.contextChanged),takeUntilDestroyed(this.destroy)).subscribe({next:r=>{if(this.url()===target)this.mostrar(r);this.ocupado.set(false);},error:e=>this.fallo(e)});}
-  confirmar(c:Revision){if(this.ocupado()||c.confirmada)return;this.error.set('');this.ocupado.set(true);const target=this.url();const filas=this.propuestas.map(({cuenta,...f})=>({...f,responsable:cuenta,meses:f.meses.map(v=>v?.trim().replace(',','.')||null),meta:f.meta.trim().replace(',','.')}));this.http.post(`${target}/excel/${c.id}/confirmar`,{filas},{headers:{'If-Match':this.etag()}}).pipe(takeUntil(this.session.contextChanged),takeUntilDestroyed(this.destroy)).subscribe({next:()=>{this.ocupado.set(false);if(this.url()===target){this.mostrar({...c,confirmada:true});this.incorporada.emit();}},error:e=>this.fallo(e)});}
+  readonly url = input.required<string>();
+  readonly etag = input.required<string>();
+  readonly responsables = input.required<Responsable[]>();
+  readonly areas = input<Unidad[] | null>(null);
+  readonly catalogo = input<{codigo: string; nombre: string}[]>([]);
+  readonly unidades = input<Unidad[]>([]);
+  readonly incorporada = output<void>();
+  readonly datos = signal<Revision | null>(null);
+  readonly error = signal('');
+  readonly ocupado = signal(false);
+  readonly seleccion = signal('');
+  readonly area = computed(() => {
+    const opciones = this.areas();
+    if (opciones?.length === 1) return opciones[0].id;
+    return opciones?.find(a => a.id === this.seleccion())?.id ?? '';
+  });
+  readonly ruta = computed(() => {
+    if (!this.areas()) return this.url() + '/excel';
+    return this.area() ? this.url() + '/excel?dependenciaId=' + encodeURIComponent(this.area()) : '';
+  });
+  readonly responsablesArea = computed(() => this.datos()?.cuentas?.filter(c => c.responsable) ?? this.responsables());
+  readonly involucrados = computed(() => this.datos()?.cuentas?.filter(c => !c.responsable) ?? []);
+  private readonly http = inject(HttpClient);
+  private readonly session = inject(Session);
+  private readonly destroy = inject(DestroyRef);
+  readonly nombresMes = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  readonly comprobacion = signal<IncidenciaFila[] | null>(null);
+  propuestas: Propuesta[] = [];
+  motivoDestino = '';
+
+  constructor() {
+    this.session.contextChanged.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.seleccion.set('');
+      this.mostrar(null);
+      this.ocupado.set(false);
+    });
+    effect(cleanup => {
+      const ruta = this.ruta();
+      this.session.active();
+      this.mostrar(null);
+      this.error.set('');
+      this.ocupado.set(false);
+      if (!ruta) return;
+      this.ocupado.set(true);
+      const sub = this.http.get<Revision | null>(ruta).pipe(takeUntil(this.session.contextChanged)).subscribe({
+        next: r => { this.mostrar(r); this.ocupado.set(false); },
+        error: () => { this.error.set('No se pudo consultar la última revisión.'); this.ocupado.set(false); },
+      });
+      cleanup(() => sub.unsubscribe());
+    });
+  }
+
+  private mostrar(r: Revision | null) {
+    this.propuestas = (r?.revision.filas ?? []).map(f => ({
+      ...f, meses: [...f.meses], regla: '', cuenta: null, inicio: '', fin: '', ejeId: null,
+      objetivoId: null, motivoAlineacion: '', unidadOriginal: f.unidad,
+      unidad: this.catalogo().some(u => u.codigo === f.unidad) ? f.unidad : '',
+      vinculos: (f.referenciasInvolucrados ?? []).map(origen => ({
+        origen, accion: '', persona: null, unidadOrigenId: null,
+        responsabilidad: '', avanzar: false, evidenciar: false, motivoExclusion: '',
+      })),
+    }));
+    this.motivoDestino = '';
+    this.comprobacion.set(null);
+    this.datos.set(r);
+  }
+
+  etiqueta(c: Responsable) {
+    const unidad = this.unidades().find(u => u.id === c.dependenciaId)?.nombre;
+    return [c.nombre !== c.sujeto ? c.nombre : '', unidad, c.sujeto, c.emisor].filter(Boolean).join(' · ');
+  }
+
+  objetivos(eje: string | null) { return this.datos()?.estrategia?.ejes.find(e => e.id === eje)?.objetivos ?? []; }
+  revisar() { this.comprobacion.set(revisarFilasExcel(this.propuestas)); }
+  invalidarComprobacion() { this.comprobacion.set(null); }
+
+  sinResolver() {
+    return (this.datos()?.requiereMotivoDestino && !this.motivoDestino.trim()) ||
+      this.propuestas.some(f => f.vinculos.some(v => v.accion === 'excluir'
+        ? !v.motivoExclusion.trim()
+        : v.accion !== 'proponer' || !v.persona || !v.unidadOrigenId || !v.responsabilidad.trim()));
+  }
+
+  private fallo(e: HttpErrorResponse) {
+    const detalles = Object.entries(e.error?.errors ?? {}).map(([campo, m]) => campo + ': ' + m).join('; ');
+    this.error.set(detalles || e.error?.title || 'No se pudo guardar. Comprueba el archivo y la versión del expediente.');
+    this.ocupado.set(false);
+  }
+
+  cargar(file?: File) {
+    const ruta = this.ruta();
+    if (!file || this.ocupado() || !ruta) return;
+    if (file.size > 3000000) { this.error.set('El límite por matriz es 3 MB.'); return; }
+    this.ocupado.set(true);
+    this.error.set('');
+    this.http.post<Revision>(ruta, file, {headers: {
+      'If-Match': this.etag(), 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }}).pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
+      next: r => { if (this.ruta() === ruta) { this.mostrar(r); this.ocupado.set(false); } },
+      error: e => { if (this.ruta() === ruta) this.fallo(e); },
+    });
+  }
+
+  confirmar(c: Revision) {
+    if (this.ocupado() || c.confirmada || c !== this.datos() || this.sinResolver()
+      || (this.areas() && c.dependenciaId !== this.area())) return;
+    this.error.set('');
+    this.ocupado.set(true);
+    const target = this.url();
+    const identidad = (r: Responsable | null) => r ? {emisor: r.emisor, sujeto: r.sujeto} : null;
+    const filas = this.propuestas.map(f => ({
+      filaExcel: f.filaExcel, codigo: f.codigo, producto: f.producto, actividad: f.actividad, unidad: f.unidad,
+      regla: f.regla, inicio: f.inicio, fin: f.fin, ejeId: f.ejeId, objetivoId: f.objetivoId, motivoAlineacion: f.motivoAlineacion,
+      responsable: identidad(f.cuenta), meses: f.meses.map(v => v?.trim().replace(',', '.') || null),
+      meta: f.meta.trim().replace(',', '.'),
+      participantes: f.vinculos.map(v => v.accion === 'excluir'
+        ? {origen: v.origen, motivoExclusion: v.motivoExclusion}
+        : {origen: v.origen, persona: identidad(v.persona), unidadOrigenId: v.unidadOrigenId,
+          responsabilidad: v.responsabilidad, avanzar: v.avanzar, evidenciar: v.evidenciar}),
+    }));
+    this.http.post(target + '/excel/' + c.id + '/confirmar', {filas, motivoDestino: this.motivoDestino}, {
+      headers: {'If-Match': this.etag()},
+    }).pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        if (this.datos() !== c) return;
+        this.ocupado.set(false);
+        this.mostrar({...c, confirmada: true});
+        this.incorporada.emit();
+      },
+      error: e => { if (this.datos() === c) this.fallo(e); },
+    });
+  }
 }

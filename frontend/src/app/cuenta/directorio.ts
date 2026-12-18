@@ -1,0 +1,82 @@
+import { HttpClient } from '@angular/common/http';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Session } from '../auth/session';
+
+interface Persona {
+  emisor: string;
+  sujeto: string;
+  nombre: string;
+  cargo: string;
+  dependencia: string;
+  centroCosto: string | null;
+  nivel: number | null;
+  encargado: boolean;
+  activo: boolean;
+}
+
+@Component({
+  selector: 'app-directorio',
+  template: `
+    <details #panel (toggle)="abierto.set(panel.open)">
+      <summary>Directorio laboral</summary>
+      <p>Datos de personal de solo lectura en el ámbito de tu cuenta.</p>
+      @if (error()) {
+        <p role="alert">No se pudo consultar el directorio. Cierra y vuelve a abrir esta sección.</p>
+      } @else if (personas() === null) {
+        <p role="status">Consultando el directorio…</p>
+      } @else {
+        <label>Buscar por nombre, cargo, dependencia o centro de costo
+          <input type="search" [value]="busqueda()" (input)="busqueda.set($event.target.value)" />
+        </label>
+        <ul>
+          @for (p of visibles(); track p.emisor + ':' + p.sujeto) {
+            <li>
+              <strong>{{ p.nombre }}{{ p.activo ? '' : ' · Inactivo' }}</strong>
+              <span>{{ p.cargo }} · {{ p.dependencia }}{{ p.encargado ? ' · Encargado' : '' }}</span>
+              <small>Centro de costo {{ p.centroCosto ?? '—' }} · Nivel {{ p.nivel ?? '—' }}</small>
+            </li>
+          } @empty {
+            <li>No hay personas que coincidan con la consulta.</li>
+          }
+        </ul>
+      }
+    </details>
+  `,
+  styles: `
+    :host { display: block; min-width: 0; }
+    summary { cursor: pointer; font-weight: 600; }
+    label { display: grid; gap: .35rem; max-width: 36rem; }
+    input { min-width: 0; }
+    ul { padding: 0; overflow: auto; max-height: 22rem; }
+    li { display: grid; gap: .25rem; padding: .7rem 0; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+    small, p { color: var(--muted); }
+  `,
+})
+export class Directorio {
+  private readonly http = inject(HttpClient);
+  private readonly session = inject(Session);
+  readonly personas = signal<Persona[] | null>(null);
+  readonly abierto = signal(false);
+  readonly error = signal(false);
+  readonly busqueda = signal('');
+  readonly visibles = computed(() => {
+    const filtro = this.busqueda().trim().toLocaleLowerCase();
+    return (this.personas() ?? []).filter((p) =>
+      [p.nombre, p.cargo, p.dependencia, p.centroCosto].join(' ').toLocaleLowerCase().includes(filtro),
+    );
+  });
+
+  constructor() {
+    effect((cleanup) => {
+      this.personas.set(null);
+      this.busqueda.set('');
+      this.error.set(false);
+      if (!this.abierto() || !this.session.canRead() || !this.session.active()) return;
+      const sub = this.http.get<Persona[]>('/api/v1/organizacion/directorio').subscribe({
+        next: (personas) => this.personas.set(personas),
+        error: () => this.error.set(true),
+      });
+      cleanup(() => sub.unsubscribe());
+    });
+  }
+}

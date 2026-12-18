@@ -24,6 +24,9 @@ def matriz_catalogo():
         rows.append(f'<row r="{n}">{cells}</row>')
     buf = BytesIO()
     with ZipFile(buf, 'w') as z:
+        # Una parte no consumida por el lector lleva el archivo sobre los 128 KiB
+        # de las rutas JSON ordinarias, dentro del límite XLSX de 3 MB.
+        z.writestr('docProps/custom.xml', '<Properties>' + ' ' * 131072 + '</Properties>')
         z.writestr('xl/workbook.xml', f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Hoja1" sheetId="1" r:id="rId1"/></sheets></workbook>')
         z.writestr('xl/_rels/workbook.xml.rels', f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
         z.writestr('xl/worksheets/sheet1.xml', f'<worksheet xmlns="{ns}"><sheetData>{"".join(rows)}</sheetData></worksheet>')

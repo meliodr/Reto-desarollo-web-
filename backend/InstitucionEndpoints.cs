@@ -19,8 +19,32 @@ internal static class InstitucionEndpoints
             InstitucionActivaId = sesion.Activa!.Id
         })).WithMetadata(new PermiteInvolucrado());
         api.MapGet("/organizacion", OrganizacionAsync);
+        api.MapGet("/organizacion/directorio", DirectorioAsync);
         api.MapGet("/auditoria/{id:long}", DetalleAsync).RequireAuthorization("ConsultarAuditoria");
         api.MapGet("/auditoria", AuditoriaAsync).RequireAuthorization("ConsultarAuditoria");
+    }
+
+    private static async Task<IResult> DirectorioAsync(SesionInstitucional sesion, CancellationToken ct)
+    {
+        await using var command = sesion.CreateCommand("""
+            SELECT l.emisor,l.sujeto,l.nombre,l.cargo,l.dependencia_id,d.nombre,l.centro_costo,l.nivel,
+                   l.encargado,(l.activo AND d.activa)
+            FROM sisplan.directorio_laboral l JOIN sisplan.dependencia d
+                ON (d.institucion_id,d.id)=(l.institucion_id,l.dependencia_id)
+            WHERE l.institucion_id=sisplan.institucion_actual()
+            ORDER BY d.nombre,l.nombre,l.emisor,l.sujeto;
+            """);
+        var personas = new List<object>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            personas.Add(new {
+                emisor=reader.GetString(0), sujeto=reader.GetString(1), nombre=reader.GetString(2),
+                cargo=reader.GetString(3), dependenciaId=reader.GetGuid(4), dependencia=reader.GetString(5),
+                centroCosto=reader.IsDBNull(6) ? null : reader.GetString(6),
+                nivel=reader.IsDBNull(7) ? null : (int?)reader.GetInt32(7),
+                encargado=reader.GetBoolean(8), activo=reader.GetBoolean(9)
+            });
+        return Results.Ok(personas);
     }
 
     private static async Task<IResult> OrganizacionAsync(SesionInstitucional sesion, CancellationToken ct)
@@ -30,7 +54,7 @@ internal static class InstitucionEndpoints
             WHERE institucion_id = @institucion AND (@area IS NULL OR id = @area) ORDER BY nombre, id;
             SELECT id, nombre, fecha_inicio, fecha_fin FROM sisplan.periodo
             WHERE institucion_id = @institucion ORDER BY fecha_inicio, id;
-            SELECT codigo, nombre FROM sisplan.unidad_medida WHERE institucion_id = @institucion ORDER BY codigo;
+            SELECT codigo, nombre FROM sisplan.unidad_medida WHERE institucion_id = @institucion AND activa ORDER BY codigo;
             """;
         var activa = sesion.Activa!;
         await using var command = sesion.CreateCommand(sql);
@@ -59,11 +83,15 @@ internal static class InstitucionEndpoints
             SELECT (SELECT coalesce(jsonb_object_agg(campo, jsonb_build_object(
                 'anterior',a.anterior->campo,'nuevo',a.nuevo->campo)), '{}'::jsonb)
               FROM unnest(ARRAY['nombre','codigo','accion','estado','estado_anterior','estado_nuevo',
+                'suscripcion_desde','suscripcion_hasta','suscripcion_suspendida','zona','pei_habilitado','poa_habilitado',
+                'consulta','consultada_en','consulta_sujeto','decision_sujeto','decidida_en','revision_base',
                 'motivo','motivo_revision','justificacion','decision','observacion','revision','numero',
                 'version','version_origen_id','version_base','pei_version_id','producto_version_id',
                 'poa_version_id','solicitud_id','expediente','fecha_inicio','fecha_fin','periodo','anio',
                 'unidad','meta','valor','cantidad','regla','meses','activo','activa','rol','dependencia_id',
-                'avanzar','evidenciar','actividad_id','version_id']) AS campos(campo)
+                'avanzar','evidenciar','actividad_id','version_id','operacion','responsabilidad',
+                'permiso_pei','permiso_poa','solo_lectura','solicitante_sujeto','objetivo_sujeto',
+                'solicitante_emisor','objetivo_emisor','decision_emisor']) AS campos(campo)
               WHERE a.anterior->campo IS DISTINCT FROM a.nuevo->campo)::text
             FROM sisplan.auditoria a WHERE a.institucion_id=@institucion AND a.id=@id
             """);

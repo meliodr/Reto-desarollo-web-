@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { Session } from './auth/session';
+import { Directorio } from './cuenta/directorio';
 import { PeiApi } from './pei/pei-api';
 
 interface PlanRow {
@@ -35,7 +36,7 @@ interface Solicitud {
   fecha: string;
 }
 @Component({
-  imports: [RouterLink, NgTemplateOutlet],
+  imports: [RouterLink, NgTemplateOutlet, Directorio],
   templateUrl: './institution-home.html',
   styleUrl: './institution-home.css',
 })

@@ -22,11 +22,11 @@ internal static class PoaEjecucionEndpoints
             return await r.ReadAsync(ct) ? Results.Ok(new {programado=r.GetDecimal(0),reconocido=r.GetDecimal(1),reservado=r.GetDecimal(2),disponible=r.GetDecimal(3)}) : Results.NotFound();
         });
         poas.MapPost("/avances", DeclareAsync).RequireAuthorization("RegistrarEjecucion").WithMetadata(new PermiteInvolucrado());
-        poas.MapPost("/evidencias", AddEvidenceAsync).RequireAuthorization("RegistrarEjecucion").WithMetadata(new PermiteInvolucrado());
+        poas.MapPost("/evidencias", AddEvidenceAsync).WithMetadata(LimiteCarga.Adjunto).RequireAuthorization("RegistrarEjecucion").WithMetadata(new PermiteInvolucrado());
         poas.MapGet("/evidencias/{evidencia:guid}/archivo", DescargarArchivo);
         poas.MapPost("/evidencias/{evidenciaId:guid}/revision", ReviewEvidenceAsync).RequireAuthorization("RevisarEvidencia");
         poas.MapGet("/cierre-anual", async (Guid id,SesionInstitucional s,CancellationToken ct)=>{
-            await using var cmd=s.CreateCommand("SELECT resultado::text FROM sisplan.poa_cierre_anual WHERE poa_id=@id");cmd.Parameters.AddWithValue("id",id);
+            await using var cmd=s.CreateCommand("SELECT resultado::text FROM sisplan.anual_por_ambito WHERE poa_id=@id");cmd.Parameters.AddWithValue("id",id);
             return await cmd.ExecuteScalarAsync(ct) is string json ? Results.Content(json,"application/json") : Results.NoContent();
         });
         poas.MapPost("/cierre-anual", ConsolidarAnual).RequireAuthorization("CerrarPoa");
@@ -43,11 +43,11 @@ internal static class PoaEjecucionEndpoints
                    ,e.poa_version_id,e.producto_version_id,e.consecuencia,e.accion_correctiva,e.meta_al_declarar
             FROM sisplan.poa_ejecucion e LEFT JOIN sisplan.poa_evidencia v ON v.ejecucion_id=e.id
             WHERE e.poa_id=@id GROUP BY e.id ORDER BY e.periodo,e.registrada_en;
-            SELECT id,periodo,resultado,registrado_en FROM sisplan.poa_cierre WHERE poa_id=@id ORDER BY periodo;
+            SELECT id,periodo,resultado,registrado_en FROM sisplan.cierre_por_ambito WHERE poa_id=@id ORDER BY periodo;
             SELECT r.id,r.cierre_id,r.evidencia_id,r.periodo_resolucion,r.decision,r.motivo,r.registrada_en,
                    e.periodo,CASE WHEN d IS NOT NULL AND r.decision='validada' AND NOT EXISTS(SELECT FROM jsonb_array_elements_text(d->'evidencias') i(eid) WHERE NOT EXISTS(SELECT FROM sisplan.poa_regularizacion otra WHERE otra.cierre_id=c.id AND otra.evidencia_id=i.eid::uuid AND otra.decision='validada' AND (otra.registrada_en,otra.id)<=(r.registrada_en,r.id))) THEN e.valor ELSE 0 END, c.periodo,r.emisor,r.sujeto,(a->>'verificado')::numeric,e.actividad_id
             FROM sisplan.poa_regularizacion r
-            JOIN sisplan.poa_cierre c ON c.id=r.cierre_id
+            JOIN sisplan.cierre_por_ambito c ON c.id=r.cierre_id
             JOIN sisplan.poa_evidencia v ON v.id=r.evidencia_id
             JOIN sisplan.poa_ejecucion e ON e.id=v.ejecucion_id
             LEFT JOIN LATERAL jsonb_array_elements(c.resultado->'actividades') a ON a->>'actividadId'=e.actividad_id::text
@@ -90,7 +90,7 @@ internal static class PoaEjecucionEndpoints
               ) oficial
             WHERE p.id=@id AND p.estado IN ('publicado','en_ejecucion') AND p.anio=EXTRACT(YEAR FROM @periodo)::int
               AND sisplan.ventana_abierta(@periodo,false)
-              AND NOT EXISTS (SELECT FROM sisplan.poa_cierre c WHERE c.poa_id=p.id AND c.periodo=date_trunc('quarter',@periodo::date)::date)
+              AND NOT EXISTS (SELECT FROM sisplan.cierre_por_ambito c WHERE c.poa_id=p.id AND c.periodo=date_trunc('quarter',@periodo::date)::date)
               AND CASE WHEN @role='Involucrado' THEN EXISTS (SELECT FROM sisplan.participacion_vigente x
                 WHERE x.actividad_id=a.id AND x.version_id=oficial.producto_version AND x.avanzar)
               ELSE (a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto') OR @role IN ('AnalistaPlanificacion','Planificador')) END
@@ -109,7 +109,7 @@ internal static class PoaEjecucionEndpoints
     private static async Task<IResult> AddEvidenceAsync(Guid id, EvidenciaInput input, SesionInstitucional session, CancellationToken ct)
     {
         var type=input.Tipo?.Trim().ToLowerInvariant(); var reference=input.Referencia?.Trim();
-        if(input.Archivo is {Length:0 or >5242880} || (input.Archivo is not null && type=="url"))return Invalid("El archivo debe contener entre 1 byte y 5 MiB; una URL no admite adjunto.");
+        if(input.Archivo is {Length:0 or > LimiteCarga.MaxAdjunto} || (input.Archivo is not null && type=="url"))return Invalid("El archivo debe contener entre 1 byte y 5 MiB; una URL no admite adjunto.");
         if(type is not ("pdf" or "excel" or "imagen" or "acta" or "contrato" or "url") || string.IsNullOrWhiteSpace(reference) || reference.Length>2048 || reference.Contains('\0')) return Invalid("Tipo o referencia de evidencia inválidos.");
         const string sql="""
             INSERT INTO sisplan.poa_evidencia(id,institucion_id,ejecucion_id,version,tipo,referencia)
@@ -202,14 +202,15 @@ internal static class PoaEjecucionEndpoints
                 decimal? programado = reader.IsDBNull(1) ? null : reader.GetDecimal(1);
                 decimal? declarado = reader.IsDBNull(3) ? null : reader.GetDecimal(3);
                 var verificado = reader.GetDecimal(4);
-                decimal? cumplimiento = programado > 0 ? verificado / programado * 100 : null;
+                var cumplimiento = CumplimientoPoa.Porcentaje(verificado, programado);
+                var semaforo = CumplimientoPoa.Semaforo(cumplimiento);
                 var actividadId=reader.GetGuid(0);
-                if(cumplimiento is <70) rojos.Add(actividadId,reader.GetString(10));
+                if(semaforo == "rojo") rojos.Add(actividadId,reader.GetString(10));
                 rows.Add(new { actividadId, nombreActividad=reader.GetString(10), areaId=reader.GetGuid(11), responsable=reader.IsDBNull(12)?null:reader.GetString(12), accionCorrectiva=acciones.GetValueOrDefault(actividadId)?.Trim(), programado, unidad=reader.GetString(2), declarado, verificado,
                     pendientes=reader.GetInt64(5), detallePendiente=JsonDocument.Parse(reader.GetString(9)).RootElement.Clone(), poaVersionId=reader.GetGuid(6), productoVersionId=reader.GetGuid(7),
                     regla=reader.IsDBNull(8)?null:reader.GetString(8), cumplimientoVerificado=cumplimiento,
                     cumplimientoDeclarado=programado>0 ? declarado/programado*100 : null,
-                    semaforo=cumplimiento switch { null => "no_aplica", >=90 => "verde", >=70 => "amarillo", _ => "rojo" },
+                    semaforo,
                     sinReporte=declarado is null && programado>0 });
             }
         }
@@ -226,7 +227,7 @@ internal static class PoaEjecucionEndpoints
         if(input.Decision is not ("validada" or "rechazada") || string.IsNullOrWhiteSpace(input.Motivo) || input.Motivo.Length>1000 || input.PeriodoResolucion.Day!=1)return Invalid("Decisión, período de resolución o motivo inválido.");
         const string sql="""
             INSERT INTO sisplan.poa_regularizacion(id,cierre_id,evidencia_id,periodo_resolucion,decision,motivo)
-            SELECT @rid,c.id,v.id,@resolved,@decision,@reason FROM sisplan.poa_cierre c JOIN sisplan.poa_evidencia v ON v.id=@evidence JOIN sisplan.poa_ejecucion e ON e.id=v.ejecucion_id AND e.poa_id=c.poa_id
+            SELECT @rid,c.id,v.id,@resolved,@decision,@reason FROM sisplan.cierre_por_ambito c JOIN sisplan.poa_evidencia v ON v.id=@evidence JOIN sisplan.poa_ejecucion e ON e.id=v.ejecucion_id AND e.poa_id=c.poa_id
             WHERE c.id=@close AND c.poa_id=@id AND NOT EXISTS(SELECT FROM sisplan.poa_correccion_abierta h WHERE h.evidencia_id=v.id) AND @resolved>=c.periodo+interval '3 months' AND @resolved<=current_date AND EXISTS(SELECT FROM jsonb_array_elements(c.resultado->'actividades') a CROSS JOIN LATERAL jsonb_array_elements(a->'detallePendiente') d WHERE d->>'ejecucionId'=e.id::text AND d->'evidencias' ? v.id::text) AND e.periodo>=c.periodo AND e.periodo<c.periodo+INTERVAL '3 months'
             RETURNING id,registrada_en
             """;
@@ -238,7 +239,7 @@ internal static class PoaEjecucionEndpoints
     {
         const string sql="""
             WITH mediciones AS (
-              SELECT c.periodo,f.* FROM sisplan.poa_cierre c
+              SELECT c.periodo,f.* FROM sisplan.cierre_por_ambito c
               CROSS JOIN LATERAL jsonb_to_recordset(c.resultado->'actividades') AS f("actividadId" uuid,unidad text,regla text,programado numeric,declarado numeric,verificado numeric)
               WHERE c.poa_id=@id
             ), totales AS (
@@ -252,13 +253,16 @@ internal static class PoaEjecucionEndpoints
             SELECT @nuevo,p.id,jsonb_build_object('anio',p.anio,'actividadesAnuales',(SELECT jsonb_agg(to_jsonb(t)||jsonb_build_object('cumplimientoVerificado',verificado*100/nullif(programado,0),'cumplimientoDeclarado',declarado*100/nullif(programado,0)) ORDER BY "actividadId",unidad,regla) FROM totales t),'trimestres',jsonb_agg(jsonb_build_object('id',c.id,'periodo',c.periodo,'resultado',c.resultado) ORDER BY c.periodo),
               'reprogramacionesAlConsolidar',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'actividadId',r.actividad_id,'versionOrigen',r.version_base,'origen',r.origen,'destino',r.destino,'original',r.original,'cantidad',r.cantidad,'estado',r.estado) ORDER BY r.fecha,r.id),'[]'::jsonb) FROM sisplan.poa_reprogramacion r WHERE r.poa_id=p.id),
               'regularizacionesAlConsolidar',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.registrada_en,r.id),'[]'::jsonb) FROM sisplan.poa_regularizacion r JOIN sisplan.poa_cierre origen ON origen.id=r.cierre_id WHERE origen.poa_id=p.id))
-            FROM sisplan.poa p JOIN sisplan.poa_cierre c ON c.poa_id=p.id
+            FROM sisplan.poa p JOIN sisplan.cierre_por_ambito c ON c.poa_id=p.id
             WHERE p.id=@id AND c.periodo=make_date(p.anio,extract(quarter FROM c.periodo)::int*3-2,1)
             GROUP BY p.id,p.anio HAVING count(*)=4
-            ON CONFLICT(poa_id) DO NOTHING RETURNING resultado::text
+            ON CONFLICT(poa_id) DO NOTHING RETURNING id
             """;
         await using var cmd=s.CreateCommand(sql);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("nuevo",Guid.NewGuid());
-        return await cmd.ExecuteScalarAsync(ct) is string json ? Results.Content(json,"application/json",statusCode:201) : Results.Problem(statusCode:409,title:"Se requieren los cuatro cierres trimestrales y no debe existir un cierre anual previo.");
+        if (await cmd.ExecuteScalarAsync(ct) is not Guid)
+            return Results.Problem(statusCode:409,title:"Se requieren los cuatro cierres trimestrales y no debe existir un cierre anual previo.");
+        cmd.CommandText = "SELECT resultado::text FROM sisplan.anual_por_ambito WHERE id=@nuevo";
+        return Results.Content((string)(await cmd.ExecuteScalarAsync(ct))!, "application/json", statusCode:201);
     }
 
     private static IResult Denied()=>Results.Problem(statusCode:403,title:"El rol no puede registrar ejecución.");

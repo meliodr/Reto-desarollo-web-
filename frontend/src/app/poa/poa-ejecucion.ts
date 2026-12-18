@@ -45,7 +45,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <label>Actividad<select (change)="fActividad.set($any($event.target).value)"><option value="">Todas</option>@for (a of actividadesConAvance(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }</select></label>
         <label>Mes<select (change)="fMes.set($any($event.target).value)"><option value="">Todos</option>@for (m of meses(); track m) { <option [value]="m">{{ m + '-01' | date:'MMMM y':'':es }}</option> }</select></label>
         <label>Estado de la evidencia<select (change)="fEvidencia.set($any($event.target).value)"><option value="">Todos</option><option value="presentada">Por revisar</option><option value="observada">Observada</option><option value="validada">Validada</option><option value="sin">Sin evidencia</option></select></label>
-        <label>Semáforo<select (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (70 % a 89 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option></select></label>
+        <label>Semáforo declarado<select (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (desde 70 % hasta menos de 90 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option></select></label>
       </div>
       <p class="result-count" role="status">Mostrando {{ filasFiltradas().length }} de {{ rows().length }} avances</p>
     }
@@ -56,7 +56,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <div><span>Periodo</span><strong>{{ row.periodo | date:'MMMM y':'':es }}</strong></div>
         <div><span>Valor ejecutado</span><strong>{{ row.valor }}</strong></div>
         <div><span>Meta del mes</span><strong>{{ row.metaAlDeclarar ?? '—' }}</strong></div>
-        <div><span>Cumplimiento</span><strong class="ejec-pct">{{ cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
+        <div><span>Cumplimiento declarado</span><strong class="ejec-pct">{{ cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
       </div>
       <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button [disabled]="busy()">Presentar evidencia</button></form>}
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
@@ -167,9 +167,19 @@ export class PoaEjecucion {
   nombre(id:string){return this.actividades().find(a=>a.id===id)?.nombre ?? 'Actividad '+id;}
   readonly actividadesConAvance=computed(()=>[...new Set(this.rows().map(r=>r.actividadId))].map(id=>({id,nombre:this.nombre(id)})).sort((a,b)=>a.nombre.localeCompare(b.nombre)));
   readonly meses=computed(()=>[...new Set(this.rows().map(r=>r.periodo.slice(0,7)))].sort().reverse());
-  cumplimiento(row:Row){return row.metaAlDeclarar ? Math.round(row.valor/row.metaAlDeclarar*10000)/100 : null;}
+  cumplimiento(row:Row){
+    if (!row.metaAlDeclarar) return null;
+    const valor = row.valor * 100 / row.metaAlDeclarar;
+    const redondeado = Math.round(valor * 100) / 100;
+    return this.nivel(valor) === this.nivel(redondeado) ? redondeado : valor;
+  }
   /** Mismos umbrales que el semáforo oficial del cierre: 90 % verde, 70 % amarillo. */
-  semaforo(row:Row){const c=this.cumplimiento(row);return c===null?'sin_meta':c>=90?'verde':c>=70?'amarillo':'rojo';}
+  private nivel(valor:number){
+    // Absorber únicamente el error de representación binaria en 70 y 90.
+    const porcentaje = valor + Number.EPSILON * valor;
+    return porcentaje >= 90 ? 'verde' : porcentaje >= 70 ? 'amarillo' : 'rojo';
+  }
+  semaforo(row:Row){return row.metaAlDeclarar ? this.nivel(row.valor * 100 / row.metaAlDeclarar) : 'sin_meta';}
   ultimaEvidencia(row:Row){return row.evidencias.reduce<Row['evidencias'][number]|null>((u,e)=>!u||e.version>u.version?e:u,null);}
   estadoEvidencia(row:Row){const e=this.ultimaEvidencia(row);return !e?'Sin evidencia':e.estado==='presentada'?'Evidencia por revisar':e.estado==='validada'?'Evidencia validada':'Evidencia observada';}
   tonoEvidencia(row:Row){const e=this.ultimaEvidencia(row)?.estado;return e==='validada'?'chip-ok':e==='observada'?'chip-bad':e==='presentada'?'chip-warn':'chip-neutral';}

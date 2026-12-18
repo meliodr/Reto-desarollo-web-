@@ -4,7 +4,8 @@ using Npgsql;
 namespace Sisplan.Api;
 
 internal sealed record ModulosInstitucionales(bool Pei, bool Poa);
-internal sealed record InstitucionAccesible(Guid Id, string Nombre, string Rol, Guid? DependenciaId, ModulosInstitucionales Modulos)
+internal sealed record InstitucionAccesible(Guid Id, string Nombre, string Rol, Guid? DependenciaId,
+    ModulosInstitucionales Modulos, bool SoloLectura, string? Responsabilidad)
 {
     internal bool LimitadaAlArea => Rol is "ResponsableArea" or "DirectorArea";
 }
@@ -59,9 +60,12 @@ internal sealed class SesionInstitucional(NpgsqlDataSource pool) : IAsyncDisposa
         }
 
         const string sql = """
-            SELECT i.id, i.nombre, m.rol, m.dependencia_id, i.pei_habilitado, i.poa_habilitado
+            SELECT i.id, i.nombre, m.rol, m.dependencia_id, i.pei_habilitado AND p.permiso_pei,
+                   i.poa_habilitado AND p.permiso_poa, p.solo_lectura, p.responsabilidad
             FROM sisplan.membresias_actuales() m
             JOIN sisplan.institucion i ON i.id = m.institucion_id
+            JOIN sisplan.membresia p ON p.institucion_id=i.id
+              AND p.emisor=current_setting('sisplan.emisor') AND p.sujeto=current_setting('sisplan.sujeto')
             ORDER BY i.id;
             """;
         await using (var memberships = CreateCommand(sql))
@@ -69,7 +73,8 @@ internal sealed class SesionInstitucional(NpgsqlDataSource pool) : IAsyncDisposa
             await using var reader = await memberships.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
                 Instituciones.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
-                    reader.IsDBNull(3) ? null : reader.GetGuid(3), new(reader.GetBoolean(4), reader.GetBoolean(5))));
+                    reader.IsDBNull(3) ? null : reader.GetGuid(3), new(reader.GetBoolean(4), reader.GetBoolean(5)),
+                    reader.GetBoolean(6), reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
 
         Activa = seleccionada.HasValue ? Instituciones.Find(i => i.Id == seleccionada.Value) : Instituciones.FirstOrDefault();
@@ -125,6 +130,11 @@ internal sealed class ContextoInstitucionalMiddleware(RequestDelegate next)
             return;
         }
         var modulos = context.GetEndpoint()!.Metadata.GetOrderedMetadata<RequiereModulo>();
+        if (activa.SoloLectura && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+        {
+            await Results.Problem(statusCode: 403, title: "La membresía es de solo lectura.").ExecuteAsync(context);
+            return;
+        }
         // RF-050 (tabla p.13): la facultad administrativa no concede consulta de expedientes PEI ni POA.
         if (modulos.Count > 0 && activa.Rol is "SuperAdministrador" or "AdministradorInstitucional")
         {

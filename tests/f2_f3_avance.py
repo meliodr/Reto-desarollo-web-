@@ -117,7 +117,9 @@ def test_poa(api, base, tokens):
         tag = decidir('observar','06',tag,'Verificar el objetivo operativo.')
         _,head = api(actor, activity_path, 200, 'PUT', dict(activity,nombre='Actividad corregida', indicadorOperativo='Talleres impartidos',
                                                           medioVerificacion='Acta', tareas='Convocar\nImpartir'),tag)
-        tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
+        tag = decidir('remitir',actor,head['ETag']); tag = decidir('elevar','06',tag)
+        tag = decidir('observar','03',tag,'Aclarar alcance de la medición.')
+        tag = decidir('remitir',actor,tag); tag = decidir('elevar','06',tag); tag = decidir('aprobar_tecnico','03',tag)
         api(actor, ficha_producto, 409, 'PUT', ficha, tag)
         detalle, _ = api('03', path + '/programacion', 200)
         version = next(p['versionId'] for p in detalle['productos'] if p['id'] == product['id'])
@@ -132,6 +134,12 @@ def test_poa(api, base, tokens):
             _, h = api(actor, url_rechazado, 200, 'POST', {'accion': 'remitir'}, tag_rechazado)
             _, h = api('06', url_rechazado, 200, 'POST', {'accion': 'rechazar', 'motivo': 'Fuera de alcance'}, h['ETag'])
             tag = h['ETag']
+            historial = path + '/productos/' + rechazado['id'] + '/historial'
+            for cuenta in ['05', '03', '07']:
+                rechazo = api(cuenta, historial, 200)[0]['planificacion']['revisiones'][-1]
+                assert rechazo['estado'] == 'rechazado' and rechazo['motivo'] == 'Fuera de alcance'
+                assert rechazo['autor']['sujeto'].endswith('06') and rechazo['versionId'] is None
+            api('12', historial, 404)
             api('03', path + '/transiciones', 409, 'POST',
                 dict(seleccion, versiones=[version, rechazado['id']]), tag)
         if year == 2312:
@@ -179,19 +187,26 @@ def test_poa(api, base, tokens):
             "publicar", "aprobar", "consolidar", "aprobar_area", "enviar", "devolver", "enviar",
         ]
         assert saved["historial"][5]["motivo"] == "Verificar el objetivo operativo."
+        revisiones = api('07', path + '/productos/' + product['id'] + '/historial', 200)[0]['planificacion']['revisiones']
+        assert [r['revision'] for r in revisiones] == list(range(1, 9))
+        assert all(r['fecha'] and r['autor']['emisor'] for r in revisiones)
+        assert [(r['autor']['sujeto'][-2:], r['motivo']) for r in revisiones if r['estado']=='observado'] == [
+            ('06','Verificar el objetivo operativo.'), ('03','Aclarar alcance de la medición.')]
+        assert revisiones[-1]['versionId'] == version and revisiones[-1]['version'] == 1
         listed = next(row for row in api("07", "/poas", 200)[0] if row["id"] == poa["id"])
         assert listed["presupuestoReferencia"] is None and listed["estado"] == "publicado"
         if year == 2312:
             from informe_poa_srs import comprobar as comprobar_informe
             comprobar_informe(api, year, product['id'], activity_path.rsplit('/', 1)[-1], activity['responsable']['sujeto'])
-        if year==2315 and os.environ.get('SISPLAN_CI_INTERNA')=='1':
+        if year==2315 and os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from involucrado_srs import comprobar as comprobar_involucrado
             comprobar_involucrado(api,path,activity_path.rsplit('/',1)[1],version)
-        if year==2313 and os.environ.get('SISPLAN_CI_INTERNA')=='1':
+        if year==2313 and os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from reprogramacion_srs import aplicar
             aplicar(api,path,activity_path.rsplit('/',1)[1])
             from evidencia_archivo_srs import comprobar_archivo
-            comprobar_archivo(api,path,activity_path.rsplit('/',1)[1],Path(os.environ['SISPLAN_MATRIZ_POA']))
+            matriz = os.environ.get('SISPLAN_MATRIZ_POA')
+            comprobar_archivo(api,path,activity_path.rsplit('/',1)[1],Path(matriz) if matriz else None)
 
     path = f"/poas/{other['id']}/programacion"
     assert api("12", path, 200)[0]["plan"]["estado"] == "borrador"
@@ -304,13 +319,15 @@ def main():
         comprobar_formulacion_autonoma(api)
         from producto_individual import comprobar
         comprobar(api)
-        if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+        if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from semaforo_srs import comprobar_semaforo
             comprobar_semaforo(api)
+            from ejecucion_multi_area_srs import comprobar as comprobar_ejecucion
+            comprobar_ejecucion(api)
         test_poa(api, args.base, tokens)
-        if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+        if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from participacion_srs import comprobar as comprobar_participacion
-            comprobar_participacion(api)
+            comprobar_participacion(api, args.base, tokens["04"])
         if os.environ.get('SISPLAN_MATRIZ_POA'):
             from poa_excel_confirmacion import probar_archivo
             ruta_matriz = probar_archivo(api, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_POA']))

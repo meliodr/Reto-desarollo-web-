@@ -363,7 +363,8 @@ export class PoaProgramacion {
 
   membersOf(area?: string | null) {
     const detail = this.data();
-    return detail?.areasFormulacion?.find(item => item.id === area)?.responsables ?? detail?.responsables ?? [];
+    if (!area || !detail?.plan.multiArea) return detail?.responsables ?? [];
+    return detail.areasFormulacion?.find(item => item.id === area)?.responsables ?? [];
   }
 
   areaName(id: string) {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SISPLAN — Planificación estratégica y POA anuales
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Todas las operaciones de este contrato requieren un token Bearer válido y una membresía institucional.
     El servidor obtiene el emisor y el sujeto del token. X-Institucion-Id selecciona una membresía verificada.
@@ -776,7 +776,9 @@ paths:
     get:
       summary: Consultar resultados del POA por área e institución (RF-046, RF-047 y RF-058)
       description: >-
-        Usa la composición oficial vigente y aplica RLS también a detalle, filtros y totales.
+        Por defecto usa la composición oficial vigente. Al elegir una versión solo se
+        consideran las declaraciones registradas con esa versión y su producto.
+        Tanto los filtros como el detalle y los totales respetan el ámbito del actor.
         Conserva las actividades sin programación del período como No aplica, distinguiéndolas
         de una meta explícita cero. Acumula solo aportes comparables en la misma unidad; las
         metas de valor final usan el último corte programado del período y no se suman entre sí.
@@ -791,6 +793,8 @@ paths:
         - { name: responsable, in: query, schema: { type: string, maxLength: 255 }, description: Identificador del responsable de seguimiento. }
         - { name: ejeId, in: query, schema: { type: string, format: uuid } }
         - { name: semaforo, in: query, schema: { enum: [verde, amarillo, rojo, no_aplica] } }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoResultadoPoa' } }
       responses:
         '200':
           description: Resultados autorizados o lista vacía si no hay composición oficial visible para los filtros
@@ -1376,6 +1380,10 @@ paths:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: dependenciaId
+        in: query
+        schema: { type: string, format: uuid }
+        description: Área activa inscrita en el POA. Al cargar en un POA multiárea, Planificación debe indicarla. Si se omite al consultar se usa el área del usuario o la inicial.
     get:
       summary: Consultar la última revisión Excel y los ejes de la versión vinculada del PEI
       responses:
@@ -1421,6 +1429,8 @@ paths:
     post:
       summary: Incorporar atómicamente todas las filas revisadas al borrador del POA
       description: |
+        El área queda fijada al cargar y se valida al confirmar. Si difiere el encabezado, se requiere motivoDestino.
+        Cada referencia de involucrados exige una propuesta con cuenta y unidad válidas o una exclusión justificada.
         En modo integrado exige un eje activo de la versión vinculada por fila y comprueba el objetivo opcional.
         Las diferencias con el eje de origen requieren revisión y constancia de Planificación; quedan en el historial de alineación.
         No asigna coincidencias ni aprueba productos. Cualquier error revierte filas, referencias y confirmación.
@@ -1434,6 +1444,7 @@ paths:
               type: object
               required: [filas]
               properties:
+                motivoDestino: { type: [string, 'null'], maxLength: 1000 }
                 filas: { type: array, minItems: 1, maxItems: 1000, items: { $ref: '#/components/schemas/FilaConfirmacionExcelPoa' } }
       responses:
         '200':
@@ -1620,6 +1631,996 @@ paths:
         '404': { description: Recurso fuera del ámbito activo o inexistente }
         '409': { description: Conflicto con el recurso o el estado del flujo }
         '422': { $ref: '#/components/responses/Validacion' }
+  /administracion/instituciones:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar como Superadministrador la institución activa y los registros elegibles del directorio
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Configuración vigente y posibles altas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [actual, disponibles]
+                properties:
+                  actual: { $ref: '#/components/schemas/RegistroInstitucional' }
+                  disponibles:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nombre]
+                      properties:
+                        id: { type: string, format: uuid }
+                        nombre: { type: string }
+    post:
+      summary: Registrar una institución del directorio con su cuenta administradora inicial y revisión cero
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfiguracionInstitucional' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: La institución ya está registrada o el directorio no la ofrece }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '201':
+          description: Institución creada y vinculada al Superadministrador
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionInstitucional' }
+    put:
+      summary: Cambiar habilitación o suscripción de la institución seleccionada usando su revisión actual
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfiguracionInstitucional' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: Hay una revisión posterior o la institución no está disponible }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '200':
+          description: Configuración actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionInstitucional' }
+  /administracion/catalogos:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar catálogos e historial como Administración, Dirección de Planificación o Auditoría
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Valores actuales y propuestas de la institución incluyendo las rechazadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valores, solicitudes]
+                properties:
+                  valores:
+                    type: array
+                    items: { $ref: '#/components/schemas/ValorCatalogoInstitucional' }
+                  solicitudes:
+                    type: array
+                    items: { $ref: '#/components/schemas/HistoriaCatalogoInstitucional' }
+    post:
+      summary: Proponer como Administrador institucional un alta, cambio, reactivación o baja de catálogo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PropuestaCatalogoInstitucional' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: 'Hay una propuesta abierta, la revisión cambió o no hay cambios' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '201':
+          description: Propuesta pendiente de consulta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstadoCatalogoInstitucional' }
+  /administracion/catalogos/{id}/consulta:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Emitir la opinión del Director de Planificación antes de la decisión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsultaCatalogoInstitucional' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: La solicitud no está pendiente en esta institución }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '200':
+          description: Opinión registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstadoCatalogoInstitucional' }
+  /administracion/catalogos/{id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Aprobar y aplicar o rechazar una propuesta consultada como Superadministrador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecisionCatalogoInstitucional' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: La propuesta no está consultada o cambió el valor de base }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '200':
+          description: Decisión registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstadoCatalogoInstitucional' }
+  /catalogos-vigentes:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar únicamente valores activos para nuevas selecciones
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Unidades, insumos y parámetros disponibles en la institución seleccionada
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CatalogoInstitucionalVigente' }
+  /organizacion/directorio:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar el directorio laboral de solo lectura en el ámbito institucional o de área
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Personal de la fuente laboral, incluido el personal inactivo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PersonaDirectorio' }
+  /administracion/accesos/miembros:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar como Administrador Institucional las personas disponibles para gestionar accesos
+      description: Excluye la cuenta propia y al Superadministrador. Las personas sin membresía deben tener un vínculo laboral activo.
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '200':
+          description: Personas del directorio y membresías de la institución seleccionada
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MiembroAdministrable' }
+  /administracion/accesos/solicitudes:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar solicitudes de acceso, primero las pendientes
+      description: El Administrador Institucional consulta las que envió. El Superadministrador consulta todas las de la institución activa.
+      parameters:
+        - name: pagina
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { description: Número de página no positivo }
+        '200':
+          description: Hasta 25 solicitudes por página, ordenadas por estado pendiente y fecha descendente
+          headers:
+            X-Hay-Mas:
+              description: Se envía con valor true cuando existe otra página
+              schema: { type: boolean }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SolicitudAcceso' }
+    post:
+      summary: Solicitar alta, modificación de perfil, baja o reactivación de otra persona
+      description: Solo el Administrador Institucional puede solicitar cambios. El perfil previo se conserva hasta la aprobación.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaSolicitudAcceso' }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: 'Cuenta, vínculo laboral, estado o ámbito indisponible' }
+        '409': { description: Ya hay una solicitud pendiente para esa persona }
+        '422': { description: Solicitud propia o perfil inválido }
+        '201':
+          description: Solicitud registrada y pendiente de aprobación
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+  /administracion/accesos/solicitudes/{id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Aprobar y aplicar o rechazar una solicitud pendiente como Superadministrador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aprobar]
+              properties:
+                aprobar: { type: boolean }
+                observacion: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: No hay una solicitud pendiente con ese identificador }
+        '409': { description: La situación de la cuenta cambió desde la solicitud }
+        '422': { description: Decisión u observación inválida }
+        '200':
+          description: Decisión registrada y acceso modificado solo en caso de aprobación
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, estado, accesoActualizado]
+                properties:
+                  id: { type: string, format: uuid }
+                  estado: { type: string, enum: [aprobada, rechazada] }
+                  accesoActualizado: { type: boolean }
+  /calendario:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+    get:
+      summary: Consultar propuestas y calendarios trimestrales aprobados
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/CalendarioTrimestral'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+    post:
+      summary: Proponer las ventanas del trimestre como Administrador Institucional
+      description: Los instantes requieren Z o desplazamiento UTC. Se verifica el trimestre según la zona declarada y se excluyen fines de semana y feriados
+        al contar los veinte días hábiles.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PropuestaCalendario'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, apertura, inicioCierre]
+                properties:
+                  id: {type: string, format: uuid}
+                  apertura: {type: string, format: date}
+                  inicioCierre: {type: string, format: date}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '422':
+          description: Datos inválidos o incompletos
+  /calendario/{id}/aprobacion:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Aprobar un calendario como Superadministrador
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties: {id: {type: string, format: uuid}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+  /poas/{id}/ejecucion:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Consultar avances, evidencias, cierres y regularizaciones del ámbito autorizado
+      responses:
+        '200':
+          description: Operación completada
+          content: {application/json: {schema: {$ref: '#/components/schemas/EjecucionPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+  /poas/{id}/ejecucion/saldo:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Consultar el saldo mensual disponible de la actividad
+      parameters:
+        - name: actividadId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: periodo
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            description: Primer día del mes.
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [programado, reconocido, reservado, disponible]
+                properties:
+                  programado: {type: number}
+                  reconocido: {type: number}
+                  reservado: {type: number}
+                  disponible: {type: number}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+  /poas/{id}/ejecucion/avances:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Declarar un avance mensual sobre una actividad oficial
+      description: Un avance inferior a la meta requiere explicar la desviación. El Involucrado necesita una asignación activa con permiso de avance.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/DeclaracionAvancePoa'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, registradaEn]
+                properties:
+                  id: {type: string, format: uuid}
+                  registradaEn: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/ejecucion/evidencias:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Registrar una versión de evidencia
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AdjuntoEvidenciaPoa'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, registradaEn, version]
+                properties:
+                  id: {type: string, format: uuid}
+                  registradaEn: {type: string, format: date-time}
+                  version: {type: integer}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '413':
+          description: El cuerpo supera el límite admitido
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/ejecucion/evidencias/{evidencia}/archivo:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: evidencia
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: Descargar el archivo de una evidencia visible
+      responses:
+        '200':
+          description: Operación completada
+          content: {application/octet-stream: {schema: {type: string, format: binary}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+  /poas/{id}/ejecucion/evidencias/{evidenciaId}/revision:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: evidenciaId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Validar u observar una evidencia
+      description: Indica el motivo si la evidencia queda observada.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RevisionEvidenciaPoa'}}}
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evidenciaId, estado, registradaEn]
+                properties:
+                  evidenciaId: {type: string, format: uuid}
+                  estado: {type: string, enum: [observada, validada]}
+                  registradaEn: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/ejecucion/evidencias/{evidencia}/correcciones:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: evidencia
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: Consultar los pasos de corrección de una evidencia
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/CorreccionPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+    post:
+      summary: Registrar un paso de la corrección de evidencia
+      description: La solicitud abre un expediente en la ventana habilitada. Cada paso posterior identifica el expediente y exige el rol y el paso
+        anterior correspondientes.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OperacionCorreccionPoa'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expediente, paso, fecha]
+                properties:
+                  expediente: {type: string, format: uuid}
+                  paso: {type: integer, minimum: 1, maximum: 5}
+                  fecha: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/ejecucion/cierre-anual:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Consultar el cierre anual según el ámbito del usuario
+      responses:
+        '200':
+          description: Operación completada
+          content: {application/json: {schema: {$ref: '#/components/schemas/CierreAnualPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '204':
+          description: Todavía no existe la consolidación anual
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+    post:
+      summary: Consolidar los cuatro cierres trimestrales del POA una sola vez
+      responses:
+        '201':
+          description: Registro creado
+          content: {application/json: {schema: {$ref: '#/components/schemas/CierreAnualPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+  /poas/{id}/ejecucion/cierres:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Cerrar un trimestre terminado del POA
+      description: El cuerpo asocia el UUID de cada actividad en rojo con su acción correctiva. Si no hay ninguna, el cuerpo puede omitirse.
+      parameters:
+        - name: periodo
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            description: Primer día de un trimestre natural.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              propertyNames: {type: string, format: uuid}
+              additionalProperties: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '201':
+          description: Registro creado
+          content: {application/json: {schema: {$ref: '#/components/schemas/CierreTrimestralPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/ejecucion/regularizaciones:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Resolver una evidencia pendiente de un trimestre cerrado
+      description: La resolución debe ser posterior al trimestre de origen y no puede ser futura. El cierre original no se modifica.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SolicitudRegularizacionPoa'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, registradaEn, periodoResolucion, decision]
+                properties:
+                  id: {type: string, format: uuid}
+                  registradaEn: {type: string, format: date-time}
+                  periodoResolucion:
+                    type: string
+                    format: date
+                    description: Primer día del mes.
+                  decision: {type: string, enum: [validada, rechazada]}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/pendientes-de-cierre:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+    get:
+      summary: Consultar evidencias de cierres aún sin regularización
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/PendienteCierrePoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+  /poas/{id}/reprogramaciones:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Consultar las reprogramaciones y sus decisiones
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ReprogramacionPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+    post:
+      summary: Solicitar un traslado de programación dentro del mismo año
+      description: El destino es un mes posterior dentro del período de la actividad. Se revisan el saldo disponible, la ventana para solicitudes y
+        el cierre del destino.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SolicitudReprogramacionPoa'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, estado]
+                properties:
+                  id: {type: string, format: uuid}
+                  estado: {type: string, enum: [solicitada]}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/reprogramaciones/{solicitud}/decision:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: solicitud
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Resolver o aplicar una solicitud de reprogramación
+      description: Al aplicar se devuelve el identificador de la nueva versión.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/DecisionReprogramacionPoa'}}}
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estado]
+                properties:
+                  estado: {type: string, enum: [remitida, aprobada, rechazada, retirada, aplicada]}
+                  version: {type: string, format: uuid}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/continuidades:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Consultar la continuidad de productos de origen y destino
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ContinuidadPoa'}}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+    post:
+      summary: Proponer un producto para continuidad el año siguiente
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SolicitudContinuidadPoa'}}}
+      responses:
+        '201':
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties: {id: {type: string, format: uuid}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /poas/{id}/continuidades/{expediente}/decision:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: expediente
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Resolver la continuidad o vincularla al nuevo producto
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/DecisionContinuidadPoa'}}}
+      responses:
+        '200':
+          description: Operación completada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estado]
+                properties: {estado: {type: string, enum: [autorizada, rechazada, retirada, vinculada]}}
+        '400': {$ref: '#/components/responses/SolicitudInvalida'}
+        '401': {$ref: '#/components/responses/SinSesion'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404':
+          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '409':
+          description: La ventana, el estado o la versión impiden la operación
+        '422':
+          description: Datos inválidos o incompletos
+  /peis/{peiId}/excel:
+    parameters:
+      - { $ref: '#/components/parameters/InstitucionActiva' }
+      - { $ref: '#/components/parameters/PeiId' }
+    get:
+      summary: Consultar la última revisión de la matriz estratégica
+      responses:
+        '200':
+          description: Revisión de la matriz
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionExcelPei' }
+        '204': { description: Sin matriz previa }
+    post:
+      summary: Revisar un libro XLSX de hasta 3 000 000 bytes
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Revisión reutilizable por huella del archivo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionExcelPei' }
+        '400': { description: Libro inválido }
+        '409': { description: PEI fuera de formulación }
+        '413': { description: Libro demasiado grande }
+        '415': { description: Se requiere XLSX }
+  /peis/{peiId}/excel/{importacion}/confirmar:
+    parameters:
+      - { $ref: '#/components/parameters/InstitucionActiva' }
+      - { $ref: '#/components/parameters/PeiId' }
+      - { name: importacion, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Incorporar todas las filas revisadas en una transacción
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [objetivos]
+              properties:
+                objetivos: { type: array, items: { $ref: '#/components/schemas/FilaExcelPei' } }
+      responses:
+        '200':
+          description: Cantidades incorporadas
+          content:
+            application/json:
+              schema: { type: object, properties: { ejes: { type: integer }, objetivos: { type: integer }, indicadores: { type: integer } } }
+        '400': { description: Faltan filas o hay datos incorrectos }
+        '404': { description: Matriz o PEI fuera del ámbito }
+        '409': { description: Matriz ya confirmada o PEI fuera de formulación }
+  /peis/{peiId}/propuesta-sucesion:
+    parameters:
+      - { $ref: '#/components/parameters/InstitucionActiva' }
+      - { $ref: '#/components/parameters/PeiId' }
+    get:
+      summary: Consultar la propuesta de continuidad del plan estratégico
+      responses:
+        '204': { description: Sin propuesta disponible }
+        '200':
+          description: Elementos del PEI anterior con sus decisiones
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  origenId: { type: string, format: uuid }
+                  versionOrigenId: { type: string, format: uuid }
+                  versionDestinoId: { type: string, format: uuid }
+                  elementos:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        padre: { type: [string, 'null'], format: uuid }
+                        tipo: { enum: [eje, objetivo, indicador] }
+                        nombre: { type: string }
+                        estado: { type: string }
+                        metaHistorica: { type: [number, 'null'] }
+                        resultadoHistorico: { type: [number, 'null'] }
+                        decision: { type: [string, 'null'] }
+                        nuevo: { type: [string, 'null'], format: uuid }
+    post:
+      summary: Decidir la sucesión de un elemento sin alterar su origen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionOrigenId, elemento, tipo, accion]
+              properties:
+                versionOrigenId: { type: string, format: uuid }
+                elemento: { type: string, format: uuid }
+                tipo: { enum: [eje, objetivo, indicador] }
+                accion: { enum: [conservar, incorporar, ajustar, descartar] }
+                nombre: { type: [string, 'null'], minLength: 3, maxLength: 200 }
+                metaNueva: { type: [number, 'null'] }
+      responses:
+        '200':
+          description: Identificador del elemento creado o nulo en caso de descarte
+          content:
+            application/json:
+              schema: { type: object, properties: { nuevo: { type: [string, 'null'], format: uuid } } }
+        '409': { description: Decisión duplicada o propuesta fuera de vigencia }
+  /poas/{id}/pei:
+    parameters:
+      - { $ref: '#/components/parameters/InstitucionActiva' }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Vincular el POA en formulación a una versión publicada del PEI
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [peiVersionId], properties: { peiVersionId: { type: string, format: uuid } } }
+      responses:
+        '200':
+          description: Vínculo registrado
+          content:
+            application/json:
+              schema: { type: object, properties: { poaId: { type: string, format: uuid }, peiVersionId: { type: string, format: uuid } } }
+        '403': { description: Sin autorización o módulo PEI deshabilitado }
+        '409': { description: Vínculo incompatible con el expediente o la vigencia }
+        '412': { description: Revisión desactualizada }
+        '428': { description: Falta If-Match }
+  /poas/{id}/productos/{producto}/historial:
+    parameters:
+      - { $ref: '#/components/parameters/InstitucionActiva' }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar programación, decisiones y ejecución histórica de un producto visible
+      responses:
+        '404': { description: Producto inexistente o fuera del ámbito }
+        '200':
+          description: Cronología por período y por revisión
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productoId, producto, ejecucion, planificacion]
+                properties:
+                  productoId: { type: string, format: uuid }
+                  producto: { type: string }
+                  ejecucion:
+                    type: object
+                    properties:
+                      periodos: { type: array, items: { type: object, required: [actividadId, periodo, situacion, verificacion, programado, declarado, verificado] } }
+                      evaluaciones: { type: array, items: { type: object, required: [trimestre, cierreId, registradoEn, autor, actividades] } }
+                  planificacion:
+                    type: object
+                    properties:
+                      versiones: { type: array, items: { type: object, required: [id, numero, nombre, autor, aprobadaEn, versionesPoa] } }
+                      diferencias: { type: array, items: { type: object, required: [desde, hasta, fecha, autor, cambios] } }
+                      decisiones: { type: array, items: { type: object, required: [expediente, id, estado, solicitante, presentadaEn, decisiones] } }
+                      revisiones:
+                        type: array
+                        items:
+                          type: object
+                          required: [revision, estado, anterior, fecha, autor]
+                          properties:
+                            revision: { type: integer, minimum: 1 }
+                            anterior: { type: string }
+                            estado: { type: string }
+                            fecha: { type: string, format: date-time }
+                            autor: { $ref: '#/components/schemas/Identidad' }
+                            motivo: { type: [string, 'null'] }
+                            versionId: { type: [string, 'null'], format: uuid }
+                            version: { type: [integer, 'null'] }
 components:
   securitySchemes:
     AccesoInstitucional:
@@ -1726,10 +2727,25 @@ components:
                 contexto: { type: array, items: { $ref: '#/components/schemas/ObjetivoContextoFinalPei' } }
     RevisionExcelPoa:
       type: object
-      required: [id, confirmada, revision, estrategia]
+      required: [id, confirmada, dependenciaId, institucionDestino, areaDestino, requiereMotivoDestino, cuentas, revision, estrategia]
       properties:
         id: { type: string, format: uuid }
         confirmada: { type: boolean }
+        dependenciaId: { type: string, format: uuid }
+        institucionDestino: { type: string }
+        areaDestino: { type: string }
+        requiereMotivoDestino: { type: boolean }
+        cuentas:
+          type: array
+          items:
+            type: object
+            required: [emisor, sujeto, nombre, dependenciaId, responsable]
+            properties:
+              emisor: { type: string }
+              sujeto: { type: string }
+              nombre: { type: string }
+              dependenciaId: { type: [string, 'null'], format: uuid }
+              responsable: { type: boolean, description: Responsable del área si es verdadero o Involucrado si es falso }
         estrategia:
           type: [object, 'null']
           required: [versionId, nombre, numero, ejes]
@@ -1767,7 +2783,7 @@ components:
               type: array
               items:
                 type: object
-                required: [filaExcel, codigo, producto, actividad, unidad, meta, meses, responsable, involucrados, eje, medio]
+                required: [filaExcel, codigo, producto, actividad, unidad, meta, meses, responsable, involucrados, referenciasInvolucrados, eje, medio]
                 properties:
                   filaExcel: { type: integer }
                   codigo: { type: string }
@@ -1778,6 +2794,10 @@ components:
                   meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
                   responsable: { type: string }
                   involucrados: { type: string }
+                  referenciasInvolucrados:
+                    type: array
+                    items: { type: string }
+                    description: Referencias en orden de origen. Las separan saltos de línea y puntos y coma.
                   eje: { type: string }
                   medio: { type: string }
             incidencias:
@@ -1812,6 +2832,34 @@ components:
         ejeId: { type: [string, 'null'], format: uuid, description: Obligatorio en modo integrado }
         objetivoId: { type: [string, 'null'], format: uuid }
         motivoAlineacion: { type: [string, 'null'], maxLength: 1000 }
+        participantes:
+          type: array
+          maxItems: 200
+          description: Una resolución por referencia de origen, respetando el orden. Es opcional si la celda está vacía.
+          items:
+            type: object
+            required: [origen]
+            properties:
+              origen: { type: string }
+            oneOf:
+              - required: [persona, unidadOrigenId, responsabilidad]
+                properties:
+                  persona: { $ref: '#/components/schemas/FilaConfirmacionExcelPoa/properties/responsable' }
+                  unidadOrigenId: { type: string, format: uuid }
+                  responsabilidad: { type: string, minLength: 1, maxLength: 500 }
+                  avanzar: { type: boolean, default: false }
+                  evidenciar: { type: boolean, default: false }
+                not: { required: [motivoExclusion] }
+              - required: [motivoExclusion]
+                properties:
+                  motivoExclusion: { type: string, minLength: 1, maxLength: 1000 }
+                not:
+                  anyOf:
+                    - { required: [persona] }
+                    - { required: [unidadOrigenId] }
+                    - { required: [responsabilidad] }
+                    - { required: [avanzar] }
+                    - { required: [evidenciar] }
     ContextoEvaluacionFinalPei:
       type: object
       required: [plan, objetivos, evaluacion, puedeRegistrar]
@@ -1833,10 +2881,14 @@ components:
             - $ref: '#/components/schemas/EvaluacionFinalPei'
             - type: 'null'
         puedeRegistrar: { type: boolean }
+    EstadoResultadoPoa:
+      enum: [sin_programacion, sin_declaracion, sin_evidencia, pendiente, rechazada, verificada]
     InformePoa:
       type: object
       required: [anio, trimestre, desde, hasta, areas, institucion]
       properties:
+        version: { type: [integer, 'null'] }
+        versiones: { type: array, items: { type: integer, minimum: 1 } }
         anio: { type: integer }
         trimestre: { type: [integer, 'null'] }
         desde: { type: string, format: date }
@@ -1872,11 +2924,11 @@ components:
             noAplica: { type: integer, minimum: 0 }
         totales:
           type: [object, 'null']
-          description: Nulo para valor_final; solo se suman aportes acumulativos de la misma unidad.
+          description: Nulo para valor_final. Si falta una magnitud en todas las filas, su total es nulo.
           properties:
-            programado: { type: number }
-            declarado: { type: number }
-            verificado: { type: number }
+            programado: { type: [number, 'null'] }
+            declarado: { type: [number, 'null'] }
+            verificado: { type: [number, 'null'] }
             cumplimiento: { type: [number, 'null'] }
         resultados:
           type: [array, 'null']
@@ -1886,6 +2938,7 @@ components:
       type: object
       required: [poaId, productoId, producto, actividadId, actividad, responsable, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion]
       properties:
+        estado: { $ref: '#/components/schemas/EstadoResultadoPoa' }
         poaId: { type: string, format: uuid }
         productoId: { type: string, format: uuid }
         producto: { type: string }
@@ -2143,7 +3196,14 @@ components:
         involucrados:
           type: array
           description: Personas con acceso activo de Involucrado que se pueden proponer
-          items: { type: object, required: [emisor, sujeto], properties: { emisor: { type: string }, sujeto: { type: string } } }
+          items:
+            type: object
+            required: [emisor, sujeto]
+            properties:
+              emisor: { type: string }
+              sujeto: { type: string }
+              nombre: { type: [string, 'null'] }
+              dependenciaId: { type: [string, 'null'], format: uuid }
         plan:
           type: object
           required: [id, anio, estado, inicio, fin, dependenciaId, presupuestoReferencia, revision]
@@ -2313,6 +3373,649 @@ components:
             revision: { type: integer, minimum: 1 }
             puntuacion: { type: integer, minimum: 1, maximum: 25 }
             nivel: { type: string, enum: [bajo, medio, alto] }
+    RevisionInstitucional:
+      type: object
+      required: [id, revision]
+      properties:
+        id: { type: string, format: uuid }
+        revision: { type: integer, format: int64, minimum: 0 }
+    SuscripcionInstitucional:
+      allOf:
+        - $ref: '#/components/schemas/RevisionInstitucional'
+        - type: object
+          required: [activa, pei, poa, suspendida, zona]
+          properties:
+            activa: { type: boolean }
+            pei: { type: boolean }
+            poa: { type: boolean }
+            suspendida: { type: boolean }
+            zona: { type: string, minLength: 1, maxLength: 100, examples: [America/Santo_Domingo] }
+            desde: { type: [string, 'null'], format: date, description: Fecha inicial inclusiva o sin límite }
+            hasta: { type: [string, 'null'], format: date, description: Fecha final inclusiva o sin límite }
+    ConfiguracionInstitucional:
+      allOf:
+        - $ref: '#/components/schemas/SuscripcionInstitucional'
+        - type: object
+          required: [motivo]
+          properties:
+            motivo: { type: string, minLength: 1, maxLength: 1000 }
+    RegistroInstitucional:
+      allOf:
+        - $ref: '#/components/schemas/SuscripcionInstitucional'
+        - type: object
+          required: [nombre, motivo, vigente]
+          properties:
+            nombre: { type: string }
+            motivo: { type: [string, 'null'] }
+            vigente: { type: boolean }
+    CatalogoInstitucionalVigente:
+      type: object
+      required: [tipo, codigo, nombre, valor]
+      properties:
+        tipo: { type: string, enum: [unidad, insumo, parametro] }
+        codigo: { type: string, minLength: 1, maxLength: 80 }
+        nombre: { type: string, minLength: 1, maxLength: 250 }
+        valor: { type: [string, 'null'], maxLength: 500, description: Obligatorio solo para parámetros }
+    ValorCatalogoInstitucional:
+      allOf:
+        - $ref: '#/components/schemas/CatalogoInstitucionalVigente'
+        - type: object
+          required: [activo, revision]
+          properties:
+            activo: { type: boolean }
+            revision: { type: integer, format: int64, minimum: 0 }
+    PropuestaCatalogoInstitucional:
+      description: Las altas requieren revisión cero, valor activo y un código nuevo en minúsculas.
+      allOf:
+        - $ref: '#/components/schemas/ValorCatalogoInstitucional'
+        - type: object
+          required: [motivo]
+          properties:
+            motivo: { type: string, minLength: 1, maxLength: 1000 }
+    ConsultaCatalogoInstitucional:
+      type: object
+      required: [comentario]
+      properties:
+        comentario: { type: string, minLength: 1, maxLength: 1000 }
+    DecisionCatalogoInstitucional:
+      allOf:
+        - $ref: '#/components/schemas/ConsultaCatalogoInstitucional'
+        - type: object
+          required: [aprobar]
+          properties:
+            aprobar: { type: boolean }
+    EstadoCatalogoInstitucional:
+      type: object
+      required: [id, estado]
+      properties:
+        id: { type: string, format: uuid }
+        estado: { type: string, enum: [pendiente, consultada, aprobada, rechazada] }
+    HistoriaCatalogoInstitucional:
+      allOf:
+        - $ref: '#/components/schemas/CatalogoInstitucionalVigente'
+        - $ref: '#/components/schemas/EstadoCatalogoInstitucional'
+        - type: object
+          required: [activo, anterior, motivo, solicitante, creadaEn, consulta, consultor, consultadaEn, decision, decisor, decididaEn]
+          properties:
+            activo: { type: boolean }
+            anterior:
+              type: [object, 'null']
+              required: [nombre, activo, valor, revision]
+              properties:
+                nombre: { type: string }
+                activo: { type: boolean }
+                valor: { type: [string, 'null'] }
+                revision: { type: integer, format: int64 }
+            motivo: { type: string }
+            solicitante: { type: string }
+            creadaEn: { type: string, format: date-time }
+            consulta: { type: [string, 'null'] }
+            consultor: { type: [string, 'null'] }
+            consultadaEn: { type: [string, 'null'], format: date-time }
+            decision: { type: [string, 'null'] }
+            decisor: { type: [string, 'null'] }
+            decididaEn: { type: [string, 'null'], format: date-time }
+    PersonaDirectorio:
+      type: object
+      required: [emisor, sujeto, nombre, cargo, dependenciaId, dependencia, centroCosto, nivel, encargado, activo]
+      properties:
+        emisor: { type: string }
+        sujeto: { type: string }
+        nombre: { type: string }
+        cargo: { type: string }
+        dependenciaId: { type: string, format: uuid }
+        dependencia: { type: string }
+        centroCosto: { type: [string, 'null'] }
+        nivel: { type: [integer, 'null'], minimum: 0 }
+        encargado: { type: boolean }
+        activo: { type: boolean, description: La persona y su unidad laboral están activas }
+    PerfilAcceso:
+      type: object
+      properties:
+        rol: { type: [string, 'null'] }
+        dependenciaId: { type: [string, 'null'], format: uuid }
+        permisoPei: { type: [boolean, 'null'] }
+        permisoPoa: { type: [boolean, 'null'] }
+        soloLectura: { type: [boolean, 'null'] }
+        responsabilidad: { type: [string, 'null'], maxLength: 500 }
+    MiembroAdministrable:
+      allOf:
+        - $ref: '#/components/schemas/PerfilAcceso'
+        - type: object
+          required: [emisor, sujeto, rol, activa, nombre, cargo, dependenciaLaboralId, vinculoVigente]
+          properties:
+            emisor: { type: string }
+            sujeto: { type: string }
+            nombre: { type: [string, 'null'] }
+            cargo: { type: [string, 'null'] }
+            activa: { type: boolean }
+            dependenciaLaboralId: { type: [string, 'null'], format: uuid }
+            vinculoVigente: { type: boolean }
+    ObjetivoAcceso:
+      type: object
+      required: [objetivoEmisor, objetivoSujeto, motivo, operacion]
+      properties:
+        objetivoEmisor: { type: string, minLength: 1, maxLength: 500 }
+        objetivoSujeto: { type: string, minLength: 1, maxLength: 500 }
+        motivo: { type: string, minLength: 1, maxLength: 1000 }
+        operacion: { type: string, enum: [asignar, modificar, deshabilitar, reactivar] }
+    NuevaSolicitudAcceso:
+      allOf:
+        - $ref: '#/components/schemas/ObjetivoAcceso'
+        - oneOf:
+            - type: object
+              properties:
+                operacion: { enum: [asignar, modificar] }
+                rol:
+                  type: string
+                  enum: [AdministradorInstitucional, DirectorPlanificacion, AnalistaPlanificacion, ResponsableArea, DirectorArea, Auditor, MaximaAutoridad, Involucrado]
+                dependenciaId: { type: [string, 'null'], format: uuid, description: Obligatoria y activa exclusivamente para los roles de área }
+                permisoPei: { type: boolean }
+                permisoPoa: { type: boolean }
+                soloLectura: { type: boolean }
+                responsabilidad: { type: string, minLength: 1, maxLength: 500 }
+              required: [rol, permisoPei, permisoPoa, soloLectura, responsabilidad]
+              description: Los roles de área y el Involucrado requieren POA. El Involucrado no admite PEI. Auditor exige solo lectura.
+            - type: object
+              properties:
+                operacion: { enum: [deshabilitar, reactivar] }
+                rol: { type: 'null' }
+                dependenciaId: { type: 'null' }
+                permisoPei: { type: 'null' }
+                permisoPoa: { type: 'null' }
+                soloLectura: { type: 'null' }
+                responsabilidad: { type: 'null' }
+    SolicitudAcceso:
+      allOf:
+        - $ref: '#/components/schemas/ObjetivoAcceso'
+        - $ref: '#/components/schemas/PerfilAcceso'
+        - type: object
+          required: [id, solicitanteEmisor, solicitanteSujeto, estado, creadaEn, decididaEn, decisionEmisor, decisionSujeto, observacion]
+          properties:
+            id: { type: string, format: uuid }
+            solicitanteEmisor: { type: string }
+            solicitanteSujeto: { type: string }
+            nombre: { type: [string, 'null'] }
+            estado: { type: string, enum: [pendiente, aprobada, rechazada] }
+            creadaEn: { type: string, format: date-time }
+            decididaEn: { type: [string, 'null'], format: date-time }
+            decisionEmisor: { type: [string, 'null'] }
+            decisionSujeto: { type: [string, 'null'] }
+            observacion: { type: [string, 'null'] }
+            dependencia: { type: [string, 'null'] }
+            rolAnterior: { type: [string, 'null'] }
+            dependenciaAnteriorId: { type: [string, 'null'], format: uuid }
+    PropuestaCalendario:
+      type: object
+      required: [periodo, zona, feriados, limiteEntrega, inicioSolicitudes, limiteSolicitudes]
+      properties:
+        periodo:
+          type: string
+          format: date
+          description: Primer día de un trimestre natural.
+        zona:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Nombre de zona válido en PostgreSQL.
+        feriados: {type: array, items: {type: string, format: date}, maxItems: 92}
+        limiteEntrega: {type: string, format: date-time}
+        inicioSolicitudes: {type: string, format: date-time}
+        limiteSolicitudes: {type: string, format: date-time}
+    CalendarioTrimestral:
+      type: object
+      required: [id, periodo, zona, feriados, limiteEntrega, inicioSolicitudes, limiteSolicitudes, apertura, inicioCierre, aprobado]
+      properties:
+        id: {type: string, format: uuid}
+        periodo:
+          type: string
+          format: date
+          description: Primer día de un trimestre natural.
+        zona:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Nombre de zona válido en PostgreSQL.
+        feriados: {type: array, items: {type: string, format: date}, maxItems: 92}
+        limiteEntrega: {type: string, format: date-time}
+        inicioSolicitudes: {type: string, format: date-time}
+        limiteSolicitudes: {type: string, format: date-time}
+        apertura: {type: string, format: date}
+        inicioCierre: {type: string, format: date}
+        aprobado: {type: boolean}
+    DeclaracionAvancePoa:
+      type: object
+      required: [actividadId, periodo, valor, resultado]
+      properties:
+        actividadId: {type: string, format: uuid}
+        periodo:
+          type: string
+          format: date
+          description: Primer día del mes.
+        valor: {type: number, minimum: 0}
+        resultado: {type: string, minLength: 1, maxLength: 2000}
+        desviacion: {type: [string, 'null'], maxLength: 2000}
+        consecuencia: {type: [string, 'null'], maxLength: 2000}
+        accionCorrectiva: {type: [string, 'null'], maxLength: 2000}
+    AdjuntoEvidenciaPoa:
+      type: object
+      required: [ejecucionId, tipo, referencia]
+      properties:
+        ejecucionId: {type: string, format: uuid}
+        tipo: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
+        referencia: {type: string, minLength: 1, maxLength: 2048}
+        archivo:
+          type: [string, 'null']
+          contentEncoding: base64
+          description: Entre 1 byte y 5 MiB una vez decodificado. Las URL no admiten adjuntos.
+    RevisionEvidenciaPoa:
+      type: object
+      required: [estado]
+      properties:
+        estado: {type: string, enum: [observada, validada]}
+        observacion: {type: [string, 'null'], maxLength: 1000}
+    EvidenciaPoa:
+      type: object
+      required: [id, version, tipo, referencia, autorSujeto, autorEmisor, estado, observacion, registradaEn, tieneArchivo, revisiones]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer}
+        tipo: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
+        referencia: {type: string}
+        autorSujeto: {type: string}
+        autorEmisor: {type: string}
+        estado: {type: string, enum: [presentada, observada, validada]}
+        observacion: {type: [string, 'null']}
+        registradaEn: {type: string, format: date-time}
+        tieneArchivo: {type: boolean}
+        revisiones:
+          type: array
+          items:
+            type: object
+            required: [estado, observacion, emisor, sujeto, registradaEn]
+            properties:
+              estado: {type: string, enum: [observada, validada]}
+              observacion: {type: [string, 'null']}
+              emisor: {type: string}
+              sujeto: {type: string}
+              registradaEn: {type: string, format: date-time}
+    AvancePoa:
+      type: object
+      required: [id, registradaEn, emisor, sujeto, actividadId, periodo, valor, resultado, desviacion, consecuencia, accionCorrectiva, evidencias,
+        poaVersionId, productoVersionId, metaAlDeclarar]
+      properties:
+        id: {type: string, format: uuid}
+        registradaEn: {type: string, format: date-time}
+        emisor: {type: string}
+        sujeto: {type: string}
+        actividadId: {type: string, format: uuid}
+        periodo:
+          type: string
+          format: date
+          description: Primer día del mes.
+        valor: {type: number, minimum: 0}
+        resultado: {type: string, minLength: 1, maxLength: 2000}
+        desviacion: {type: [string, 'null'], maxLength: 2000}
+        consecuencia: {type: [string, 'null'], maxLength: 2000}
+        accionCorrectiva: {type: [string, 'null'], maxLength: 2000}
+        evidencias: {type: array, items: {$ref: '#/components/schemas/EvidenciaPoa'}}
+        poaVersionId: {type: [string, 'null'], format: uuid}
+        productoVersionId: {type: [string, 'null'], format: uuid}
+        metaAlDeclarar: {type: [number, 'null']}
+    OperacionCorreccionPoa:
+      type: object
+      required: [accion, detalle]
+      properties:
+        accion:
+          type: string
+          enum: [solicitar, remitir, autorizar, denegar, corregir, validar, observar]
+        detalle: {type: string, minLength: 1, maxLength: 2048}
+        expediente: {type: [string, 'null'], format: uuid}
+      if:
+        properties: {accion: {const: solicitar}}
+      then:
+        properties: {expediente: {type: 'null'}}
+      else:
+        required: [expediente]
+        properties: {expediente: {type: string, format: uuid}}
+    CorreccionPoa:
+      type: object
+      required: [expediente, paso, fecha, emisor, sujeto, accion, detalle]
+      properties:
+        expediente: {type: string, format: uuid}
+        paso: {type: integer, minimum: 1, maximum: 5}
+        fecha: {type: string, format: date-time}
+        emisor: {type: string}
+        sujeto: {type: string}
+        accion:
+          type: string
+          enum: [solicitar, remitir, autorizar, denegar, corregir, validar, observar]
+        detalle: {type: string}
+    SolicitudRegularizacionPoa:
+      type: object
+      required: [cierreId, evidenciaId, periodoResolucion, decision, motivo]
+      properties:
+        cierreId: {type: string, format: uuid}
+        evidenciaId: {type: string, format: uuid}
+        periodoResolucion:
+          type: string
+          format: date
+          description: Primer día del mes.
+        decision: {type: string, enum: [validada, rechazada]}
+        motivo: {type: string, minLength: 1, maxLength: 1000}
+    RegularizacionPoa:
+      type: object
+      required: [id, registradaEn, cierreId, evidenciaId, periodoResolucion, decision, motivo, emisor, sujeto, periodoOrigen, periodoCierre, diferenciaValor,
+        verificadoOriginal, verificadoRegularizado]
+      properties:
+        id: {type: string, format: uuid}
+        registradaEn: {type: string, format: date-time}
+        cierreId: {type: string, format: uuid}
+        evidenciaId: {type: string, format: uuid}
+        periodoResolucion:
+          type: string
+          format: date
+          description: Primer día del mes.
+        decision: {type: string, enum: [validada, rechazada]}
+        motivo: {type: string, minLength: 1, maxLength: 1000}
+        emisor: {type: string}
+        sujeto: {type: string}
+        periodoOrigen: {type: string, format: date}
+        periodoCierre: {type: string, format: date}
+        diferenciaValor: {type: number}
+        verificadoOriginal: {type: number}
+        verificadoRegularizado: {type: number}
+    ActividadCierrePoa:
+      type: object
+      required: [actividadId, unidad, programado, declarado, verificado, pendientes]
+      properties:
+        actividadId: {type: string, format: uuid}
+        unidad: {type: string}
+        regla: {type: [string, 'null']}
+        programado: {type: [number, 'null']}
+        declarado: {type: [number, 'null']}
+        verificado: {type: [number, 'null']}
+        cumplimientoVerificado: {type: [number, 'null']}
+        cumplimientoDeclarado: {type: [number, 'null']}
+        nombreActividad: {type: string}
+        areaId: {type: string, format: uuid}
+        responsable: {type: [string, 'null']}
+        accionCorrectiva: {type: [string, 'null']}
+        pendientes: {type: integer}
+        detallePendiente:
+          type: array
+          items:
+            type: object
+            required: [ejecucionId, periodo, valor, evidencias]
+            properties:
+              ejecucionId: {type: string, format: uuid}
+              periodo: {type: string, format: date}
+              valor: {type: number}
+              evidencias: {type: [array, 'null'], items: {type: string, format: uuid}}
+        poaVersionId: {type: string, format: uuid}
+        productoVersionId: {type: string, format: uuid}
+        semaforo: {type: string, enum: [verde, amarillo, rojo, no_aplica]}
+        sinReporte: {type: boolean}
+    ResultadoTrimestralPoa:
+      type: object
+      required: [periodo, fin, actividades]
+      properties:
+        periodo: {type: string, format: date}
+        fin: {type: string, format: date}
+        actividades: {type: array, items: {$ref: '#/components/schemas/ActividadCierrePoa'}}
+    CierreTrimestralPoa:
+      type: object
+      required: [id, periodo, resultado, registradoEn]
+      properties:
+        id: {type: string, format: uuid}
+        periodo: {type: string, format: date}
+        resultado: {$ref: '#/components/schemas/ResultadoTrimestralPoa'}
+        registradoEn: {type: string, format: date-time}
+    CierreAnualPoa:
+      type: object
+      required: [anio, trimestres]
+      properties:
+        anio: {type: integer}
+        actividadesAnuales:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [actividadId, unidad, regla, programado, declarado, verificado, cumplimientoVerificado, cumplimientoDeclarado]
+            properties:
+              actividadId: {type: string, format: uuid}
+              unidad: {type: string}
+              regla: {type: [string, 'null']}
+              programado: {type: [number, 'null']}
+              declarado: {type: [number, 'null']}
+              verificado: {type: [number, 'null']}
+              cumplimientoVerificado: {type: [number, 'null']}
+              cumplimientoDeclarado: {type: [number, 'null']}
+        trimestres:
+          type: array
+          items:
+            type: object
+            required: [id, periodo, resultado]
+            properties:
+              id: {type: string, format: uuid}
+              periodo: {type: string, format: date}
+              resultado: {$ref: '#/components/schemas/ResultadoTrimestralPoa'}
+          minItems: 4
+          maxItems: 4
+        reprogramacionesAlConsolidar:
+          type: array
+          items:
+            type: object
+            required: [id, actividadId, versionOrigen, origen, destino, original, cantidad, estado]
+            properties:
+              id: {type: string, format: uuid}
+              actividadId: {type: string, format: uuid}
+              versionOrigen: {type: string, format: uuid}
+              origen: {type: string, format: date}
+              destino: {type: string, format: date}
+              original: {type: number}
+              cantidad: {type: number}
+              estado: {type: string}
+        regularizacionesAlConsolidar:
+          type: array
+          items:
+            type: object
+            required: [id, institucion_id, cierre_id, evidencia_id, periodo_resolucion, decision, motivo, emisor, sujeto, registrada_en]
+            properties:
+              id: {type: string, format: uuid}
+              institucion_id: {type: string, format: uuid}
+              cierre_id: {type: string, format: uuid}
+              evidencia_id: {type: string, format: uuid}
+              periodo_resolucion: {type: string, format: date}
+              decision: {type: string, enum: [validada, rechazada]}
+              motivo: {type: string}
+              emisor: {type: string}
+              sujeto: {type: string}
+              registrada_en: {type: string, format: date-time}
+    EjecucionPoa:
+      type: object
+      required: [avances, cierres, regularizaciones]
+      properties:
+        avances: {type: array, items: {$ref: '#/components/schemas/AvancePoa'}}
+        cierres: {type: array, items: {$ref: '#/components/schemas/CierreTrimestralPoa'}}
+        regularizaciones: {type: array, items: {$ref: '#/components/schemas/RegularizacionPoa'}}
+    PendienteCierrePoa:
+      type: object
+      required: [poaId, cierreId, trimestreOrigen, anio, ejecucionId, periodoOrigen, declaracion, evidenciaId, tipo, referencia, presentadaEn, cerradaEn,
+        producto, actividad, observacion, version, responsableRevision, estadoAlCierre, aportanteAlCierre]
+      properties:
+        poaId: {type: string, format: uuid}
+        cierreId: {type: string, format: uuid}
+        trimestreOrigen: {type: string, format: date}
+        anio: {type: integer}
+        ejecucionId: {type: string, format: uuid}
+        periodoOrigen: {type: string, format: date}
+        declaracion: {type: string}
+        evidenciaId: {type: string, format: uuid}
+        tipo: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
+        referencia: {type: string}
+        presentadaEn: {type: string, format: date-time}
+        cerradaEn: {type: string, format: date-time}
+        producto: {type: string}
+        actividad: {type: string}
+        observacion: {type: [string, 'null']}
+        version: {type: integer}
+        responsableRevision: {type: string}
+        estadoAlCierre: {type: string, enum: [presentada, observada, validada]}
+        aportanteAlCierre: {type: [string, 'null']}
+    DecisionRegistradaPoa:
+      type: object
+      required: [estado, motivo, fecha, emisor, sujeto]
+      properties:
+        estado: {type: string}
+        motivo: {type: string}
+        emisor: {type: string}
+        sujeto: {type: string}
+        fecha: {type: string, format: date-time}
+        versionPoa: {type: string, format: uuid}
+        versionProducto: {type: string, format: uuid}
+    SolicitudReprogramacionPoa:
+      type: object
+      required: [actividadId, origen, destino, cantidad, motivo]
+      properties:
+        actividadId: {type: string, format: uuid}
+        origen:
+          type: string
+          format: date
+          description: Primer día del mes.
+        destino:
+          type: string
+          format: date
+          description: Primer día del mes.
+        cantidad: {type: number, exclusiveMinimum: 0, multipleOf: 0.0001}
+        motivo: {type: string, minLength: 1, maxLength: 1000}
+    ReprogramacionPoa:
+      type: object
+      required: [id, poa_id, producto_id, version_base, decisiones, emisor, sujeto, fecha, actividad_id, origen, destino, cantidad, motivo, original,
+        reconocido, reservado, propia, estado]
+      properties:
+        id: {type: string, format: uuid}
+        poa_id: {type: string, format: uuid}
+        producto_id: {type: string, format: uuid}
+        version_base: {type: string, format: uuid}
+        decisiones: {type: array, items: {$ref: '#/components/schemas/DecisionRegistradaPoa'}}
+        emisor: {type: string}
+        sujeto: {type: string}
+        fecha: {type: string, format: date-time}
+        actividad_id: {type: string, format: uuid}
+        origen:
+          type: string
+          format: date
+          description: Primer día del mes.
+        destino:
+          type: string
+          format: date
+          description: Primer día del mes.
+        cantidad: {type: number, exclusiveMinimum: 0, multipleOf: 0.0001}
+        motivo: {type: string, minLength: 1, maxLength: 1000}
+        original: {type: number}
+        reconocido: {type: number}
+        reservado: {type: number}
+        propia: {type: boolean}
+        estado:
+          type: string
+          enum: [solicitada, remitida, aprobada, rechazada, aplicada, retirada]
+    DecisionReprogramacionPoa:
+      type: object
+      required: [accion, motivo]
+      properties:
+        accion: {type: string, enum: [remitir, aprobar, rechazar, retirar, aplicar]}
+        motivo: {type: string, minLength: 1, maxLength: 1000}
+    SolicitudContinuidadPoa:
+      type: object
+      required: [productoId, periodo, ejecucion, completadas, pendientes, metas, evidencias, motivo, respaldo]
+      properties:
+        productoId: {type: string, format: uuid}
+        periodo:
+          type: string
+          format: date
+          description: Primer día de un trimestre natural.
+        ejecucion: {type: string, minLength: 1, maxLength: 2000}
+        completadas: {type: string, minLength: 1, maxLength: 2000}
+        pendientes: {type: string, minLength: 1, maxLength: 2000}
+        metas: {type: string, minLength: 1, maxLength: 2000}
+        evidencias: {type: string, minLength: 1, maxLength: 2000}
+        motivo: {type: string, minLength: 1, maxLength: 2000}
+        respaldo: {type: string, minLength: 1, maxLength: 2000}
+    ContinuidadPoa:
+      type: object
+      required: [id, poa_id, producto_id, version_base, decisiones, emisor, sujeto, fecha, anio_destino, solicitud, estado, poa_destino, producto_destino,
+        producto]
+      properties:
+        id: {type: string, format: uuid}
+        poa_id: {type: string, format: uuid}
+        producto_id: {type: string, format: uuid}
+        version_base: {type: string, format: uuid}
+        decisiones: {type: array, items: {$ref: '#/components/schemas/DecisionRegistradaPoa'}}
+        emisor: {type: string}
+        sujeto: {type: string}
+        fecha: {type: string, format: date-time}
+        anio_destino: {type: integer}
+        solicitud: {$ref: '#/components/schemas/SolicitudContinuidadPoa'}
+        estado: {type: string, enum: [solicitada, autorizada, rechazada, retirada, vinculada]}
+        poa_destino: {type: [string, 'null'], format: uuid}
+        producto_destino: {type: [string, 'null'], format: uuid}
+        producto: {type: string}
+    DecisionContinuidadPoa:
+      type: object
+      required: [accion, motivo]
+      properties:
+        accion: {type: string, enum: [autorizar, rechazar, retirar, vincular]}
+        motivo: {type: string, minLength: 1, maxLength: 2000}
+        productoDestino: {type: [string, 'null'], format: uuid}
+      if:
+        properties: {accion: {const: vincular}}
+      then:
+        required: [productoDestino]
+        properties: {productoDestino: {type: string, format: uuid}}
+      else:
+        properties: {productoDestino: {type: 'null'}}
+    FilaExcelPei:
+      type: object
+      required: [fila, eje, codigo, nombre, resultado, indicador, linea]
+      properties:
+        fila: { type: integer }
+        eje: { type: string }
+        codigo: { type: string }
+        nombre: { type: string }
+        resultado: { type: string }
+        indicador: { type: string }
+        linea: { type: string }
+    RevisionExcelPei:
+      type: object
+      required: [id, revision, confirmada]
+      properties:
+        id: { type: string, format: uuid }
+        confirmada: { type: boolean }
+        revision:
+          type: object
+          properties:
+            objetivos: { type: array, items: { $ref: '#/components/schemas/FilaExcelPei' } }
+            incidencias: { type: array, items: { type: object, properties: { fila: { type: integer }, campo: { type: string }, causa: { type: string } } } }
     Identidad:
       type: object
       required: [emisor, sujeto]
@@ -2330,6 +4033,8 @@ components:
           enum: [SuperAdministrador, AdministradorInstitucional, DirectorPlanificacion, AnalistaPlanificacion, ResponsableArea, DirectorArea, Auditor, MaximaAutoridad, ComiteEstrategico, Planificador, Involucrado]
           description: Planificador es el alias histórico de AnalistaPlanificacion.
         dependenciaId: { type: [string, 'null'], format: uuid }
+        soloLectura: { type: boolean }
+        responsabilidad: { type: [string, 'null'] }
         modulos:
           type: object
           required: [pei, poa]

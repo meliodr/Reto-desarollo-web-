@@ -6,13 +6,14 @@ from f0_smoke import AREA_1
 
 
 def comprobar_semaforo(api):
-    assert os.environ.get('SISPLAN_CI_INTERNA')=='1'
+    assert os.environ.get('SISPLAN_CI_DESECHABLE')=='1'
     poa,_=api('04','/poas',201,'POST',dict(anio=2004,dependenciaId=AREA_1))
     path='/poas/'+poa['id']; plan,h=api('04',path+'/programacion',200)
     responsable=next(r for r in plan['responsables'] if r['sujeto']==api('05','/sesion',200)[0]['actor']['sujeto'])
     producto,h=api('04',path+'/productos',201,'POST',dict(nombre='Umbrales de evaluación'),h['ETag'])
     # Primer trimestre: (meta, verificado, porcentaje oficial, semáforo).
     casos=[(40,36,90,'verde'),(100,110,110,'verde'),(100,70,70,'amarillo'),(100,69,69,'rojo'),(100,0,0,'rojo'),(100,None,0,'rojo'),(0,None,None,'no_aplica'),(None,None,None,'no_aplica')]
+    casos.extend([(100,69.996,69.996,'rojo'),(100,89.996,89.996,'amarillo')])
     ids=[]
     for i,(meta,_,_,_) in enumerate(casos):
         aid=str(uuid4());ids.append(aid)
@@ -36,11 +37,16 @@ INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado
 INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,registrada_en) VALUES(:'ev',:'ejec',1,'acta','Acta de medición','2004-03-16'); COMMIT;""",text=True,env={**os.environ,'PGPASSWORD':os.environ['SISPLAN_DB_PASSWORD']},check=True)
         api('06',path+'/ejecucion/evidencias/'+ev+'/revision',200,'POST',dict(estado='validada'))
     corte=path+'/ejecucion/cierres?periodo=2004-01-01'
-    rojos=api('03',corte,422,'POST',{})[0]['pendientes'];assert {r['id'] for r in rojos}==set(ids[3:6])
-    acciones={aid:'Verificar los casos sin completar' for aid in ids[3:6]}
+    acciones={aid:'Verificar los casos sin completar' for aid,caso in zip(ids,casos) if caso[3]=='rojo'}
+    rojos=api('03',corte,422,'POST',{})[0]['pendientes'];assert {r['id'] for r in rojos}==set(acciones)
     api('03',corte,422,'POST',{**acciones,ids[0]:'Acción extra'})
     cierre=api('03',corte,201,'POST',acciones)[0]; filas={a['actividadId']:a for a in cierre['resultado']['actividades']}
+    informe=api('07','/poas/informe?anio=2004&trimestre=1',200)[0]
+    resultados={r['actividadId']:r for r in informe['areas'][0]['grupos'][0]['resultados']}
+    totales=informe['institucion']['grupos'][0]['totales']
+    assert totales['declarado']==totales['verificado']==444.992 and totales['programado']==740,totales
     for aid,(meta,valor,porcentaje,color) in zip(ids,casos):
+        assert (resultados[aid]['cumplimiento'],resultados[aid]['semaforo'])==(porcentaje,color),resultados[aid]
         f=filas[aid];assert (f['programado'],f['declarado'],f['cumplimientoVerificado'],f['semaforo'])==(meta,valor,porcentaje,color),f
         assert f['areaId']==str(AREA_1) and f['responsable']==responsable['sujeto']
         assert f['sinReporte']==(valor is None and meta==100) and f['accionCorrectiva']==acciones.get(aid)

@@ -39,7 +39,7 @@ def comprobar(api):
     publicada=oficial['composiciones'][0]; assert (publicada['versionId'],publicada['poaVersion'],publicada['estado'])==(version,1,'publicada')
     api('03',path+'/ejecucion/cierres?periodo=2001-01-01',422,'POST',{})
     import os, subprocess
-    historico=os.environ.get('SISPLAN_CI_INTERNA')=='1'
+    historico=os.environ.get('SISPLAN_CI_DESECHABLE')=='1'
     if historico:
         # Datos anteriores al cierre en PostgreSQL efímero; no falsear el reloj de producción.
         eid,ev1,ev2=map(str,(uuid4(),uuid4(),uuid4()))

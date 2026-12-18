@@ -10,7 +10,19 @@
       <option value="">Año completo</option><option value="1">T1 · Enero a marzo</option><option value="2">T2 · Abril a junio</option>
       <option value="3">T3 · Julio a septiembre</option><option value="4">T4 · Octubre a diciembre</option>
     </select></div>
-  <details class="otros-filtros"><summary>Más filtros: área, producto, responsable y cumplimiento</summary>
+  <div class="field"><label for="informe-version">Versión oficial</label>
+    <select id="informe-version" name="version" [(ngModel)]="version" [disabled]="opciones()?.anio !== anio">
+      <option value="">Vigente · ejecución acumulada</option>
+      @for (numero of opciones()?.versiones ?? []; track numero) {
+        <option [value]="numero">Versión {{ numero }} · solo sus declaraciones</option>
+      }
+    </select></div>
+  <div class="field"><label for="informe-estado">Estado de verificación</label>
+    <select id="informe-estado" name="estado" [(ngModel)]="estado">
+      <option value="">Todos los estados</option>
+      @for (opcion of opcionesEstado; track opcion[0]) { <option [value]="opcion[0]">{{ opcion[1] }}</option> }
+    </select></div>
+  <details class="otros-filtros"><summary>Más filtros de área, producto, responsable y cumplimiento</summary>
   <div class="filtros-avanzados">
   <div class="field"><label for="informe-area">Área</label>
     <select id="informe-area" name="area" [(ngModel)]="area">
@@ -46,9 +58,18 @@
 @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
 @if (loading()) { <p class="estado-consulta" role="status">Consultando los resultados autorizados…</p> }
 @if (data(); as informe) {
-  <div class="contexto-informe" role="status"><strong>POA {{ informe.anio }} · {{ informe.trimestre ? 'Trimestre ' + informe.trimestre : 'Año completo' }}</strong>
+  <div class="contexto-informe" role="status"><strong>POA {{ informe.anio }} · {{ informe.trimestre ? 'Trimestre ' + informe.trimestre : 'Año completo' }}
+    @if (informe.version) { · Versión {{ informe.version }} }</strong>
     <span>{{ filas().length }} {{ filas().length === 1 ? 'actividad publicada' : 'actividades publicadas' }} en el resultado de la consulta</span></div>
-  <p class="nota-informe">Se usa la composición oficial vigente. Los cierres originales y sus regularizaciones se consultan por separado en cada expediente. Las cantidades se agrupan por unidad y regla; las metas de valor final conservan la medición del corte y no se suman.</p>
+  <p class="nota-informe">
+    @if (versionConsultada()) {
+      Solo se incluyen declaraciones vinculadas a la versión {{ versionConsultada() }} del POA y del producto correspondiente.
+    } @else {
+      Se usa la composición oficial vigente y la ejecución acumulada del período.
+    }
+    Los cierres y regularizaciones se consultan en cada expediente. Las cantidades se agrupan por unidad y regla.
+    Las metas de valor final conservan la medición del corte y no se suman.
+  </p>
   @if (!filas().length) { <section class="panel vacio"><h2>No hay resultados para estos filtros</h2>
     <p>Comprueba el año y el período, o limpia los filtros. Los productos que aún no se han publicado quedan fuera del informe.</p></section> }
   @for (area of informe.areas; track area.dependenciaId) {
@@ -62,20 +83,23 @@
             <thead><tr><th scope="col">Actividad y producto</th><th scope="col">Programado</th><th scope="col">Declarado</th><th scope="col">Verificado</th><th scope="col">Cumplimiento oficial</th><th scope="col">Resultado</th></tr></thead>
             <tbody>
               @for (r of grupo.resultados ?? []; track r.actividadId) {
-                <tr><th scope="row"><a [routerLink]="['/poas', r.poaId, 'ejecucion']">{{ r.actividad }}</a><span class="detalle">{{ r.producto }}</span>
+                <tr><th scope="row">
+                  @if (versionConsultada()) { {{ r.actividad }} }
+                  @else { <a [routerLink]="['/poas', r.poaId, 'ejecucion']">{{ r.actividad }}</a> }
+                  <span class="detalle">{{ r.producto }}</span>
                   @if (r.eje) { <span class="detalle">{{ r.eje }}</span> }
                   <span class="detalle responsable">Responsable: {{ r.responsable }}</span></th>
                   <td data-label="Programado">{{ r.programado === null ? 'Sin programación' : (r.programado | number:'1.0-4') }}</td>
                   <td data-label="Declarado">{{ r.declarado === null ? 'Sin declaración' : (r.declarado | number:'1.0-4') }}</td>
                   <td data-label="Verificado">{{ r.verificado === null ? 'Sin resultado' : (r.verificado | number:'1.0-4') }}
-                    @if (r.sinDeclaracion && r.programado !== null && r.programado > 0) { <span class="detalle">Sin declaración</span> }</td>
-                  <td data-label="Cumplimiento oficial">{{ r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-2') + ' %' }}</td>
+                    <span class="detalle">{{ estados[r.estado] }}</span></td>
+                  <td data-label="Cumplimiento oficial">{{ r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-12') + ' %' }}</td>
                   <td data-label="Resultado"><span class="resultado" [class]="'resultado ' + r.semaforo">{{ labels[r.semaforo] || r.semaforo }}</span>
                     @if (r.metaCero) { <span class="detalle">Meta explícita cero</span> }</td></tr>
               }
             </tbody>
           </table>
-          @if (grupo.totales; as total) { <p class="totales">Total en {{ grupo.unidad }}: {{ total.programado | number:'1.0-4' }} programado · {{ total.declarado | number:'1.0-4' }} declarado · {{ total.verificado | number:'1.0-4' }} verificado.</p> }
+          @if (grupo.totales; as total) { <p class="totales">Total en {{ grupo.unidad }}: {{ total.programado === null ? 'Sin programación' : (total.programado | number:'1.0-4') + ' programado' }} · {{ total.declarado === null ? 'Sin declaración' : (total.declarado | number:'1.0-4') + ' declarado' }} · {{ total.verificado === null ? 'Sin verificación' : (total.verificado | number:'1.0-4') + ' verificado' }}.</p> }
         </section>
       }
     </section>
@@ -84,7 +108,7 @@
     <section class="resumen-institucional"><h2>Consolidado de tu ámbito institucional</h2><p>Los totales corresponden a los mismos filtros y permisos del detalle.</p>
       @for (grupo of informe.institucion.grupos; track grupo.unidad + grupo.regla) {
         <div class="linea-institucional"><strong>{{ grupo.unidad }} · {{ grupo.regla === 'valor_final' ? 'Valor al corte' : 'Aportes acumulativos' }}</strong>
-          @if (grupo.totales; as total) { <span>{{ total.programado | number:'1.0-4' }} programado · {{ total.declarado | number:'1.0-4' }} declarado · {{ total.verificado | number:'1.0-4' }} verificado</span> }
+          @if (grupo.totales; as total) { <span>{{ total.programado === null ? 'Sin programación' : (total.programado | number:'1.0-4') + ' programado' }} · {{ total.declarado === null ? 'Sin declaración' : (total.declarado | number:'1.0-4') + ' declarado' }} · {{ total.verificado === null ? 'Sin verificación' : (total.verificado | number:'1.0-4') + ' verificado' }}</span> }
           @else { <span>{{ grupo.actividades }} metas de valor final · Sin suma consolidada</span> }
         </div>
       }

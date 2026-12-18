@@ -78,6 +78,12 @@ describe('Contexto institucional', () => {
     expect(session.canAudit()).toBe(false);
   });
 
+  it('conserva la consulta y oculta la formulación para una membresía de solo lectura', () => {
+    session.active.set({ ...a, soloLectura: true });
+    expect([session.pei(), session.poa()]).toEqual([true, true]);
+    expect([session.canPlan(), session.canFormulatePoa()]).toEqual([false, false]);
+  });
+
   it('no ofrece expedientes PEI ni POA a las funciones administrativas (RF-050)', () => {
     for (const rol of ['SuperAdministrador', 'AdministradorInstitucional']) {
       session.active.set({ ...a, rol });

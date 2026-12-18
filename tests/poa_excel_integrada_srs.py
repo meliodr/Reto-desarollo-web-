@@ -7,20 +7,20 @@ from xml.sax.saxutils import escape
 from zipfile import ZipFile
 from pathlib import Path
 import yaml
-from jsonschema import Draft202012Validator, RefResolver
+from jsonschema import Draft202012Validator
 
 from f0_smoke import A, AREA_1, B
 
 
-def matriz(anio, eje):
+def matriz(anio, eje, involucrados=''):
     """Libro mínimo de ensayo, sin adjuntos del usuario ni fórmulas externas."""
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     def row(n, cells):
         return f'<row r="{n}">' + ''.join(f'<c r="{c}{n}" t="inlineStr"><is><t>{escape(v)}</t></is></c>' for c, v in cells.items()) + '</row>'
-    filas = [row(3, {'C': 'Institución de ensayo'}), row(5, {'C': str(anio)}), row(7, {'B': 'Área de ensayo'}),
+    filas = [row(3, {'C': 'Instituto Horizonte'}), row(5, {'C': str(anio)}), row(7, {'B': 'Planificación'}),
              row(9, {'C': 'Producto', 'D': 'Actividad', 'I': 'Mensual'})]
     for n, declarado in ((12, eje), (13, 'Eje 4 declarado por la matriz')):
-        filas.append(row(n, {'B': declarado, 'C': f'Producto {n}', 'D': f'Actividad {n}', 'E': 'unidad', 'H': '1', 'I': '0', 'K': '1', 'V': 'Cargo por revisar'}))
+        filas.append(row(n, {'B': declarado, 'C': f'Producto {n}', 'D': f'Actividad {n}', 'E': 'unidad', 'G': involucrados, 'H': '1', 'I': '0', 'K': '1', 'V': 'Cargo por revisar'}))
     buffer = BytesIO()
     with ZipFile(buffer, 'w') as book:
         book.writestr('xl/workbook.xml', f'<workbook xmlns="{ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Matriz POA" sheetId="1" r:id="rId1"/></sheets></workbook>')
@@ -41,7 +41,7 @@ def comprobar(api, base, token, pei, eje, objetivo):
         assert response.status == 200
         carga = json.load(response)
     contrato=yaml.safe_load((Path(__file__).resolve().parents[1]/'contracts/pei.openapi.yaml').read_text(encoding='utf-8'))
-    Draft202012Validator(contrato['components']['schemas']['RevisionExcelPoa'],resolver=RefResolver.from_schema(contrato)).validate(carga)
+    Draft202012Validator({'components': contrato['components'], '$ref': '#/components/schemas/RevisionExcelPoa'}).validate(carga)
     assert carga['estrategia']['versionId'] == pei['versionId']
     assert any(e['id'] == eje['id'] for e in carga['estrategia']['ejes'])
     assert api('04', path + '/excel', 200)[0]['estrategia'] == carga['estrategia']

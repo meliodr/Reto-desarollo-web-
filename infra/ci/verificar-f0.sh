@@ -43,8 +43,11 @@ export ConnectionStrings__SisplanMigraciones="$(cadena_migracion sisplan)"
 export ConnectionStrings__Sisplan="Host=127.0.0.1;Port=55432;Database=sisplan;Username=sisplan_app;Password=$SISPLAN_APP_DB_PASSWORD;Maximum Pool Size=1"
 
 if [[ ${SISPLAN_CI_INTERNA:-} != 1 ]]; then docker compose --profile institucional up -d --wait --wait-timeout 180; fi
+export SISPLAN_CI_DESECHABLE=1
 dotnet build backend/Sisplan.Api.csproj -c Release
 api_dll=backend/bin/Release/net10.0/Sisplan.Api.dll
+dotnet "$api_dll" --rutas > "$temporal/rutas.json"
+python3 contracts/verificar_f0.py --rutas "$temporal/rutas.json"
 dotnet "$api_dll" --migrate
 dotnet "$api_dll" --migrate
 sql sisplan < infra/postgres/fixtures-f0.sql
@@ -52,7 +55,7 @@ sql sisplan < tests/f0_db.sql
 sql sisplan < tests/administracion_acceso_rls.sql
 
 # Reproducir el ejecutable que existía antes de 0008 con su registro real de migraciones.
-git archive b8d1f4bbaa87b7814d4dab9aa2fc359872bbb1b0 backend | tar -x -C "$temporal"
+git -c core.autocrlf=false archive b8d1f4bbaa87b7814d4dab9aa2fc359872bbb1b0 backend | tar -x -C "$temporal"
 sql sisplan -c 'CREATE DATABASE sisplan_anterior'
 historica=$(cadena_migracion sisplan_anterior)
 dotnet build "$temporal/backend/Sisplan.Api.csproj" -c Release
@@ -110,7 +113,10 @@ if [[ ${SISPLAN_CI_INTERNA:-} == 1 && ${SISPLAN_CASO:-} == alineacion ]]; then
   exit 0
 fi
 python3 tests/f0_smoke.py --tokens "$tokens" --modo ambos
+sql sisplan < tests/directorio_acceso.sql
 python3 tests/acceso_aprobacion_srs.py "$tokens"
+python3 tests/instituciones_srs.py "$tokens"
+python3 tests/instituciones_interfaz.py
 capturas="${RUNNER_TEMP:-$temporal}/sisplan-f0-capturas"
 python3 tests/f0_interfaz.py --modo ambos --capturas "$capturas"
 sql sisplan -c "UPDATE sisplan.institucion SET poa_habilitado=false WHERE id='00000000-0000-4000-8000-000000000001'"

@@ -7,7 +7,13 @@ def comprobar_archivo(api, plan, actividad, matriz):
     entrega=dict(actividadId=actividad,periodo='2313-03-01',valor=1,resultado='Un caso atendido')
     api('05',ruta+'/avances',422,'POST',entrega)
     avance=api('05',ruta+'/avances',201,'POST',dict(entrega,desviacion='Faltó un insumo',consecuencia='Quedó una solicitud en espera',accionCorrectiva='Entregar el insumo pendiente'))[0]['id']
-    datos=matriz.read_bytes()
+    if matriz:
+        datos=matriz.read_bytes()
+    else:
+        # Ensayar también el tamaño máximo que anuncia la interfaz.
+        datos=b'A' * (5 * 1024 * 1024)
+        excesivo=base64.b64encode(datos+b'A').decode('ascii')
+        api('05',ruta+'/evidencias',422,'POST',dict(ejecucionId=avance,tipo='excel',referencia='Excesivo',archivo=excesivo))
     soporte=dict(ejecucionId=avance,tipo='excel',referencia='Matriz de ensayo',archivo=base64.b64encode(datos).decode('ascii'))
     api('05',ruta+'/evidencias',422,'POST',dict(soporte,tipo='url'))
     api('05',ruta+'/evidencias',422,'POST',dict(soporte,archivo=''))

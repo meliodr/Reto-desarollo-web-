@@ -152,12 +152,16 @@ it('limita las decisiones al área seleccionada y consolida solo sin trámites p
     producto:'Instalación', poaVersion:null, area:'Norte', dependenciaId:'norte'};
   http.expectOne('/api/v1/poas/multi/programacion').flush({
     plan: {anio:2026, estado:'borrador', multiArea:true, dependenciaId:'norte'},
-    composiciones:[area], productos:[], actividades:[], responsables:[], historial:[],
+    composiciones:[area], productos:[], actividades:[], responsables:[{emisor:'local',sujeto:'norte'}], historial:[],
+    areasFormulacion:[{id:'norte', nombre:'Norte', responsables:[{emisor:'local',sujeto:'norte'}]},
+      {id:'sur', nombre:'Sur', responsables:[{emisor:'local',sujeto:'sur'}]}],
     participaciones:[], involucrados:[], unidades:[], cambiosParticipacion:[], participantesVigentes:[],
   }, {headers:{ETag:'"r1"'}});
   http.expectOne('/api/v1/organizacion').flush({unidadesMedida:[], dependencias:[]});
   http.expectOne('/api/v1/poas/multi/modificaciones').flush([]);
   http.expectOne('/api/v1/poas/multi/descartes').flush([]);
+  expect(c.membersOf('sur')).toEqual([{emisor:'local',sujeto:'sur'}]);
+  expect(c.membersOf('desconocida')).toEqual([]);
   c.cambiarAreaRevision('sur');
   expect(c.allowedActions()).toEqual(['enviar']);
   c.seleccion.add('otra');

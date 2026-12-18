@@ -7,6 +7,8 @@ export interface Institucion {
   nombre: string;
   rol: string;
   dependenciaId: string | null;
+  soloLectura?: boolean;
+  responsabilidad?: string | null;
   modulos: { pei: boolean; poa: boolean };
 }
 
@@ -44,10 +46,10 @@ export class Session {
     const role = this.active()?.rol;
     return role === 'AnalistaPlanificacion' || role === 'Planificador';
   });
-  readonly canPlan = computed(() => this.pei() && this.isAnalyst());
+  readonly canPlan = computed(() => this.pei() && this.isAnalyst() && !this.active()?.soloLectura);
   readonly canFormulatePoa = computed(
     () =>
-      this.poa() &&
+      this.poa() && !this.active()?.soloLectura &&
       (this.isAnalyst() ||
         this.active()?.rol === 'DirectorPlanificacion' ||
         this.active()?.rol === 'ResponsableArea'),

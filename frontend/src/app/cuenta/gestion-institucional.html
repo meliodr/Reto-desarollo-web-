@@ -1,0 +1,327 @@
+<section class="vista" aria-labelledby="gestion-titulo">
+  <header class="vista-encabezado">
+    <div>
+      <h1 id="gestion-titulo">Gestión institucional</h1>
+      <p>
+        Los cambios de catálogo requieren consulta a Planificación y decisión del
+        Superadministrador.
+      </p>
+    </div>
+    <button
+      type="button"
+      class="button button-secondary"
+      [disabled]="ocupado()"
+      (click)="actualizar()"
+    >
+      Volver a cargar
+    </button>
+  </header>
+  @if (error()) {
+    <p class="notice notice-error" role="alert">{{ error() }}</p>
+  }
+  @if (mensaje()) {
+    <p class="notice notice-success" role="status">{{ mensaje() }}</p>
+  }
+
+  @if (registro(); as datos) {
+    <section class="glass seccion" aria-labelledby="suscripcion-titulo">
+      <h2 id="suscripcion-titulo">Institución y suscripción</h2>
+      <p>
+        {{ datos.actual.nombre }} · {{ datos.actual.vigente ? 'Vigente' : 'Sin vigencia' }} ·
+        Revisión {{ datos.actual.revision }}
+      </p>
+      @if (datos.actual.motivo) {
+        <p>Último cambio · {{ datos.actual.motivo }}</p>
+      }
+      @if (configuracion; as config) {
+        <form #alta="ngForm" (ngSubmit)="guardar(config)">
+          <fieldset [disabled]="ocupado() || !escritura">
+            <label
+              >Institución del directorio
+              <select
+                name="institucion"
+                [ngModel]="config.id"
+                (ngModelChange)="seleccionar($event)"
+              >
+                <option [value]="datos.actual.id">Editar · {{ datos.actual.nombre }}</option>
+                @for (fuente of datos.disponibles; track fuente.id) {
+                  <option [value]="fuente.id">Registrar · {{ fuente.nombre }}</option>
+                }
+              </select>
+            </label>
+            @if (!config.revision) {
+              <p>El directorio proporciona el nombre y la cuenta administradora inicial.</p>
+            }
+            <div class="controles">
+              <label
+                ><input type="checkbox" name="activa" [(ngModel)]="config.activa" /> Institución
+                habilitada</label
+              >
+              <label><input type="checkbox" name="pei" [(ngModel)]="config.pei" /> PEI</label>
+              <label><input type="checkbox" name="poa" [(ngModel)]="config.poa" /> POA</label>
+              <label
+                ><input type="checkbox" name="suspendida" [(ngModel)]="config.suspendida" />
+                Suscripción suspendida</label
+              >
+            </div>
+            <div class="campos">
+              <label>Inicio <input type="date" name="desde" [(ngModel)]="config.desde" /></label>
+              <label>Fin <input type="date" name="hasta" [(ngModel)]="config.hasta" /></label>
+              <label
+                >Zona horaria
+                <input required maxlength="100" name="zona" [(ngModel)]="config.zona" />
+              </label>
+            </div>
+            <small
+              >Las fechas incluyen ambos días. Deja en blanco cada límite que no corresponda.</small
+            >
+            @if (config.desde && config.hasta && config.desde > config.hasta) {
+              <p class="notice notice-error" role="alert">
+                El inicio debe ser anterior o igual al fin.
+              </p>
+            }
+            <label
+              >Motivo del cambio
+              <textarea
+                required
+                maxlength="1000"
+                rows="2"
+                name="motivo"
+                [(ngModel)]="config.motivo"
+              ></textarea>
+            </label>
+            <button
+              type="submit"
+              class="button button-primary"
+              [disabled]="
+                alta.invalid ||
+                !config.motivo.trim() ||
+                !!(config.desde && config.hasta && config.desde > config.hasta)
+              "
+            >
+              {{ config.revision ? 'Guardar configuración' : 'Registrar institución' }}
+            </button>
+          </fieldset>
+        </form>
+      }
+    </section>
+  }
+
+  @if (catalogo(); as datos) {
+    <section class="glass seccion" aria-labelledby="valores-titulo">
+      <h2 id="valores-titulo">Catálogos de la institución</h2>
+      <ul>
+        @for (item of datos.valores; track item.tipo + '/' + item.codigo) {
+          <li class="fila">
+            <div>
+              <strong>{{ item.nombre }}</strong>
+              @if (item.valor) {
+                · {{ item.valor }}
+              }
+              <p>
+                {{ tipos[item.tipo] }} · {{ item.codigo }} ·
+                {{ item.activo ? 'Activo' : 'Inactivo' }}
+              </p>
+            </div>
+            @if (escritura && rol === 'AdministradorInstitucional') {
+              <button
+                class="button button-secondary"
+                type="button"
+                [disabled]="ocupado()"
+                (click)="editar(item); editor.focus()"
+              >
+                Proponer cambio
+              </button>
+            }
+          </li>
+        } @empty {
+          <li>No hay valores registrados.</li>
+        }
+      </ul>
+      <div #editor tabindex="-1">
+        @if (escritura && rol === 'AdministradorInstitucional') {
+          <h3>
+            {{ propuesta.revision ? 'Modificar ' + propuesta.codigo : 'Proponer un valor nuevo' }}
+          </h3>
+          <form #form="ngForm" (ngSubmit)="proponer()">
+            <fieldset [disabled]="ocupado()">
+              <div class="campos">
+                <label
+                  >Catálogo
+                  <select
+                    name="tipo"
+                    [(ngModel)]="propuesta.tipo"
+                    [disabled]="!!propuesta.revision"
+                  >
+                    <option value="unidad">Unidad de medida</option>
+                    <option value="insumo">Insumo</option>
+                    <option value="parametro">Parámetro</option>
+                  </select>
+                </label>
+                <label
+                  >Código
+                  <input
+                    required
+                    maxlength="80"
+                    name="codigo"
+                    [readonly]="!!propuesta.revision"
+                    [pattern]="propuesta.revision ? '.*' : '[a-z0-9][a-z0-9_\\-]*'"
+                    [(ngModel)]="propuesta.codigo"
+                  />
+                </label>
+                <label
+                  >Nombre
+                  <input
+                    required
+                    maxlength="250"
+                    name="nombre"
+                    [readonly]="!propuesta.activo"
+                    [(ngModel)]="propuesta.nombre"
+                  />
+                </label>
+                @if (propuesta.tipo === 'parametro') {
+                  <label
+                    >Valor
+                    <input
+                      required
+                      maxlength="500"
+                      name="valor"
+                      [readonly]="!propuesta.activo"
+                      [(ngModel)]="propuesta.valor"
+                    />
+                  </label>
+                }
+              </div>
+              @if (propuesta.revision) {
+                <label
+                  ><input type="checkbox" name="activo" [(ngModel)]="propuesta.activo" /> Disponible
+                  para nuevas selecciones</label
+                >
+              } @else {
+                <small
+                  >Usa letras minúsculas, números, guiones o guiones bajos. Empieza el código con
+                  una letra o un número.</small
+                >
+              }
+              <label
+                >Justificación de la propuesta
+                <textarea
+                  name="motivo"
+                  required
+                  maxlength="1000"
+                  rows="2"
+                  [(ngModel)]="motivo"
+                ></textarea>
+              </label>
+              <div class="controles">
+                <button
+                  class="button button-primary"
+                  type="submit"
+                  [disabled]="form.invalid || !motivo.trim()"
+                >
+                  Enviar a consulta
+                </button>
+                @if (propuesta.revision) {
+                  <button class="button button-secondary" type="button" (click)="editar()">
+                    Cancelar cambio
+                  </button>
+                }
+              </div>
+            </fieldset>
+          </form>
+        }
+      </div>
+    </section>
+    <section class="glass seccion" aria-labelledby="historia-titulo">
+      <h2 id="historia-titulo">Propuestas e historial</h2>
+      <ul>
+        @for (item of datos.solicitudes; track item.id) {
+          <li>
+            <div class="fila">
+              <strong>{{ tipos[item.tipo] }} · {{ item.codigo }}</strong>
+              <strong>{{ item.estado }}</strong>
+            </div>
+            @if (item.anterior; as previo) {
+              <p>
+                Antes · {{ previo.nombre }}
+                @if (previo.valor) {
+                  · {{ previo.valor }}
+                }
+                · {{ previo.activo ? 'Activo' : 'Inactivo' }} · Revisión {{ previo.revision }}
+              </p>
+            }
+            <p>
+              Propuesta · {{ item.nombre }}
+              @if (item.valor) {
+                · {{ item.valor }}
+              }
+              · {{ item.activo ? 'Activo' : 'Inactivo' }}
+            </p>
+            <p>{{ item.motivo }}</p>
+            <small
+              >Solicitó {{ item.solicitante }} ·
+              {{ item.creadaEn | date: 'dd/MM/yyyy HH:mm' }}</small
+            >
+            @if (item.consulta) {
+              <p>Consulta · {{ item.consulta }}</p>
+              <small
+                >Respondió {{ item.consultor }} ·
+                {{ item.consultadaEn | date: 'dd/MM/yyyy HH:mm' }}</small
+              >
+            }
+            @if (item.decision) {
+              <p>Decisión · {{ item.decision }}</p>
+              <small
+                >Decidió {{ item.decisor }} ·
+                {{ item.decididaEn | date: 'dd/MM/yyyy HH:mm' }}</small
+              >
+            }
+            @if (
+              escritura &&
+              ((rol === 'DirectorPlanificacion' && item.estado === 'pendiente') ||
+                (rol === 'SuperAdministrador' && item.estado === 'consultada'))
+            ) {
+              <label
+                >Comentario
+                <textarea #nota="ngModel" ngModel maxlength="1000" rows="2" required></textarea>
+              </label>
+              <div class="controles">
+                @if (rol === 'DirectorPlanificacion') {
+                  <button
+                    type="button"
+                    class="button button-primary"
+                    [disabled]="ocupado() || !nota.value?.trim()"
+                    (click)="resolver(item.id, nota.value)"
+                  >
+                    Registrar consulta
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="button button-primary"
+                    [disabled]="ocupado() || !nota.value?.trim()"
+                    (click)="resolver(item.id, nota.value, true)"
+                  >
+                    Aprobar y aplicar
+                  </button>
+                  <button
+                    type="button"
+                    class="button button-secondary"
+                    [disabled]="ocupado() || !nota.value?.trim()"
+                    (click)="resolver(item.id, nota.value, false)"
+                  >
+                    Rechazar
+                  </button>
+                }
+              </div>
+            }
+          </li>
+        } @empty {
+          <li>No hay propuestas de catálogo.</li>
+        }
+      </ul>
+    </section>
+  } @else if (!error()) {
+    <p role="status">Cargando catálogos…</p>
+  }
+</section>

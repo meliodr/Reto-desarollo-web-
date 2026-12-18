@@ -44,6 +44,14 @@ export const routes: Routes = [
     loadComponent: () => import('./cuenta/accesos').then((m) => m.Accesos),
   },
   {
+    path: 'gestion-institucional',
+    title: 'Gestión institucional · SISPLAN',
+    canActivate: [allow((s) =>
+      ['SuperAdministrador', 'AdministradorInstitucional', 'DirectorPlanificacion', 'Auditor']
+        .includes(s.active()?.rol ?? ''))],
+    loadComponent: () => import('./cuenta/gestion-institucional').then((m) => m.GestionInstitucional),
+  },
+  {
     path: 'configuracion',
     title: 'Configuración · SISPLAN',
     canActivate: [allow((s) => s.active() !== null)],

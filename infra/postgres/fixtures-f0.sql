@@ -2,6 +2,11 @@
 -- Las dos instituciones empiezan con ambos módulos. QA cambia las opciones
 -- de forma explícita para ensayar las dos configuraciones autónomas.
 BEGIN;
+-- RF-004. Registro elegible en la fuente de solo lectura, aún sin alta SISPLAN.
+INSERT INTO sisplan.fuente_institucion(id,nombre,administrador_emisor,administrador_sujeto)
+VALUES ('00000000-0000-4000-8000-000000000003','Instituto Valle',
+        'http://127.0.0.1:8080/realms/sisplan','30000000-0000-4000-8000-000000000002')
+ON CONFLICT DO NOTHING;
 INSERT INTO sisplan.institucion(id,nombre) VALUES
     ('00000000-0000-4000-8000-000000000001','Instituto Horizonte'),
     ('00000000-0000-4000-8000-000000000002','Instituto Bahía')

@@ -18,10 +18,14 @@ internal static partial class PoaProgramacionEndpoints
     private const string ParticipationsSql = """
         SELECT id, actividad_id, emisor, sujeto, responsabilidad, avanzar, evidenciar, estado,
                propuesta_por, propuesta_en, decidida_por, decidida_en, dependencia_origen,
-               dependencia_origen IS DISTINCT FROM @area AND dependencia_origen IS NOT NULL,
+               dependencia_origen IS DISTINCT FROM (
+                   SELECT x.dependencia_id FROM sisplan.poa_actividad a JOIN sisplan.poa_producto x ON x.id=a.producto_id
+                   WHERE a.id=pr.actividad_id AND x.poa_id=pr.poa_id) AND dependencia_origen IS NOT NULL,
                conformidad, conformidad_por, conformidad_en, conformidad_motivo
-        FROM sisplan.poa_participacion_propuesta WHERE poa_id=@id ORDER BY propuesta_en, id;
-        SELECT emisor, sujeto FROM sisplan.involucrados_poa();
+        FROM sisplan.poa_participacion_propuesta pr WHERE poa_id=@id ORDER BY propuesta_en, id;
+        SELECT i.emisor, i.sujeto, e.nombre, e.dependencia_id
+        FROM sisplan.involucrados_poa() i JOIN sisplan.empleados_poa() e USING(emisor,sujeto)
+        ORDER BY e.nombre, i.emisor, i.sujeto;
         SELECT id, nombre FROM sisplan.unidades_activas();
         """ + ChangesSql;
 
@@ -50,14 +54,13 @@ internal static partial class PoaProgramacionEndpoints
             return error;
         if (!Editable(plan!.Estado))
             return Conflict("Los involucrados se proponen durante la formulación del POA.");
-        if (plan.MultiArea)
-            return Conflict("La tramitación de involucrados por área todavía no está disponible en este expediente.");
 
         await using var command = new NpgsqlCommand("""
             SELECT coalesce(f.estado,'borrador') FROM sisplan.poa_actividad a
             LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=a.producto_id AND f.poa_id=a.poa_id
             WHERE a.id=@actividad AND a.poa_id=@id;
-            SELECT EXISTS(SELECT FROM sisplan.involucrados_poa() WHERE emisor=@emisor AND sujeto=@sujeto);
+            SELECT EXISTS(SELECT FROM sisplan.involucrados_poa() i JOIN sisplan.empleados_poa() e USING(emisor,sujeto)
+                WHERE i.emisor=@emisor AND i.sujeto=@sujeto AND (e.dependencia_id IS NULL OR e.dependencia_id=@origen));
             SELECT EXISTS(SELECT FROM sisplan.poa_participacion_propuesta WHERE actividad_id=@actividad
                 AND emisor=@emisor AND sujeto=@sujeto AND estado<>'retirada');
             SELECT EXISTS(SELECT FROM sisplan.unidades_activas() WHERE id=@origen);
@@ -75,7 +78,7 @@ internal static partial class PoaProgramacionEndpoints
                 return Conflict("Solo se proponen involucrados en productos en borrador u observados.");
             await reader.NextResultAsync(ct); await reader.ReadAsync(ct);
             if (!reader.GetBoolean(0))
-                return FieldError("persona", "La persona no tiene acceso activo de Involucrado en esta institución.");
+                return FieldError("persona", "Verifica el acceso de Involucrado y la unidad de procedencia registrada.");
             await reader.NextResultAsync(ct); await reader.ReadAsync(ct);
             if (reader.GetBoolean(0))
                 return Conflict("La persona ya tiene una propuesta vigente en esta actividad.");
@@ -130,27 +133,32 @@ internal static partial class PoaProgramacionEndpoints
 
     // Al elevar, el Director de Área autoriza las propuestas del producto. Una persona sin acceso
     // activo bloquea la decisión en lugar de autorizarse en silencio.
-    private static async Task<IResult?> AuthorizeParticipationsAsync(Guid poa, Guid producto, NpgsqlTransaction tx, CancellationToken ct)
+    private static async Task<IResult?> ValidateParticipationsAsync(Guid poa, Guid producto, bool autorizar, NpgsqlTransaction tx, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
             SELECT EXISTS(SELECT FROM sisplan.poa_participacion_propuesta pr JOIN sisplan.poa_actividad a ON a.id=pr.actividad_id
-                WHERE pr.poa_id=@poa AND a.producto_id=@producto AND pr.estado='propuesta'
-                  AND NOT EXISTS (SELECT FROM sisplan.involucrados_poa() i WHERE i.emisor=pr.emisor AND i.sujeto=pr.sujeto))
+                WHERE pr.poa_id=@poa AND a.producto_id=@producto AND pr.estado<>'retirada'
+                  AND NOT EXISTS (SELECT FROM sisplan.involucrados_poa() i JOIN sisplan.empleados_poa() e USING(emisor,sujeto)
+                      WHERE i.emisor=pr.emisor AND i.sujeto=pr.sujeto
+                        AND (e.dependencia_id IS NULL OR e.dependencia_id=pr.dependencia_origen)
+                        AND EXISTS(SELECT FROM sisplan.unidades_activas() u WHERE u.id=pr.dependencia_origen)))
             """, tx.Connection, tx);
         cmd.Parameters.AddWithValue("poa", poa);
         cmd.Parameters.AddWithValue("producto", producto);
         if (await cmd.ExecuteScalarAsync(ct) is true)
-            return Conflict("Una persona propuesta ya no tiene acceso activo de Involucrado. Pide retirar la propuesta antes de elevar.");
+            return Conflict("Revisa el acceso y la unidad de procedencia de las personas propuestas antes de aprobar.");
         // RF-020: una persona de otra unidad requiere la conformidad de su Director antes de autorizarse.
         cmd.CommandText = """
             SELECT EXISTS(SELECT FROM sisplan.poa_participacion_propuesta pr JOIN sisplan.poa_actividad a ON a.id=pr.actividad_id
-                JOIN sisplan.poa p ON p.id=pr.poa_id
-                WHERE pr.poa_id=@poa AND a.producto_id=@producto AND pr.estado='propuesta'
+                JOIN sisplan.poa_producto p ON p.id=a.producto_id AND p.poa_id=pr.poa_id
+                WHERE pr.poa_id=@poa AND a.producto_id=@producto AND pr.estado<>'retirada'
                   AND pr.dependencia_origen IS NOT NULL AND pr.dependencia_origen IS DISTINCT FROM p.dependencia_id
                   AND pr.conformidad IS DISTINCT FROM 'conforme')
             """;
         if (await cmd.ExecuteScalarAsync(ct) is true)
             return Conflict("Falta la conformidad de la unidad de procedencia de una persona propuesta, o fue denegada.");
+        // La aprobación técnica comprueba de nuevo la vigencia, sin repetir la autorización de Área.
+        if (!autorizar) return null;
         cmd.CommandText = """
             UPDATE sisplan.poa_participacion_propuesta pr SET estado='autorizada', decidida_por=current_setting('sisplan.sujeto'),
                 decidida_en=now(), revision=pr.revision+1

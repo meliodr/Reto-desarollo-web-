@@ -1,166 +1,244 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { takeUntil } from 'rxjs';
 import { Session } from '../auth/session';
+import { BandejaService } from './bandeja';
+import { Directorio } from './directorio';
+import { rolEtiqueta } from './roles';
 
-interface Miembro {
+type Operacion = 'deshabilitar' | 'reactivar' | 'asignar' | 'modificar';
+interface Perfil {
+  rol: string | null;
+  dependenciaId: string | null;
+  permisoPei: boolean | null;
+  permisoPoa: boolean | null;
+  soloLectura: boolean | null;
+  responsabilidad: string | null;
+}
+interface Miembro extends Perfil {
   emisor: string;
   sujeto: string;
-  rol: string;
+  nombre: string | null;
+  cargo: string | null;
+  activa: boolean;
+  dependenciaLaboralId: string | null;
+  vinculoVigente: boolean;
+}
+interface Dependencia {
+  id: string;
+  nombre: string;
   activa: boolean;
 }
-interface Solicitud {
+interface Solicitud extends Perfil {
   id: string;
-  solicitanteEmisor: string;
   solicitanteSujeto: string;
   objetivoEmisor: string;
   objetivoSujeto: string;
-  operacion: 'deshabilitar' | 'reactivar';
+  nombre: string | null;
+  operacion: Operacion;
   estado: 'pendiente' | 'aprobada' | 'rechazada';
   motivo: string;
   observacion: string | null;
   creadaEn: string;
   decididaEn: string | null;
+  decisionSujeto: string | null;
+  dependencia: string | null;
+  rolAnterior: string | null;
 }
 
+const base = '/api/v1/administracion/accesos';
 @Component({
-  imports: [FormsModule],
-  template: `
-    <section class="vista" aria-labelledby="accesos-titulo">
-      <header class="vista-encabezado">
-        <div>
-          <h1 id="accesos-titulo">Accesos institucionales</h1>
-          <p>Las solicitudes no cambian el acceso hasta que las aprueba un Superadministrador.</p>
-        </div>
-      </header>
-      @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
-      @if (mensaje()) { <p class="notice notice-success" role="status">{{ mensaje() }}</p> }
-
-      @if (esAdmin()) {
-        <section class="glass seccion" aria-labelledby="solicitar-titulo">
-          <h2 id="solicitar-titulo">Solicitar un cambio</h2>
-          @if (miembros().length) {
-            <form (submit)="$event.preventDefault(); solicitar()">
-              <label for="cuenta">Cuenta de la institución</label>
-              <select id="cuenta" name="cuenta" required [(ngModel)]="objetivo">
-                <option value="">Selecciona una membresía existente</option>
-                @for (miembro of miembros(); track miembro.emisor + ':' + miembro.sujeto) {
-                  <option [value]="$index">
-                    {{ miembro.rol }} · {{ miembro.sujeto }} · {{ miembro.emisor }} · {{ miembro.activa ? 'Habilitada' : 'Deshabilitada' }}
-                  </option>
-                }
-              </select>
-              @if (objetivo && miembros()[+objetivo]; as elegida) {
-                <p>{{ elegida.sujeto }} · {{ elegida.emisor }} · {{ elegida.activa ? 'Deshabilitar' : 'Reactivar' }}</p>
-              }
-              <label for="motivo">Motivo</label>
-              <textarea id="motivo" name="motivo" required maxlength="1000" rows="3"
-                [(ngModel)]="motivo"></textarea>
-              <button class="button button-primary" type="submit" [disabled]="guardando() || !objetivo || !motivo.trim()">
-                Enviar a aprobación
-              </button>
-            </form>
-          } @else {
-            <p>No hay otras membresías institucionales que administrar.</p>
-          }
-        </section>
-      }
-
-      <section class="glass seccion" aria-labelledby="solicitudes-titulo">
-        <h2 id="solicitudes-titulo">{{ esSuperadmin() ? 'Solicitudes para decidir' : 'Solicitudes enviadas' }}</h2>
-        @if (cargando()) { <p role="status">Cargando solicitudes…</p> }
-        @else if (!solicitudes().length) { <p>No hay solicitudes de acceso.</p> }
-        @else {
-          <ul class="lista-solicitudes">
-            @for (item of solicitudes(); track item.id) {
-              <li>
-                <div>
-                  <strong>{{ item.operacion === 'deshabilitar' ? 'Deshabilitar' : 'Reactivar' }} · {{ item.objetivoSujeto }}</strong>
-                  <p>{{ item.motivo }}</p>
-                  <small>Solicitó {{ item.solicitanteSujeto }} · {{ item.estado }}</small>
-                  @if (item.observacion) { <p>Observación: {{ item.observacion }}</p> }
-                </div>
-                @if (esSuperadmin() && item.estado === 'pendiente') {
-                  <div class="decision">
-                    <label [for]="'obs-' + item.id">Observación de la decisión</label>
-                    <input [id]="'obs-' + item.id" #obs maxlength="1000" />
-                    <button class="button button-primary" type="button" [disabled]="guardando()"
-                      (click)="decidir(item.id, true, obs.value)">Aprobar y aplicar</button>
-                    <button class="button button-secondary" type="button" [disabled]="guardando()"
-                      (click)="decidir(item.id, false, obs.value)">Rechazar</button>
-                  </div>
-                }
-              </li>
-            }
-          </ul>
-        }
-      </section>
-    </section>
-  `,
+  imports: [FormsModule, DatePipe, Directorio],
+  templateUrl: './accesos.html',
   styles: `
     :host, .vista, .seccion, form, .decision { min-width: 0; overflow-wrap: anywhere; }
-    form, .decision { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; max-width: 42rem; }
-    select, textarea, input { min-width: 0; width: 100%; }
+    form, .decision, fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; max-width: 42rem; }
+    select, textarea, input:not([type=checkbox]) { min-width: 0; width: 100%; }
+    fieldset { border: 1px solid var(--line); border-radius: .8rem; padding: 1rem; margin: 0; min-width: 0; }
+    fieldset legend { font-weight: 600; }
     form { margin-top: 1rem; }
+    .permisos, .paginacion { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    .permisos label { display: flex; gap: .35rem; align-items: center; }
+    .permisos input { width: auto; }
     .lista-solicitudes { list-style: none; margin: 0; padding: 0; }
-    .lista-solicitudes li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .8fr); gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line, rgba(255,255,255,.14)); }
+    .lista-solicitudes li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .8fr); gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); }
     .lista-solicitudes p { margin: .45rem 0; }
+    small { display: block; color: var(--muted); }
     @media (max-width: 700px) { .lista-solicitudes li { grid-template-columns: 1fr; } }
   `,
 })
 export class Accesos {
   private readonly http = inject(HttpClient);
   private readonly session = inject(Session);
-  readonly esAdmin = signal(this.session.active()?.rol === 'AdministradorInstitucional');
-  readonly esSuperadmin = signal(this.session.active()?.rol === 'SuperAdministrador');
+  private readonly bandeja = inject(BandejaService);
+  readonly esAdmin = computed(() => this.session.active()?.rol === 'AdministradorInstitucional');
+  readonly esSuperadmin = computed(() => this.session.active()?.rol === 'SuperAdministrador');
+  readonly puedeEscribir = computed(() => !this.session.active()?.soloLectura);
   readonly miembros = signal<Miembro[]>([]);
+  readonly dependencias = signal<Dependencia[]>([]);
   readonly solicitudes = signal<Solicitud[]>([]);
-  objetivo = '';
-  motivo = '';
+  readonly pagina = signal(1);
+  readonly hayMas = signal(false);
   readonly cargando = signal(true);
   readonly guardando = signal(false);
   readonly error = signal('');
   readonly mensaje = signal('');
+  readonly rolEtiqueta = rolEtiqueta;
+  readonly roles = ['AdministradorInstitucional', 'DirectorPlanificacion', 'AnalistaPlanificacion',
+    'ResponsableArea', 'DirectorArea', 'Auditor', 'MaximaAutoridad', 'Involucrado'];
+  readonly acciones = {
+    asignar: 'Asignar acceso', modificar: 'Modificar perfil',
+    deshabilitar: 'Deshabilitar', reactivar: 'Reactivar',
+  };
+  objetivo = '';
+  motivo = '';
+  operacion: Operacion | '' = '';
+  rol = '';
+  dependenciaId = '';
+  permisoPei = true;
+  permisoPoa = true;
+  soloLectura = false;
+  responsabilidad = '';
 
   constructor() {
-    if (this.esAdmin()) {
-      this.http.get<Miembro[]>('/api/v1/administracion/accesos/miembros').subscribe({
-        next: (items) => this.miembros.set(items), error: () => this.error.set('No se pudieron cargar las membresías de esta institución.'),
-      });
-    }
-    this.cargarSolicitudes();
+    effect((cleanup) => {
+      this.objetivo = this.motivo = '';
+      this.mensaje.set('');
+      this.error.set('');
+      this.guardando.set(false);
+      this.miembros.set([]);
+      this.dependencias.set([]);
+      this.solicitudes.set([]);
+      this.pagina.set(1);
+      this.hayMas.set(false);
+      if (!this.session.active() || !(this.esAdmin() || this.esSuperadmin())) return;
+      if (this.esAdmin() && this.puedeEscribir()) {
+        const miembros = this.http.get<Miembro[]>(base + '/miembros').subscribe({
+          next: (items) => this.miembros.set(items),
+          error: () => this.error.set('No se pudieron consultar las cuentas de esta institución.'),
+        });
+        const areas = this.http.get<{ dependencias: Dependencia[] }>('/api/v1/organizacion').subscribe({
+          next: (data) => this.dependencias.set(data.dependencias.filter((d) => d.activa)),
+          error: () => this.error.set('No se pudieron consultar las dependencias activas.'),
+        });
+        cleanup(() => { miembros.unsubscribe(); areas.unsubscribe(); });
+      }
+      this.cargarSolicitudes();
+    });
+  }
+
+  elegir(indice: string) {
+    this.objetivo = indice;
+    this.motivo = '';
+    if (!indice) return;
+    const m = this.miembros()[Number(indice)];
+    this.operacion = !m.rol ? 'asignar' : m.activa ? '' : 'reactivar';
+    this.rol = m.rol && this.roles.includes(m.rol) ? m.rol : '';
+    this.dependenciaId = m.dependenciaId ?? m.dependenciaLaboralId ?? '';
+    this.permisoPei = m.permisoPei ?? true;
+    this.permisoPoa = m.permisoPoa ?? true;
+    this.soloLectura = m.soloLectura ?? false;
+    this.responsabilidad = m.responsabilidad ?? '';
+    this.ajustarPermisos();
+  }
+
+  get requiereArea() {
+    return this.rol === 'DirectorArea' || this.rol === 'ResponsableArea';
+  }
+
+  get requierePerfil() {
+    return this.operacion === 'asignar' || this.operacion === 'modificar';
+  }
+
+  cambiarRol(rol: string) {
+    this.rol = rol;
+    this.permisoPei = this.permisoPoa = rol !== 'AdministradorInstitucional';
+    this.soloLectura = rol === 'Auditor';
+    this.ajustarPermisos();
+  }
+
+  private ajustarPermisos() {
+    if (this.rol === 'Auditor') this.soloLectura = true;
+    if (this.rol === 'Involucrado') this.permisoPei = false;
+    if (this.requiereArea || this.rol === 'Involucrado') this.permisoPoa = true;
+  }
+
+  get valida() {
+    if (!this.objetivo || !this.operacion || !this.motivo.trim() || !this.puedeEscribir()) return false;
+    const m = this.miembros()[Number(this.objetivo)];
+    if (!m || (m.vinculoVigente === false && this.operacion !== 'deshabilitar')) return false;
+    return !this.requierePerfil || (this.roles.includes(this.rol) && !!this.responsabilidad.trim() &&
+      (!this.requiereArea || this.dependencias().some((d) => d.id === this.dependenciaId)) &&
+      (this.permisoPei || this.permisoPoa || this.rol === 'AdministradorInstitucional'));
   }
 
   solicitar() {
+    if (!this.valida || this.guardando()) return;
     const miembro = this.miembros()[Number(this.objetivo)];
-    if (!miembro || !this.motivo.trim()) return;
     this.guardando.set(true);
     this.error.set('');
-    this.http.post('/api/v1/administracion/accesos/solicitudes', {
+    this.mensaje.set('');
+    this.http.post(base + '/solicitudes', {
       objetivoEmisor: miembro.emisor,
       objetivoSujeto: miembro.sujeto,
-      operacion: miembro.activa ? 'deshabilitar' : 'reactivar',
+      operacion: this.operacion,
       motivo: this.motivo.trim(),
-    }).subscribe({
-      next: () => { this.mensaje.set('Solicitud enviada para aprobación.'); this.cargarSolicitudes(); this.guardando.set(false); },
-      error: () => { this.error.set('No se pudo enviar la solicitud. Verifica el estado de la cuenta y vuelve a cargar.'); this.guardando.set(false); },
+      ...(this.requierePerfil ? {
+        rol: this.rol, dependenciaId: this.requiereArea ? this.dependenciaId : null,
+        permisoPei: this.permisoPei, permisoPoa: this.permisoPoa, soloLectura: this.soloLectura,
+        responsabilidad: this.responsabilidad.trim(),
+      } : {}),
+    }).pipe(takeUntil(this.session.contextChanged)).subscribe({
+      next: () => {
+        this.elegir('');
+        this.mensaje.set('Solicitud enviada para aprobación.');
+        this.cargarSolicitudes();
+        this.guardando.set(false);
+      },
+      error: (e) => {
+        this.error.set(e.error?.title ?? 'No se pudo enviar la solicitud. Verifica el estado de la cuenta.');
+        this.guardando.set(false);
+      },
     });
   }
 
   decidir(id: string, aprobar: boolean, observacion: string) {
+    if (!this.esSuperadmin() || !this.puedeEscribir() || this.guardando()) return;
     this.guardando.set(true);
     this.error.set('');
-    this.http.post(`/api/v1/administracion/accesos/solicitudes/${id}/decision`, { aprobar, observacion }).subscribe({
-      next: () => { this.mensaje.set(aprobar ? 'Solicitud aprobada y cambio aplicado.' : 'Solicitud rechazada.'); this.cargarSolicitudes(); this.guardando.set(false); },
-      error: () => { this.error.set('No se pudo resolver la solicitud; puede haber cambiado de estado.'); this.guardando.set(false); },
-    });
+    this.mensaje.set('');
+    this.http.post(`${base}/solicitudes/${id}/decision`, { aprobar, observacion })
+      .pipe(takeUntil(this.session.contextChanged)).subscribe({
+        next: () => {
+          this.mensaje.set(aprobar ? 'Solicitud aprobada y cambio aplicado.' : 'Solicitud rechazada.');
+          this.cargarSolicitudes();
+          this.bandeja.recargar();
+          this.guardando.set(false);
+        },
+        error: (e) => {
+          this.error.set(e.error?.title ?? 'No se pudo resolver la solicitud. Puede haber cambiado de estado.');
+          this.guardando.set(false);
+        },
+      });
   }
 
-  private cargarSolicitudes() {
+  cargarSolicitudes(pagina = 1) {
     this.cargando.set(true);
-    this.http.get<Solicitud[]>('/api/v1/administracion/accesos/solicitudes').subscribe({
-      next: (items) => { this.solicitudes.set(items); this.cargando.set(false); },
-      error: () => { this.error.set('No se pudieron cargar las solicitudes de acceso.'); this.cargando.set(false); },
-    });
+    const url = base + '/solicitudes' + (pagina === 1 ? '' : '?pagina=' + pagina);
+    this.http.get<Solicitud[]>(url, { observe: 'response' })
+      .pipe(takeUntil(this.session.contextChanged)).subscribe({
+        next: (response) => {
+          this.solicitudes.set(response.body ?? []);
+          this.hayMas.set(response.headers.get('X-Hay-Mas') === 'true');
+          this.pagina.set(pagina);
+          this.cargando.set(false);
+        },
+        error: () => {
+          this.error.set('No se pudieron cargar las solicitudes de acceso.');
+          this.cargando.set(false);
+        },
+      });
   }
 }

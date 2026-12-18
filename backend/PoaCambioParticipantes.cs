@@ -15,10 +15,11 @@ internal static partial class PoaProgramacionEndpoints
 
     private const string ChangesSql = """
         SELECT c.id, c.producto_id, c.version_id, c.tipo, c.entrante_emisor, c.entrante_sujeto, c.saliente_emisor, c.saliente_sujeto,
-               c.dependencia_origen, c.dependencia_origen IS NOT NULL AND c.dependencia_origen IS DISTINCT FROM @area,
+               c.dependencia_origen, c.dependencia_origen IS NOT NULL AND c.dependencia_origen IS DISTINCT FROM x.dependencia_id,
                c.responsabilidad, c.avanzar, c.evidenciar, c.actividades, c.justificacion, c.estado, c.solicitante, c.presentada_en,
                c.conformidad, c.conformidad_por, c.conformidad_en, c.conformidad_motivo, c.decidida_por, c.decidida_en, c.motivo
-        FROM sisplan.poa_participacion_cambio c WHERE c.poa_id=@id ORDER BY c.presentada_en DESC, c.id;
+        FROM sisplan.poa_participacion_cambio c JOIN sisplan.poa_producto x ON x.id=c.producto_id AND x.poa_id=c.poa_id
+        WHERE c.poa_id=@id ORDER BY c.presentada_en DESC, c.id;
         SELECT x.actividad_id, x.version_id, x.emisor, x.sujeto, x.avanzar, x.evidenciar, x.responsabilidad, x.activa
         FROM sisplan.poa_participacion x JOIN sisplan.poa_actividad a ON a.id=x.actividad_id
         WHERE a.poa_id=@id AND x.version_id=(SELECT v.id FROM sisplan.poa_producto_version v
@@ -58,13 +59,15 @@ internal static partial class PoaProgramacionEndpoints
             return FieldError("tipo", "Elige agregar, sustituir o retirar.");
         var entra = input.Tipo != "retirar";
         var sale = input.Tipo != "agregar";
-        if (entra != ValidPerson(input.Entrante))
+        if (entra ? !ValidPerson(input.Entrante) : input.Entrante is not null)
             return FieldError("entrante", entra ? "Selecciona la persona que se incorpora." : "Retirar no incorpora a otra persona.");
-        if (sale != ValidPerson(input.Saliente))
+        if (sale ? !ValidPerson(input.Saliente) : input.Saliente is not null)
             return FieldError("saliente", sale ? "Selecciona la persona que deja de participar." : "Agregar no retira a otra persona.");
         var responsabilidad = input.Responsabilidad?.Trim();
         if (entra && (responsabilidad is not { Length: > 0 and <= 500 } || responsabilidad.Contains('\0')))
             return FieldError("responsabilidad", "Describe la responsabilidad propuesta en hasta 500 caracteres.");
+        if (!entra && input.UnidadOrigenId is not null)
+            return FieldError("unidadOrigenId", "Retirar no requiere una unidad de procedencia.");
         if (entra && input.UnidadOrigenId is null)
             return FieldError("unidadOrigenId", "Indica la unidad de procedencia de la persona.");
         if (input.Actividades is not { Length: > 0 and <= 200 } actividades || actividades.Distinct().Count() != actividades.Length)
@@ -76,11 +79,10 @@ internal static partial class PoaProgramacionEndpoints
 
         await using var tx = await source.Conexion.BeginTransactionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
-            SELECT x.nombre, coalesce(f.estado,'borrador'), v.id, v.contenido, p.formulacion_multi_area
+            SELECT x.nombre, coalesce(f.estado,'borrador'), v.id
             FROM sisplan.poa_producto x
-            JOIN sisplan.poa p ON p.id=x.poa_id AND p.institucion_id=x.institucion_id
             LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=x.id AND f.poa_id=x.poa_id
-            LEFT JOIN LATERAL (SELECT id, contenido FROM sisplan.poa_producto_version WHERE producto_id=x.id AND poa_id=x.poa_id
+            LEFT JOIN LATERAL (SELECT id FROM sisplan.poa_producto_version WHERE producto_id=x.id AND poa_id=x.poa_id
                 ORDER BY numero DESC LIMIT 1) v ON true
             WHERE x.id=@producto AND x.poa_id=@id
             FOR UPDATE OF x
@@ -92,8 +94,6 @@ internal static partial class PoaProgramacionEndpoints
         {
             if (!await r.ReadAsync(ct))
                 return Results.Problem(statusCode: 404, title: "El producto no está disponible en este POA.");
-            if (r.GetBoolean(4))
-                return Conflict("La tramitación de involucrados por área todavía no está disponible en este expediente.");
             if (r.GetString(1) != "aprobado_tecnico" || r.IsDBNull(2))
                 return Conflict("Los cambios de participantes se solicitan en productos aprobados; antes rige la propuesta inicial.");
             producto = r.GetString(0); version = r.GetGuid(2);
@@ -110,7 +110,8 @@ internal static partial class PoaProgramacionEndpoints
             SELECT coalesce(jsonb_agg(item->>'nombre' ORDER BY item->>'nombre'),'[]'), count(*)
             FROM sisplan.poa_producto_version v CROSS JOIN LATERAL jsonb_array_elements(v.contenido->'actividades') item
             WHERE v.id=@version AND (item->>'id')::uuid=ANY(@actividades);
-            SELECT @entra_sujeto IS NULL OR EXISTS(SELECT FROM sisplan.involucrados_poa() WHERE emisor=@entra_emisor AND sujeto=@entra_sujeto);
+            SELECT @entra_sujeto IS NULL OR EXISTS(SELECT FROM sisplan.involucrados_poa() i JOIN sisplan.empleados_poa() e USING(emisor,sujeto)
+                WHERE i.emisor=@entra_emisor AND i.sujeto=@entra_sujeto AND (e.dependencia_id IS NULL OR e.dependencia_id=@origen));
             SELECT @origen IS NULL OR EXISTS(SELECT FROM sisplan.unidades_activas() WHERE id=@origen);
             SELECT @sale_sujeto IS NULL OR (SELECT count(*) FROM sisplan.poa_participacion WHERE version_id=@version AND activa
                 AND emisor=@sale_emisor AND sujeto=@sale_sujeto AND actividad_id=ANY(@actividades))=cardinality(@actividades);
@@ -128,7 +129,7 @@ internal static partial class PoaProgramacionEndpoints
             if (r.GetInt64(1) != actividades.Length)
                 return FieldError("actividades", "Todas las actividades deben pertenecer a la versión aprobada del producto.");
             await r.NextResultAsync(ct); await r.ReadAsync(ct);
-            if (!r.GetBoolean(0)) return FieldError("entrante", "La persona no tiene acceso activo de Involucrado en esta institución.");
+            if (!r.GetBoolean(0)) return FieldError("entrante", "Verifica el acceso de Involucrado y la unidad de procedencia registrada.");
             await r.NextResultAsync(ct); await r.ReadAsync(ct);
             if (!r.GetBoolean(0)) return FieldError("unidadOrigenId", "Elige una unidad activa de esta institución.");
             await r.NextResultAsync(ct); await r.ReadAsync(ct);

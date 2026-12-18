@@ -90,19 +90,19 @@ const estados = {
               <div class="field"><label [for]="'saliente-' + productoId()">Persona que deja de participar</label>
                 <select [id]="'saliente-' + productoId()" name="saliente" [(ngModel)]="saliente" required>
                   <option value="">Seleccionar persona</option>
-                  @for (p of personasVigentes(); track clave(p)) { <option [value]="clave(p)">{{ p.sujeto }}</option> }
+                  @for (p of personasVigentes(); track clave(p)) { <option [value]="clave(p)">{{ p.nombre ? p.nombre + ' · ' : '' }}{{ p.sujeto }} · {{ p.emisor }}</option> }
                 </select>
               </div>
             }
             @if (tipo !== 'retirar') {
               <div class="field"><label [for]="'entrante-' + productoId()">Persona que se incorpora</label>
-                <select [id]="'entrante-' + productoId()" name="entrante" [(ngModel)]="entrante" required>
+                <select [id]="'entrante-' + productoId()" name="entrante" [(ngModel)]="entrante" (ngModelChange)="unidadOrigenId = unidadRegistrada() ?? ''" required>
                   <option value="">Seleccionar persona</option>
-                  @for (p of involucrados(); track clave(p)) { <option [value]="clave(p)">{{ p.sujeto }}</option> }
+                  @for (p of involucrados(); track clave(p)) { <option [value]="clave(p)">{{ p.nombre ? p.nombre + ' · ' : '' }}{{ p.sujeto }} · {{ p.emisor }}</option> }
                 </select>
               </div>
               <div class="field"><label [for]="'origen-' + productoId()">Unidad de procedencia</label>
-                <select [id]="'origen-' + productoId()" name="origen" [(ngModel)]="unidadOrigenId" required>
+                <select [id]="'origen-' + productoId()" name="origen" [(ngModel)]="unidadOrigenId" [disabled]="!!unidadRegistrada()" required>
                   <option value="">Seleccionar unidad</option>
                   @for (u of unidades(); track u.id) { <option [value]="u.id">{{ u.nombre }}</option> }
                 </select>
@@ -169,6 +169,8 @@ export class PoaCambiosParticipacion {
 
   private persona(clave: string, lista: Persona[]) { return lista.find((p) => this.clave(p) === clave) ?? null; }
 
+  unidadRegistrada() { return this.persona(this.entrante, this.involucrados())?.dependenciaId; }
+
   solicitar() {
     if (this.ocupado()) return;
     const entra = this.tipo !== 'retirar', sale = this.tipo !== 'agregar';
@@ -176,7 +178,8 @@ export class PoaCambiosParticipacion {
     const saliente = sale ? this.persona(this.saliente, this.personasVigentes()) : null;
     if ((entra && !entrante) || (sale && !saliente) || this.seleccion.size === 0 || !this.justificacion.trim()) return;
     this.enviar(this.http.post(`${this.url()}/participaciones/cambios`, {
-      productoId: this.productoId(), tipo: this.tipo, entrante, saliente,
+      productoId: this.productoId(), tipo: this.tipo, saliente,
+      entrante: entrante ? {emisor: entrante.emisor, sujeto: entrante.sujeto} : null,
       unidadOrigenId: entra ? this.unidadOrigenId : null, responsabilidad: entra ? this.responsabilidad.trim() : null,
       avanzar: entra && this.avanzar, evidenciar: entra && this.evidenciar,
       actividades: [...this.seleccion], justificacion: this.justificacion.trim(),

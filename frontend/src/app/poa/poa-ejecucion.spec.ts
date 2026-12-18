@@ -7,6 +7,22 @@ import { PoaEjecucion } from './poa-ejecucion';
 // La pantalla consulta los nombres de las actividades del POA; estas pruebas no los necesitan.
 const sinProgramacion=(http:HttpTestingController)=>http.match(r=>r.url.endsWith('/programacion')).forEach(r=>r.cancelled||r.flush({actividades:[]}));
 
+it('clasifica la declaración antes de redondear el porcentaje', () => {
+  TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
+    {provide:ActivatedRoute,useValue:{snapshot:{paramMap:convertToParamMap({id:'plan'})}}},
+    {provide:Session,useValue:{active:()=>({rol:'DirectorArea'})}}]});
+  const f=TestBed.createComponent(PoaEjecucion), http=TestBed.inject(HttpTestingController), url='/api/v1/poas/plan/ejecucion';
+  const avances=[69.996,70,89.996,90,110].map((valor,i)=>({id:String(i),valor,metaAlDeclarar:100,periodo:'2026-01-01',evidencias:[]}));
+  http.expectOne(url).flush({avances,cierres:[],regularizaciones:[]});
+  http.expectOne(url+'/cierre-anual').flush(null);
+  sinProgramacion(http); f.detectChanges();
+  const filas = Array.from<HTMLElement>(f.nativeElement.querySelectorAll('.ejec-avance'));
+  expect(filas.map(fila=>fila.dataset['semaforo'])).toEqual(['rojo','amarillo','amarillo','verde','verde']);
+  expect(filas[0].textContent).toContain('Cumplimiento declarado');
+  expect(filas[0].textContent).toContain('69.996 %');
+  http.verify();
+});
+
 it('el Director observa una evidencia con motivo y vuelve a consultar el historial', () => {
   TestBed.configureTestingModule({ imports: [PoaEjecucion], providers: [provideHttpClient(), provideHttpClientTesting(),
     {provide: ActivatedRoute, useValue: {snapshot:{paramMap:convertToParamMap({id:'plan'})}}},

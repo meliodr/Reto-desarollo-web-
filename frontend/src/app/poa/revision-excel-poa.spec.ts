@@ -78,3 +78,54 @@ it('cancela una incorporación pendiente y limpia la revisión al terminar la se
   expect(post.cancelled).toBe(true);expect(fixture.componentInstance.datos()).toBeNull();
   expect(fixture.componentInstance.ocupado()).toBe(false);http.verify();
 });
+
+it('separa la revisión del área adicional y exige resolver referencias antes de enviarla', () => {
+  TestBed.configureTestingModule({imports:[RevisionExcelPoa],providers:[provideHttpClient(),provideHttpClientTesting()]});
+  const f = TestBed.createComponent(RevisionExcelPoa), http = TestBed.inject(HttpTestingController);
+  const c = f.componentInstance;
+  f.componentRef.setInput('url', '/api/poas/multi');
+  f.componentRef.setInput('etag', '"r3"');
+  f.componentRef.setInput('responsables', [{emisor:'local', sujeto:'principal'}]);
+  f.componentRef.setInput('areas', [{id:'a', nombre:'Norte'}, {id:'b', nombre:'Sur'}]);
+  f.componentRef.setInput('catalogo', [{codigo:'unidad', nombre:'Unidad'}]);
+  f.detectChanges();
+  http.expectNone(() => true);
+  expect(f.nativeElement.querySelector('input[type="file"]').disabled).toBe(true);
+  c.seleccion.set('b'); f.detectChanges();
+  const ruta = '/api/poas/multi/excel?dependenciaId=b';
+  http.expectOne(ruta).flush(null, {status:204, statusText:'No Content'});
+  c.cargar(new File(['archivo'], 'poa.xlsx'));
+  const carga = http.expectOne(ruta);
+  expect(carga.request.headers.get('If-Match')).toBe('"r3"');
+  const responsable = {emisor:'local', sujeto:'secundaria', nombre:'Luis', responsable:true, dependenciaId:'b'};
+  const persona = {emisor:'local', sujeto:'apoyo', nombre:'Eva', responsable:false, dependenciaId:'a'};
+  carga.flush({id:'revision', dependenciaId:'b', confirmada:false, requiereMotivoDestino:true, cuentas:[responsable, persona],
+    revision:{institucion:'I', area:'A', periodo:'2026', incidencias:[], filas:[{
+      filaExcel:12, codigo:'1', producto:'Producto', actividad:'Verificar', meta:'1', unidad:'unidad',
+      responsable:'Cargo', meses:['1', ...Array(11).fill(null)], referenciasInvolucrados:['Eva', 'Invitados'],
+    }]}});
+  f.detectChanges();
+  expect(c.responsablesArea()).toEqual([responsable]);
+  expect(c.involucrados()).toEqual([persona]);
+  const pendiente = c.datos()!;
+  const fila = c.propuestas[0];
+  fila.cuenta = responsable;
+  c.motivoDestino = 'Validado el traslado a Sur';
+  Object.assign(fila.vinculos[0], {accion:'proponer', persona, unidadOrigenId:'a', responsabilidad:'Revisar'});
+  c.confirmar(pendiente);
+  http.expectNone(r => r.method === 'POST');
+  Object.assign(fila.vinculos[1], {accion:'excluir', motivoExclusion:'Referencia informativa'});
+  c.confirmar(pendiente);
+  const peticion = http.expectOne('/api/poas/multi/excel/revision/confirmar');
+  expect(peticion.request.body.motivoDestino).toBe(c.motivoDestino);
+  expect(peticion.request.body.filas[0].participantes).toEqual([
+    {origen:'Eva', persona:{emisor:'local', sujeto:'apoyo'}, unidadOrigenId:'a', responsabilidad:'Revisar', avanzar:false, evidenciar:false},
+    {origen:'Invitados', motivoExclusion:'Referencia informativa'},
+  ]);
+  peticion.flush({}, {status:422, statusText:'Inválida'});
+  c.seleccion.set('a'); f.detectChanges();
+  expect(c.propuestas).toEqual([]);
+  c.confirmar(pendiente);
+  http.expectOne('/api/poas/multi/excel?dependenciaId=a').flush(null, {status:204, statusText:'No Content'});
+  http.verify();
+});

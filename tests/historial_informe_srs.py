@@ -68,6 +68,24 @@ def comprobar_historial(api, ctx):
     assert all(d['solicitante']['sujeto'] and d['presentadaEn'] and d['decisiones'] for d in plan['decisiones'])
     fechas = [d['presentadaEn'] for d in plan['decisiones']]
     assert fechas == sorted(fechas)
+    # RF-058. La publicación 2 reutilizó la primera versión de B. No le pertenecen las
+    # declaraciones de la publicación 1, aunque las actividades tienen los mismos UUID.
+    ruta = f'/poas/informe?anio=2318&trimestre=2&productoId={B}'
+    def por_version(numero, filtro=''):
+        informe = api('07', ruta + f'&version={numero}' + filtro, 200)[0]
+        assert informe['version'] == numero and numero in informe['versiones']
+        return {r['actividadId']: r for a in informe['areas'] for g in a['grupos'] for r in g['resultados']}
+
+    primera = por_version(1, '&estado=sin_evidencia')
+    assert set(primera) == {b1} and primera[b1]['declarado'] == 3 and primera[b1]['programado'] == 4
+    segunda = por_version(2)
+    assert segunda[b1]['declarado'] is None and segunda[b1]['estado'] == 'sin_declaracion'
+    tercera = por_version(3)
+    assert tercera[b1]['declarado'] is None and tercera[b1]['programado'] == 6
+    assert tercera[b3]['actividad'] == 'Base de conocimiento' and tercera[b3]['declarado'] == 1
+    ajena = api('12', ruta + '&version=1', 200)[0]
+    assert ajena['versiones'] == [] and ajena['areas'] == [] and ajena['institucion']['grupos'] == []
+    print('RF058: las declaraciones se limitan a la publicación y versión de producto elegidas.')
     print('RF041: historial del producto con programación aplicable por período, resultados, explicaciones y evidencias, '
           'y planificación aparte con versiones, diferencias, decisiones, fechas y autores.')
 
@@ -109,8 +127,14 @@ def comprobar_informe(api):
     sentencias = []
     for clave, mes, valor, estado in avances:
         ejecucion = str(uuid4())
-        sentencias.append(f"""INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado,desviacion)
-            VALUES('{ejecucion}','{poa['id']}','{ids[clave]}','{ANIO_INFORME}-{mes:02d}-01',{valor},'Resultado del mes','Ajuste del mes');""")
+        # p1 conserva la procedencia de la declaración. Las demás reproducen filas
+        # heredadas sin versión, para las que solo se conoce el expediente anual.
+        procedencia = (f"(SELECT id FROM sisplan.poa_version_oficial WHERE poa_id='{poa['id']}' AND numero=1),'{version}'"
+                       if clave == 'p1' else 'NULL,NULL')
+        sentencias.append(f"""INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado,desviacion,
+                                                               poa_version_id,producto_version_id)
+            VALUES('{ejecucion}','{poa['id']}','{ids[clave]}','{ANIO_INFORME}-{mes:02d}-01',{valor},
+                   'Resultado del mes','Ajuste del mes',{procedencia});""")
         if estado:
             sentencias.append(f"""INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,estado)
                 VALUES('{uuid4()}','{ejecucion}',1,'acta','Acta de {clave}','{estado}');""")
@@ -141,6 +165,19 @@ def comprobar_informe(api):
             num(cobertura['cumplimiento']), cobertura['semaforo']) == (80, 70, 70, Decimal('87.5'), 'amarillo'), cobertura
     disponibilidad = next(r for r in finales['resultados'] if r['actividadId'] == ids['c2'])
     assert (num(disponibilidad['declarado']), num(disponibilidad['verificado']), disponibilidad['semaforo']) == (99, 0, 'rojo')
+    # El estado filtra después de consolidar el trimestre. El primer taller combina
+    # un mes verificado y otro pendiente, por lo que conserva ambos aportes en su fila.
+    for estado, claves in [('verificada', {'p1', 't2', 'c1'}), ('pendiente', {'t1'}), ('sin_evidencia', {'c2'})]:
+        por_estado = api('03', informe + f'?anio={ANIO_INFORME}&trimestre=1&estado={estado}', 200)[0]
+        filas = [r for a in por_estado['areas'] for g in a['grupos'] for r in g['resultados']]
+        assert {r['actividadId'] for r in filas} == {ids[k] for k in claves}
+        assert all(r['estado'] == estado for r in filas)
+        assert sum(g['actividades'] for g in por_estado['institucion']['grupos']) == len(filas)
+        if estado == 'pendiente':
+            assert filas[0]['declarado'] == 3 and filas[0]['verificado'] == 2
+    historico = api('03', informe + f'?anio={ANIO_INFORME}&trimestre=1&version=1', 200)[0]
+    filas = [r for a in historico['areas'] for g in a['grupos'] for r in g['resultados']]
+    assert [(r['actividadId'], r['declarado'], r['verificado']) for r in filas if r['declarado'] is not None] == [(ids['p1'], 10, 10)]
     # Los totales cuadran con las filas visibles del área.
     for grupo in area['grupos']:
         assert grupo['actividades'] == len(grupo['resultados'])

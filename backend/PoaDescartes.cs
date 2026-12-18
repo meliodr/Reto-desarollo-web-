@@ -15,7 +15,7 @@ internal static partial class PoaProgramacionEndpoints
     {
         plans.MapGet("/descartes", ListDiscardsAsync);
         plans.MapGet("/descartes/{descarte:guid}/archivo", DiscardFileAsync);
-        plans.MapPost("/descartes", RequestDiscardAsync).RequireAuthorization("FormularPoa");
+        plans.MapPost("/descartes", RequestDiscardAsync).WithMetadata(LimiteCarga.Adjunto).RequireAuthorization("FormularPoa");
         plans.MapPost("/descartes/{descarte:guid}/retiro", WithdrawDiscardAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/descartes/{descarte:guid}/decision", DecideDiscardAsync).RequireAuthorization("CerrarPoa");
     }
@@ -74,7 +74,7 @@ internal static partial class PoaProgramacionEndpoints
         var referencia = input.Evidencia?.Referencia?.Trim();
         if (tipo is not ("pdf" or "excel" or "imagen" or "acta" or "contrato" or "url") || referencia is not { Length: > 0 and <= 2048 } || referencia.Contains('\0'))
             return FieldError("evidencia", "Adjunta la evidencia de la decisión institucional: tipo y referencia.");
-        if (input.Evidencia!.Archivo is { Length: 0 or > 5242880 } || (input.Evidencia.Archivo is not null && tipo == "url"))
+        if (input.Evidencia!.Archivo is { Length: 0 or > LimiteCarga.MaxAdjunto } || (input.Evidencia.Archivo is not null && tipo == "url"))
             return FieldError("evidencia", "El archivo debe tener entre 1 byte y 5 MiB; una URL no admite adjunto.");
 
         await using var tx = await source.Conexion.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);

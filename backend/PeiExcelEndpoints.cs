@@ -14,14 +14,14 @@ internal static class PeiExcelEndpoints
 
     public static void MapPeiExcel(this RouteGroupBuilder api)
     {
-        api.MapPost("/peis/{id:guid}/excel", Importar).RequireAuthorization("EditarPei");
+        api.MapPost("/peis/{id:guid}/excel", Importar).WithMetadata(LimiteCarga.Excel).RequireAuthorization("EditarPei");
         api.MapGet("/peis/{id:guid}/excel", Consultar);
-        api.MapPost("/peis/{id:guid}/excel/{importacion:guid}/confirmar", Confirmar).RequireAuthorization("EditarPei");
+        api.MapPost("/peis/{id:guid}/excel/{importacion:guid}/confirmar", Confirmar).WithMetadata(LimiteCarga.Excel).RequireAuthorization("EditarPei");
     }
 
     private static async Task<IResult> Importar(Guid id, HttpRequest request, SesionInstitucional source, CancellationToken ct)
     {
-        const int max = 3_000_000;
+        const int max = LimiteCarga.MaxExcel;
         if (request.ContentLength > max) return Results.StatusCode(413);
         if (request.ContentType != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") return Results.StatusCode(415);
         using var file = new MemoryStream(); var block = new byte[32768]; int count;

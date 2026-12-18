@@ -10,6 +10,13 @@ internal static class Bandeja
         response.Headers.CacheControl = "private, no-store";
         var activa = sesion.Activa!;
         var consultas = new List<string>();
+        if (activa.Rol == "SuperAdministrador")
+            consultas.Add("""
+                SELECT id,creada_en::date fecha,'Decidir acceso' accion,
+                       initcap(operacion)||' · '||objetivo_sujeto detalle,'/accesos' ruta
+                FROM sisplan.solicitud_acceso
+                WHERE estado='pendiente' AND institucion_id=sisplan.institucion_actual()
+                """);
         if (activa.Modulos.Poa)
         {
             consultas.Add(Solicitudes);
@@ -30,6 +37,14 @@ internal static class Bandeja
             consultas.Add(Mediciones);
             consultas.Add(PlanesPei);
         }
+        if (activa.Rol is "DirectorPlanificacion" or "SuperAdministrador")
+            consultas.Add("""
+                SELECT id,creada_en::date fecha,
+                    CASE WHEN @rol='DirectorPlanificacion' THEN 'Emitir opinión de catálogo' ELSE 'Decidir propuesta de catálogo' END accion,
+                    tipo||' · '||nombre detalle,'/gestion-institucional' ruta
+                FROM sisplan.solicitud_catalogo
+                WHERE (@rol='DirectorPlanificacion' AND estado='pendiente') OR (@rol='SuperAdministrador' AND estado='consultada')
+                """);
         var items = new List<object>();
         if (consultas.Count == 0) return Results.Ok(items);
         var sql = "SELECT * FROM (" + string.Join(" UNION ALL ", consultas) + ") t WHERE accion IS NOT NULL ORDER BY fecha DESC, id";
@@ -76,7 +91,7 @@ internal static class Bandeja
         JOIN sisplan.poa p ON p.id=e.poa_id JOIN sisplan.poa_actividad a ON a.id=e.actividad_id AND a.poa_id=p.id
         CROSS JOIN LATERAL (SELECT v.autor_emisor=current_setting('sisplan.emisor') AND v.autor_sujeto=current_setting('sisplan.sujeto')
           AND a.responsable_emisor=v.autor_emisor AND a.responsable_sujeto=v.autor_sujeto propia) autor
-        LEFT JOIN sisplan.poa_cierre c ON c.poa_id=p.id AND c.periodo=date_trunc('quarter',e.periodo)::date
+        LEFT JOIN sisplan.cierre_por_ambito c ON c.poa_id=p.id AND c.periodo=date_trunc('quarter',e.periodo)::date
         LEFT JOIN LATERAL (SELECT r.estado FROM sisplan.poa_revision_efectiva r WHERE r.evidencia_id=v.id
           ORDER BY r.registrada_en DESC,r.id DESC LIMIT 1) rev ON true
         LEFT JOIN LATERAL (SELECT max(x.paso) paso FROM sisplan.poa_correccion_abierta ab
@@ -130,10 +145,11 @@ internal static class Bandeja
     // RF-020: el Director del producto decide cuando ya no falta conformidad de otra unidad.
     private const string CambiosParticipacion = """
         SELECT c.id,c.presentada_en::date fecha,CASE WHEN @rol='DirectorArea' AND c.estado='presentada'
-            AND (c.dependencia_origen IS NULL OR c.dependencia_origen=p.dependencia_id OR c.conformidad='conforme')
+            AND (c.dependencia_origen IS NULL OR c.dependencia_origen=x.dependencia_id OR c.conformidad='conforme')
           THEN 'Decidir cambio de participantes' END accion,
           'POA '||p.anio||' · '||(c.contexto->>'producto') detalle,'/poas/'||p.id ruta
         FROM sisplan.poa_participacion_cambio c JOIN sisplan.poa p ON p.id=c.poa_id
+        JOIN sisplan.poa_producto x ON x.id=c.producto_id AND x.poa_id=p.id
         """;
 
     // RF-029: revisión de Área, aplicación de Planificación y corrección o consulta del solicitante.

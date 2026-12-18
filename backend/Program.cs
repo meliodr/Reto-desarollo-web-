@@ -1,13 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
 using Sisplan.Api;
 
 var migrate = args.Length == 1 && args[0] == "--migrate";
-if (args.Length != 0 && !migrate)
+var routes = args.Length == 1 && args[0] == "--rutas";
+if (args.Length != 0 && !migrate && !routes)
 {
-    Console.Error.WriteLine("Uso: Sisplan.Api [--migrate]");
+    Console.Error.WriteLine("Uso: Sisplan.Api [--migrate|--rutas]");
     return 2;
 }
 
@@ -81,7 +83,7 @@ builder.Services.AddScoped<IndicadorRepository>();
 builder.Services.AddScoped<FlujoPeiRepository>();
 
 var app = builder.Build();
-await SesionInstitucional.VerificarCuentaAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
+if (!routes) await SesionInstitucional.VerificarCuentaAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {
@@ -98,11 +100,25 @@ app.Use(async (context, next) =>
 
     try
     {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<LimiteCarga>() is { } carga
+            && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limite)
+        {
+            limite.MaxRequestBodySize = carga.MaxBytes;
+            if (context.Request.ContentLength > carga.MaxBytes)
+            {
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+        }
         await next(context);
     }
     catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.InsufficientPrivilege && !context.Response.HasStarted)
     {
         await Results.Problem(statusCode: 403, title: "La operación excede los permisos del ámbito activo.").ExecuteAsync(context);
+    }
+    catch (PostgresException error) when (error.ConstraintName == "unidad_vigente" && !context.Response.HasStarted)
+    {
+        await Results.Problem(statusCode: 422, title: "La unidad se desactivó. Selecciona una unidad vigente.").ExecuteAsync(context);
     }
     catch (NpgsqlException) when (!context.Response.HasStarted)
     {
@@ -120,6 +136,7 @@ app.MapGet("/api/configuracion", () => Results.Ok(new
 }));
 var api = app.MapGroup("/api/v1").RequireAuthorization("LeerPlanes");
 api.MapInstitucional();
+api.MapGestionInstitucional();
 api.MapAdministracionAcceso();
 api.MapGet("/bandeja", Bandeja.Listar);
 api.MapCalendario();
@@ -218,6 +235,17 @@ pei.MapPatch("/pei-versiones/{versionId:guid}", async (Guid versionId, HttpReque
     return Results.Ok(saved.Pei);
 }).RequireAuthorization("EditarPei");
 
+if (routes)
+{
+    var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
+    var operations = from endpoint in endpoints
+                     let path = endpoint.RoutePattern.RawText
+                     where path is not null && path.StartsWith("/api/v1/", StringComparison.Ordinal)
+                     from method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
+                     select new { method, path = path["/api/v1".Length..] };
+    Console.WriteLine(JsonSerializer.Serialize(operations));
+    return 0;
+}
 await app.RunAsync();
 return 0;
 

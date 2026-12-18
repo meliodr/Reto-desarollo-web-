@@ -14,7 +14,7 @@ internal static class PoaPendientesCierre
             SELECT c.poa_id,c.id,c.periodo,p.anio,e.id,e.periodo,e.resultado,v.id,v.tipo,v.referencia,
                    v.registrada_en,c.registrado_en,pv.contenido->>'nombre',actividad.valor->>'nombre',
                    coalesce(revision.observacion,v.observacion),v.version,coalesce(revision.estado,v.estado),v.autor_sujeto
-            FROM sisplan.poa_cierre c JOIN sisplan.poa p ON p.id=c.poa_id
+            FROM sisplan.cierre_por_ambito c JOIN sisplan.poa p ON p.id=c.poa_id
             CROSS JOIN LATERAL jsonb_array_elements(c.resultado->'actividades') a
             CROSS JOIN LATERAL jsonb_array_elements(a->'detallePendiente') d
             JOIN sisplan.poa_producto_version pv ON pv.id=(a->>'productoVersionId')::uuid AND pv.poa_id=p.id

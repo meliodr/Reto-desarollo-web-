@@ -11,10 +11,10 @@ export interface ResultadoInforme {
   poaId: string; productoId: string; producto: string; actividadId: string; actividad: string;
   responsable: string; ejeId: string | null; eje: string | null;
   programado: number | null; declarado: number | null; verificado: number | null;
-  cumplimiento: number | null; semaforo: string;
+  cumplimiento: number | null; semaforo: string; estado: string;
   sinProgramacion: boolean; metaCero: boolean; sinDeclaracion: boolean;
 }
-interface Totales { programado: number; declarado: number; verificado: number; cumplimiento: number | null; }
+interface Totales { programado: number | null; declarado: number | null; verificado: number | null; cumplimiento: number | null; }
 interface GrupoInforme {
   unidad: string; regla: string; actividades: number;
   distribucion: { verde: number; amarillo: number; rojo: number; noAplica: number };
@@ -22,6 +22,7 @@ interface GrupoInforme {
 }
 export interface InformePoa {
   anio: number; trimestre: number | null; desde: string; hasta: string;
+  version: number | null; versiones: number[];
   areas: { dependenciaId: string; area: string; grupos: GrupoInforme[] }[];
   institucion: { grupos: GrupoInforme[] };
 }
@@ -40,8 +41,17 @@ export class PoaInforme {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly labels: Record<string, string> = { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', no_aplica: 'No aplica' };
+  readonly estados: Record<string, string> = {
+    sin_programacion: 'Sin programación', sin_declaracion: 'Sin declaración',
+    sin_evidencia: 'Sin evidencia', pendiente: 'Verificación pendiente',
+    verificada: 'Verificada', rechazada: 'Rechazada',
+  };
+  readonly opcionesEstado = Object.entries(this.estados);
+  readonly versionConsultada = signal('');
   anio: number | null = new Date().getFullYear();
   trimestre = '';
+  version = '';
+  estado = '';
   area = '';
   producto = '';
   responsable = '';
@@ -78,11 +88,15 @@ export class PoaInforme {
     if (this.anio === null || !Number.isInteger(this.anio) || this.anio < 1 || this.anio > 9999) {
       this.loading.set(false); this.error.set('Indica un año entero entre 1 y 9999.'); return;
     }
-    const periodo = JSON.stringify([this.anio, this.trimestre]);
+    if (this.anio !== this.opciones()?.anio) this.version = '';
+    const version = this.version;
+    const periodo = JSON.stringify([this.anio, this.trimestre, version]);
     const nuevasOpciones = periodo !== this.periodoOpciones;
     if (nuevasOpciones) this.limpiarFiltros();
+    const sinFiltros = !this.area && !this.producto && !this.responsable && !this.eje && !this.semaforo && !this.estado;
     let params = new HttpParams().set('anio', this.anio);
-    for (const [key, value] of Object.entries({ trimestre: this.trimestre, dependenciaId: this.area, productoId: this.producto,
+    for (const [key, value] of Object.entries({ trimestre: this.trimestre, version, estado: this.estado,
+      dependenciaId: this.area, productoId: this.producto,
       responsable: this.responsable, ejeId: this.eje, semaforo: this.semaforo })) {
       if (value) params = params.set(key, value);
     }
@@ -90,8 +104,9 @@ export class PoaInforme {
     this.request = this.http.get<InformePoa>('/api/v1/poas/informe', { params })
       .pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
         next: informe => {
+          this.versionConsultada.set(version);
           this.data.set(informe); this.loading.set(false);
-          if (nuevasOpciones) { this.opciones.set(informe); this.periodoOpciones = periodo; }
+          if (nuevasOpciones || sinFiltros) { this.opciones.set(informe); this.periodoOpciones = periodo; }
         },
         error: (error: HttpErrorResponse) => {
           this.loading.set(false);
@@ -101,10 +116,11 @@ export class PoaInforme {
       });
   }
 
-  restablecer() { this.limpiarFiltros(); this.consultar(); }
+  restablecer() { this.version = ''; this.estado = ''; this.limpiarFiltros(); this.consultar(); }
   private limpiarFiltros() { this.area = ''; this.producto = ''; this.responsable = ''; this.eje = ''; this.semaforo = ''; }
   private limpiarContexto() {
     this.request?.unsubscribe(); this.contexto = ''; this.periodoOpciones = '';
+    this.version = ''; this.estado = ''; this.versionConsultada.set('');
     this.limpiarFiltros(); this.data.set(null); this.opciones.set(null); this.loading.set(false); this.error.set('');
   }
 }

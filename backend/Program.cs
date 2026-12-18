@@ -120,6 +120,7 @@ app.MapGet("/api/configuracion", () => Results.Ok(new
 }));
 var api = app.MapGroup("/api/v1").RequireAuthorization("LeerPlanes");
 api.MapInstitucional();
+api.MapAdministracionAcceso();
 api.MapGet("/bandeja", Bandeja.Listar);
 api.MapCalendario();
 var pei = api.MapGroup("").WithMetadata(new RequiereModulo(Pei: true));

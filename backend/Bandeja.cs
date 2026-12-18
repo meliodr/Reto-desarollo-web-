@@ -105,7 +105,11 @@ internal static class Bandeja
 
     private const string PlanesPoa = """
         SELECT p.id,p.fecha_inicio fecha, CASE
-          WHEN p.estado='en_revision' AND @rol='MaximaAutoridad' THEN 'Decidir composición'
+          WHEN @rol='MaximaAutoridad' AND (p.estado='en_revision' OR (p.formulacion_multi_area AND EXISTS (
+            SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='pendiente'))) THEN 'Decidir composición'
+          WHEN @rol='DirectorPlanificacion' AND p.formulacion_multi_area AND p.estado IN ('borrador','formulacion','observado')
+            AND EXISTS (SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='aprobada')
+            AND NOT EXISTS (SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='pendiente') THEN 'Consolidar POA'
           WHEN p.estado='aprobado_area' AND @rol='DirectorPlanificacion' THEN 'Consolidar POA'
           WHEN p.estado='consolidado' AND @rol='MaximaAutoridad' THEN 'Decidir POA'
           WHEN p.estado='aprobado' AND @rol='DirectorPlanificacion' THEN 'Publicar POA'

@@ -64,7 +64,7 @@ interface Programacion {
   actividades: Actividad[];
   responsables: Responsable[];
   areasFormulacion?: { id: string; nombre: string; responsables: Responsable[] }[];
-  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string}[];
+  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string; dependenciaId:string}[];
   historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
   participaciones: Participacion[];
   involucrados: Persona[];
@@ -138,10 +138,29 @@ export class PoaProgramacion {
   readonly productosEditables = computed(() => (this.data()?.productos ?? [])
     .filter(producto => ['borrador', 'observado'].includes(producto.estado)));
   readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
+  readonly areaRevision = signal('');
+  cambiarAreaRevision(area: string) {
+    this.areaRevision.set(area);
+    this.seleccion.clear();
+    this.reason = '';
+  }
   readonly allowedActions = computed<Action[]>(() => {
-    if (this.data()?.plan.multiArea) return [];
     const role = this.session.active()?.rol;
-    const state = this.data()?.plan.estado;
+    const detail = this.data();
+    const state = detail?.plan.estado;
+    if (detail?.plan.multiArea && ['borrador','formulacion','observado'].includes(state ?? '')) {
+      const area = this.areaRevision();
+      const actual = detail.composiciones.find(c => c.dependenciaId === area && ['pendiente','aprobada'].includes(c.estado));
+      if (role === 'MaximaAutoridad' && actual?.estado === 'pendiente') return ['aprobar_area','devolver','rechazar'];
+      const disponibles: Action[] = [];
+      if (role === 'DirectorPlanificacion') {
+        if (area && !actual) disponibles.push('enviar');
+        if (actual?.estado === 'aprobada') disponibles.push('devolver');
+        if (detail.composiciones.some(c => c.estado === 'aprobada') && !detail.composiciones.some(c => c.estado === 'pendiente'))
+          disponibles.push('consolidar');
+      }
+      return disponibles;
+    }
     if (this.editable() && role === 'DirectorPlanificacion') return ['enviar'];
     if (role === 'MaximaAutoridad' && state === 'en_revision') return ['aprobar_area', 'devolver', 'rechazar'];
     if (role === 'DirectorPlanificacion' && state === 'aprobado_area') return ['consolidar', 'devolver'];
@@ -235,7 +254,7 @@ export class PoaProgramacion {
         this.additionalAreaId = '';
         this.clearProduct();
         this.reason = '';
-        this.seleccion.clear();
+        this.cambiarAreaRevision('');
         this.clearActivity();
       }
       this.loading.set(true);
@@ -498,7 +517,7 @@ export class PoaProgramacion {
   transition(action: Action) {
     if (!this.allowedActions().includes(action) || this.busy()) return;
     this.write(
-      this.http.post(`${this.url()}/transiciones`, { accion: action, motivo: this.reason || null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
+      this.http.post(`${this.url()}/transiciones`, { accion: action, dependenciaId: this.data()?.plan.multiArea && action !== 'consolidar' && ['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '') ? this.areaRevision() : null, motivo: ['devolver','rechazar'].includes(action) ? this.reason : null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
       'Estado actualizado.',
       () => {this.reason = ''; this.seleccion.clear();},
     );

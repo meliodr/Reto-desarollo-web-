@@ -15,7 +15,7 @@
   padding: 1.25rem 1.35rem;
   border-radius: 22px;
   border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-2);
   transition:
     border-color 0.15s,
     background 0.15s,
@@ -24,12 +24,12 @@
 }
 .pei-tarjeta.publicado {
   background:
-    radial-gradient(120% 120% at 100% 0%, rgba(168, 121, 255, 0.22), transparent 60%),
-    rgba(255, 255, 255, 0.04);
+    radial-gradient(120% 120% at 100% 0%, var(--soft), transparent 60%),
+    var(--surface-2);
 }
 .pei-tarjeta:hover,
 .pei-tarjeta:focus-within {
-  border-color: rgba(168, 121, 255, 0.7);
+  border-color: var(--blue);
   box-shadow: var(--glow);
   transform: translateY(-2px);
 }
@@ -43,7 +43,7 @@
   font-size: 1.6rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -52,7 +52,7 @@
   line-height: 1.35;
 }
 .pei-enlace {
-  color: #fff;
+  color: var(--ink);
   text-decoration: none;
 }
 .pei-enlace::after {

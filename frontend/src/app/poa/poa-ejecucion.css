@@ -13,7 +13,7 @@
   gap: 8px;
   padding: 8px;
   margin: 24px 0 32px;
-  background: var(--navy);
+  background: var(--surface-2);
   border-radius: 16px;
 }
 .execution-nav button {
@@ -22,7 +22,7 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 16px 12px;
-  color: white;
+  color: var(--ink);
   border-radius: 10px;
   text-decoration: none;
   font-weight: 600;
@@ -31,7 +31,7 @@
   background: var(--surface);
 }
 .execution-nav span {
-  color: #bdc9e4;
+  color: var(--muted);
   font-size: 0.9375rem;
   font-weight: 400;
 }
@@ -74,7 +74,7 @@ form {
   gap: 14px;
   max-width: 620px;
   padding: 20px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 12px;
   margin: 16px 0;
@@ -119,7 +119,7 @@ li {
   border: 1px dashed #555e6f;
   border-radius: 12px;
   color: var(--muted);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-2);
 }
 @media (max-width: 720px) {
   .execution-nav {
@@ -175,7 +175,7 @@ li {
   border-radius: 22px;
   border: 1px solid var(--glass-border);
   border-left: 5px solid var(--luz);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-2);
 }
 .ejec-avance[data-semaforo='verde'] {
   --luz: var(--ok);
@@ -216,7 +216,7 @@ li {
   gap: 2px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(10, 6, 20, 0.45);
+  background: var(--surface-2);
   border: 1px solid var(--line);
 }
 .ejec-cifras span {
@@ -226,7 +226,7 @@ li {
 }
 .ejec-cifras strong {
   font-size: 1.2rem;
-  color: #fff;
+  color: var(--ink);
 }
 .ejec-cifras .ejec-pct {
   color: var(--luz);
@@ -280,7 +280,7 @@ form button:not(.button) {
   padding: 0 22px;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-2);
   color: var(--ink);
   font: inherit;
   font-weight: 700;
@@ -288,7 +288,7 @@ form button:not(.button) {
 }
 form button:not(.button):hover {
   background: var(--soft);
-  border-color: rgba(168, 121, 255, 0.6);
+  border-color: var(--blue);
 }
 form[aria-label='Presentar evidencia'],
 form[aria-label='Revisar evidencia'] {

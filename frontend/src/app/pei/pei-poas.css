@@ -17,8 +17,8 @@
   border-radius: 22px;
   border: 1px solid var(--glass-border);
   background:
-    radial-gradient(120% 120% at 100% 0%, rgba(255, 95, 174, 0.14), transparent 60%),
-    rgba(255, 255, 255, 0.04);
+    radial-gradient(120% 120% at 100% 0%, var(--soft), transparent 60%),
+    var(--surface-2);
 }
 .poa-cabecera {
   display: flex;
@@ -42,7 +42,7 @@
 .cifras div {
   padding: 0.7rem 0.85rem;
   border-radius: 14px;
-  background: rgba(10, 6, 20, 0.45);
+  background: var(--surface-2);
   border: 1px solid var(--line);
 }
 .cifras dt {
@@ -54,7 +54,7 @@
   margin: 0.15rem 0 0;
   font-size: 1.5rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--ink);
 }
 .cifras .avance {
   grid-column: 1 / -1;

@@ -48,7 +48,9 @@ internal sealed class SesionInstitucional(NpgsqlDataSource pool) : IAsyncDisposa
         // También borra explícitamente la selección antes de enumerar membresías.
         await using (var identity = CreateCommand("""
             SELECT set_config('sisplan.emisor', @emisor, false), set_config('sisplan.sujeto', @sujeto, false),
-                   set_config('sisplan.institucion_id', '', false);
+                   set_config('sisplan.institucion_id', '', false),
+                   -- Las vistas con RLS compilan más de 1500 funciones para un solo saldo o informe.
+                   set_config('jit', 'off', false);
             """))
         {
             identity.Parameters.AddWithValue("emisor", emisor);

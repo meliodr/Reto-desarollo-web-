@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'keycloak'))
 from f0 import semilla_cuenta, totp
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('cuenta', nargs='?', default='analista', choices=['analista', 'responsable', 'director-area', 'director-plan', 'autoridad', 'auditor'])
+parser.add_argument('cuenta', nargs='?', default='analista', choices=['admin', 'super', 'analista', 'responsable', 'director-area', 'director-plan', 'autoridad', 'auditor'])
 parser.add_argument('--codigo', action='store_true', help='Mostrar solo el segundo factor cuando lo solicite Keycloak')
 args = parser.parse_args()
 cuenta = args.cuenta

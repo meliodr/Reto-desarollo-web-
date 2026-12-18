@@ -46,10 +46,21 @@ internal static partial class PoaProgramacionEndpoints
             var meta=decimal.Parse(f.Meta,CultureInfo.InvariantCulture);var montos=meses.Where(v=>v!=null).Select(v=>decimal.Parse(v!,CultureInfo.InvariantCulture)).ToArray();
             if(f.Regla is not ("acumulativa" or "valor_final")||montos.Length==0||(f.Regla=="acumulativa"?montos.Sum():montos[^1])!=meta)return Err("programación","La meta anual debe coincidir con la suma de aportes o con el último valor según la regla revisada.");
             if(f.Inicio is not DateOnly inicio||f.Fin is not DateOnly fin||inicio<plan.Inicio||fin>plan.Fin||fin<inicio)return Err("fechas","Indica un intervalo dentro del año del POA.");
-            if(f.Responsable is not {Emisor.Length:>0 and <=2048,Sujeto.Length:>0 and <=255} resp||string.IsNullOrWhiteSpace(f.Unidad))return Err("responsable/unidad","Selecciona una cuenta activa y unidad del catálogo.");
+            if(f.Responsable is not {Emisor.Length:>0 and <=2048,Sujeto.Length:>0 and <=255} resp)
+                return Err("responsable", "Selecciona una cuenta activa del área del POA.");
+            if(string.IsNullOrWhiteSpace(f.Unidad))return Err("unidad", "Selecciona una unidad del catálogo institucional.");
             cmd.Parameters.Clear();cmd.Parameters.AddWithValue("area",plan.DependenciaId.Value);cmd.Parameters.AddWithValue("unidad",f.Unidad);cmd.Parameters.AddWithValue("emisor",resp.Emisor);cmd.Parameters.AddWithValue("sujeto",resp.Sujeto);cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("nombre",nombre);
-            cmd.CommandText="SELECT EXISTS(SELECT FROM sisplan.responsables_poa(@area) WHERE emisor=@emisor AND sujeto=@sujeto) AND EXISTS(SELECT FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND codigo=@unidad) AND NOT EXISTS(SELECT FROM sisplan.poa_producto WHERE poa_id=@id AND lower(nombre)=lower(@nombre))";
-            if(await cmd.ExecuteScalarAsync(ct) is not true)return Err("correspondencia","Responsable o unidad sin correspondencia, o el producto ya existe en este POA.");
+            cmd.CommandText="""
+                SELECT EXISTS(SELECT FROM sisplan.responsables_poa(@area) WHERE emisor=@emisor AND sujeto=@sujeto),
+                       EXISTS(SELECT FROM sisplan.unidad_medida WHERE institucion_id=sisplan.institucion_actual() AND codigo=@unidad),
+                       EXISTS(SELECT FROM sisplan.poa_producto WHERE poa_id=@id AND lower(nombre)=lower(@nombre))
+                """;
+            await using (var matches = await cmd.ExecuteReaderAsync(ct)) {
+                await matches.ReadAsync(ct);
+                if (!matches.GetBoolean(0)) return Err("responsable", "Selecciona una cuenta activa del área del POA.");
+                if (!matches.GetBoolean(1)) return Err("unidad", "Selecciona una unidad del catálogo institucional.");
+                if (matches.GetBoolean(2)) return Err("producto", "Ya existe un producto con ese nombre en el POA.");
+            }
             var prod=Guid.NewGuid();var actividad=Guid.NewGuid();cmd.Parameters.AddWithValue("prod",prod);cmd.Parameters.AddWithValue("act",actividad);cmd.Parameters.AddWithValue("titulo",act);cmd.Parameters.AddWithValue("meta",meta);cmd.Parameters.AddWithValue("ini",inicio);cmd.Parameters.AddWithValue("fin",fin);cmd.Parameters.AddWithValue("meses",JsonSerializer.Serialize(meses));
             cmd.Parameters.AddWithValue("regla", f.Regla);
             // RF-034: el eje que declara la matriz se conserva para alinearlo cuando el POA se vincule a un PEI.

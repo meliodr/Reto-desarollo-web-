@@ -13,7 +13,7 @@ interface Solicitud {id:string;propia:boolean;actividad_id:string;origen:string;
 <p>Desviación original (reconocido menos programado): {{s.reconocido - s.original | number:'1.0-4'}}.</p>
 @for(d of s.decisiones;track $index){<p>{{d.fecha | date:'dd/MM/yyyy, HH:mm'}} · {{d.sujeto}} · {{d.estado}}: {{d.motivo}}</p>}
 @if(acciones(s).length){<form (submit)="enviar($event,s.id)"><label>Decisión<select name="accion">@for(a of acciones(s);track a){<option [value]="a">{{a}}</option>}</select></label><label>Motivo<textarea name="motivo" maxlength="1000" required></textarea></label><button [disabled]="ocupado()">Registrar decisión</button></form>}</article>}@empty{@if(listo()){<p>No hay solicitudes.</p>}}
-</details></section>`,styles:[`form,label{display:grid;gap:.5rem}form{max-width:36rem;margin-block:1rem}`]})
+</details></section>`,styleUrl:'./poa-reprogramaciones.css'})
 export class PoaReprogramaciones {
   readonly url=()=>this.planUrl()+'/reprogramaciones'; private http=inject(HttpClient);private sesion=inject(Session);
   readonly planUrl=input.required<string>();readonly actividades=signal<{id:string;nombre:string}[]>([]);readonly saldo=signal<{programado:number;reconocido:number;reservado:number;disponible:number}|null>(null);private consulta?:Subscription;

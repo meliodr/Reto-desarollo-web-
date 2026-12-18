@@ -98,6 +98,10 @@ def programar(page, directory):
             with etapa_chromium(f'leer el corte original a {ancho} px'):
                 corte=page.locator('details').filter(has=page.locator('summary').filter(has_text='resultado al cierre')).first
                 corte.locator('summary').click()
+                cobertura=corte.get_by_role('region',name='Cobertura al cierre')
+                expect(cobertura).to_contain_text('Declaradas: 1 de 2 (50 %)')
+                expect(cobertura).to_contain_text('Verificadas: 0 de 2 (0 %)')
+                expect(cobertura).to_contain_text('Pendientes de revisión: 1 · Sin reporte: 1')
                 expect(corte.get_by_text('Con evidencia sin aceptar al cierre',exact=False)).to_be_visible()
                 expect(corte.get_by_text('Omisión: venció la entrega sin reporte.',exact=True)).to_be_visible()
                 expect(corte.get_by_text('Semáforo oficial: rojo',exact=True)).to_have_count(2)

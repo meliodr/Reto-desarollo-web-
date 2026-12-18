@@ -7,7 +7,7 @@ details {
   border-radius: 0.5rem;
   padding: 1rem;
   margin-block: 0.75rem;
-  background: var(--color-surface, #1a1a1a);
+  background: var(--surface-solid);
 }
 summary {
   cursor: pointer;

@@ -147,3 +147,32 @@ it('filtra por área y responsable sin atribuir cierres antiguos', () => {
   expect(f.nativeElement.textContent).toContain('No hay resultados para los filtros seleccionados.');
   sinProgramacion(http);http.verify();
 });
+
+it('RF-055: distingue cobertura al cierre de cumplimiento y cuenta cada actividad una vez', () => {
+  TestBed.configureTestingModule({imports:[PoaEjecucion],providers:[provideHttpClient(),provideHttpClientTesting(),
+    {provide:ActivatedRoute,useValue:{snapshot:{paramMap:convertToParamMap({id:'plan'})}}},
+    {provide:Session,useValue:{active:()=>({rol:'DirectorPlanificacion'})}}]});
+  const f=TestBed.createComponent(PoaEjecucion), http=TestBed.inject(HttpTestingController);
+  const url='/api/v1/poas/plan/ejecucion';
+  const actividades=Array.from({length:10},(_,i)=>({actividadId:String(i),programado:1,declarado:1,
+    verificado:i===9?0:1,unidad:'unidad',areaId:i===9?'Sur':'Norte',
+    detallePendiente:i===9?[{ejecucionId:'p',valor:1,evidencias:['a','b']}]:[]}));
+  http.expectOne(url).flush({avances:[],regularizaciones:[],cierres:[{id:'1',periodo:'2026-01-01',
+    resultado:{actividades:[...actividades,{actividadId:'cero',programado:0},{actividadId:'sin-meta',programado:null}]}}]});
+  http.expectOne(url+'/cierre-anual').flush(null);sinProgramacion(http);f.detectChanges();
+  const resumen=()=>f.nativeElement.querySelector('[aria-label="Cobertura al cierre"]')?.textContent;
+  expect(resumen()).toContain('Declaradas: 10 de 10 (100 %)');
+  expect(resumen()).toContain('Verificadas: 9 de 10 (90 %)');
+  expect(resumen()).toContain('Pendientes de revisión: 1');
+  f.componentInstance.fArea.set('Sur');f.detectChanges();
+  expect(resumen()).toContain('Verificadas: 0 de 1 (0 %)');
+  f.componentInstance.fArea.set('');
+  f.componentInstance.closures.set([{id:'2',periodo:'2026-04-01',resultado:{actividades:[
+    {...actividades[0],declarado:0,verificado:0,cumplimientoDeclarado:0,cumplimientoVerificado:0},
+    {...actividades[1],declarado:null,verificado:0,cumplimientoDeclarado:null,cumplimientoVerificado:0},
+  ]}}]);
+  f.detectChanges();
+  expect(resumen()).toContain('Verificadas: 1 de 2 (50 %)');
+  expect(resumen()).toContain('Sin reporte: 1');
+  http.verify();
+});

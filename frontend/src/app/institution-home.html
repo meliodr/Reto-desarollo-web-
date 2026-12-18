@@ -69,9 +69,9 @@
     <section class="box inbox"><ng-container [ngTemplateOutlet]="tareas" /></section>
   </div>
 } @else if (detalle()) {
-  <div class="kpis">
+  <div class="kpis glass">
     @if (session.pei()) {
-      <section class="box kpi kpi-destacado" aria-labelledby="kpi-pei">
+      <section class="kpi" aria-labelledby="kpi-pei">
         <h2 id="kpi-pei" class="kpi-etiqueta">PEI · Mediciones que cumplen la meta</h2>
         <strong class="kpi-valor"
           >{{ corte().pei === null ? '—' : corte().pei
@@ -86,7 +86,7 @@
       </section>
     }
     @if (session.poa()) {
-      <section class="box kpi" aria-labelledby="kpi-poa">
+      <section class="kpi" aria-labelledby="kpi-poa">
         <h2 id="kpi-poa" class="kpi-etiqueta">POA · Actividades en verde</h2>
         <strong class="kpi-valor"
           >{{ corte().poa === null ? '—' : corte().poa
@@ -101,7 +101,7 @@
         }
       </section>
     }
-    <section class="box kpi" aria-labelledby="kpi-avisos">
+    <section class="kpi" aria-labelledby="kpi-avisos">
       <h2 id="kpi-avisos" class="kpi-etiqueta">Avisos por atender</h2>
       <strong class="kpi-valor">{{ pendientes() }}</strong>
       <span class="kpi-nota">En todos los años</span>

@@ -49,6 +49,7 @@ dotnet "$api_dll" --migrate
 dotnet "$api_dll" --migrate
 sql sisplan < infra/postgres/fixtures-f0.sql
 sql sisplan < tests/f0_db.sql
+sql sisplan < tests/administracion_acceso_rls.sql
 
 # Reproducir el ejecutable que existía antes de 0008 con su registro real de migraciones.
 git archive b8d1f4bbaa87b7814d4dab9aa2fc359872bbb1b0 backend | tar -x -C "$temporal"
@@ -109,6 +110,7 @@ if [[ ${SISPLAN_CI_INTERNA:-} == 1 && ${SISPLAN_CASO:-} == alineacion ]]; then
   exit 0
 fi
 python3 tests/f0_smoke.py --tokens "$tokens" --modo ambos
+python3 tests/acceso_aprobacion_srs.py "$tokens"
 capturas="${RUNNER_TEMP:-$temporal}/sisplan-f0-capturas"
 python3 tests/f0_interfaz.py --modo ambos --capturas "$capturas"
 sql sisplan -c "UPDATE sisplan.institucion SET poa_habilitado=false WHERE id='00000000-0000-4000-8000-000000000001'"

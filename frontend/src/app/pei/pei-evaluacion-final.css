@@ -1,112 +1,33 @@
-:host {
-  display: block;
-  min-width: 0;
-}
-.plan-evaluado {
-  margin-block: 0 1.5rem;
-}
-.plan-evaluado p,
-.page-heading p,
-.acciones-finales p,
-.campos-finales > p {
-  color: var(--muted);
-  line-height: 1.6;
-  max-width: 75ch;
-}
-.plan-evaluado p {
-  margin-block-start: 0.5rem;
-}
-.balance-final,
-.campos-finales {
-  padding: 1.5rem;
-  margin-block: 1.5rem;
-}
-.balance-final > p,
-.balance-final > a,
-.campos-finales > p {
-  display: block;
-  margin-block: 0.75rem;
-}
-.balance-final h3,
-.propuesta-local h3 {
-  margin-block: 1.5rem 0.5rem;
-}
-.narrative {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
-  max-width: 75ch;
-}
-.field {
-  margin-block: 1.25rem 0;
-  min-width: 0;
-}
-.field label {
-  font-size: 0.9375rem;
-}
-.field :is(select, textarea) {
-  width: 100%;
-  max-width: 100%;
-  font-size: 1rem;
-}
-.field textarea {
-  min-height: 7rem;
-}
-.objetivos-finales {
-  margin-block: 2rem;
-}
-.objetivo-final {
-  padding-block: 1.5rem;
-  border-block-end: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.objetivo-final h3 {
-  font-size: 1.125rem;
-  line-height: 1.5;
-}
-.objetivo-final > p {
-  margin-block: 0.75rem;
-  line-height: 1.6;
-}
-.objetivo-final details {
-  margin-block-start: 1rem;
-  line-height: 1.6;
-}
-.objetivo-final summary,
-.propuesta-local summary {
-  cursor: pointer;
-  padding-block: 0.5rem;
-}
-.objetivo-final h4 {
-  margin-block: 1rem 0.5rem;
-}
-.objetivo-final details p + p {
-  margin-block-start: 0.5rem;
-}
-.valoracion {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
-  gap: 1.5rem;
-}
-.acciones-finales {
-  display: grid;
-  justify-items: start;
-  gap: 1rem;
-  margin-block: 1.5rem;
-}
-.propuesta-local {
-  margin-block: 1rem;
-}
-.button {
-  font-size: 0.9375rem;
-}
-@media (max-width: 640px) {
-  .valoracion {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .balance-final,
-  .campos-finales {
-    padding: 1rem;
-  }
+:host { display:block; min-width:0; }
+.plan-evaluado { margin-block:0 1.5rem; padding:1.1rem 1.25rem; border:1px solid var(--glass-border); border-radius:var(--radius-card); background:var(--surface); }
+.plan-evaluado h2 { font-size:1.15rem; }
+.plan-evaluado p,.page-heading p,.acciones-finales p,.campos-finales>p { color:var(--muted); line-height:1.6; max-width:75ch; }
+.plan-evaluado p { margin-block-start:.4rem; }
+.balance-final,.campos-finales { padding:1.5rem; margin-block:1.5rem; border:1px solid var(--glass-border); border-radius:var(--radius-card); background:var(--surface); }
+.balance-final>p,.balance-final>a,.campos-finales>p { display:block; margin-block:.75rem; }
+.balance-final h3,.propuesta-local h3 { margin-block:1.5rem .5rem; font-size:1.05rem; }
+.narrative { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65; max-width:75ch; }
+.field { margin-block:1.25rem 0; min-width:0; }
+.field label { font-size:.9375rem; }
+.field :is(select,textarea) { width:100%; max-width:100%; min-height:44px; padding:.7rem .8rem; border:1px solid var(--control-border); border-radius:var(--radius-control); background:var(--surface); color:var(--ink); font-size:1rem; }
+.field textarea { min-height:7rem; resize:vertical; }
+.objetivos-finales { margin-block:2rem; }
+.objetivo-final { padding-block:1.25rem; border-block-end:1px solid var(--line); overflow-wrap:anywhere; }
+.objetivo-final h3 { font-size:1.125rem; line-height:1.5; }
+.objetivo-final>p { margin-block:.75rem; line-height:1.6; }
+.objetivo-final details { margin-block-start:1rem; line-height:1.6; }
+.objetivo-final summary,.propuesta-local summary { cursor:pointer; min-height:44px; display:flex; align-items:center; padding-block:.5rem; }
+.objetivo-final h4 { margin-block:1rem .5rem; }
+.objetivo-final details p+p { margin-block-start:.5rem; }
+.valoracion { display:grid; grid-template-columns:minmax(12rem,1fr) minmax(0,2fr); gap:1.25rem; }
+.acciones-finales { display:grid; justify-items:start; gap:1rem; margin-block:1.5rem; }
+.propuesta-local { margin-block:1rem; padding:0 1rem; border:1px solid var(--glass-border); border-radius:var(--radius-control); background:var(--surface); }
+.button { font-size:.9375rem; }
+:where(a,button,summary,select,textarea):focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+@media(max-width:640px) {
+ .valoracion { grid-template-columns:minmax(0,1fr); gap:0; }
+ .balance-final,.campos-finales { padding:1rem; }
+ .plan-evaluado { padding:1rem; }
+ .acciones-finales { justify-items:stretch; }
+ .acciones-finales .button { width:100%; }
 }

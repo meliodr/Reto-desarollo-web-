@@ -1099,7 +1099,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [accion], properties: { accion: { enum: [enviar, aprobar_area, devolver, rechazar, consolidar, aprobar, publicar] }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+            schema: { type: object, required: [accion], properties: { accion: { enum: [enviar, aprobar_area, devolver, rechazar, consolidar, aprobar, publicar] }, dependenciaId: { type: [string, 'null'], format: uuid, description: Área inscrita para presentar o decidir su composición antes de consolidar }, versiones: { type: [array, 'null'], items: { type: string, format: uuid }, minItems: 1, maxItems: 1000, uniqueItems: true }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
       responses:
         '200':
           description: Estado actualizado

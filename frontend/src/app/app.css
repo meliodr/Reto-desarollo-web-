@@ -1,15 +1,15 @@
 .app-shell {
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-columns: 252px minmax(0, 1fr);
   align-items: start;
   min-height: 100dvh;
 }
-/* Barra lateral flotante de vidrio */
+/* Barra lateral de vidrio */
 .institutional-header {
   position: sticky;
   top: 0;
   height: 100dvh;
-  padding: 16px 0 16px 16px;
+  padding: 0;
   background: transparent;
   border: 0;
   color: var(--ink);
@@ -24,10 +24,8 @@
   justify-content: start;
   padding: 22px 14px 16px;
   gap: 16px;
-  background: rgba(20, 12, 38, 0.62);
-  border: 1px solid var(--glass-border);
-  border-radius: 28px;
-  box-shadow: var(--glass-shadow);
+  background: var(--surface);
+  border-right: 1px solid var(--glass-border);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
 }
@@ -39,13 +37,12 @@
   width: 42px;
   height: 42px;
   flex: none;
-  color: var(--purple);
-  filter: drop-shadow(0 0 12px rgba(168, 121, 255, 0.55));
+  color: var(--blue);
 }
 .brand > span:last-child {
   font-size: 1.4rem;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--ink);
 }
 .brand small {
   color: var(--muted);
@@ -67,10 +64,11 @@
   padding-block-start: 16px;
 }
 .institutional-nav-link {
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--type-small);
+  min-height: 44px;
+  font-weight: 500;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: var(--radius-control);
   gap: 12px;
   padding: 9px 14px;
   color: var(--muted);
@@ -89,15 +87,13 @@
   flex: none;
 }
 .institutional-nav-link:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
+  background: var(--surface-2);
+  color: var(--ink);
 }
 .institutional-nav-link.selected {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.85), rgba(180, 35, 127, 0.8));
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #fff;
-  font-weight: 700;
-  box-shadow: var(--glow);
+  background: var(--soft);
+  color: var(--blue);
+  font-weight: 650;
 }
 .nav-grupo {
   margin: 0.7rem 0 0.15rem;
@@ -116,13 +112,12 @@
   min-width: 1.6rem;
   padding: 0 0.45rem;
   border-radius: 999px;
-  background: var(--pink);
-  color: #1a0010;
+  background: var(--teal);
+  color: #fff;
   font-size: 0.875rem;
   font-weight: 800;
   text-align: center;
   line-height: 1.6rem;
-  box-shadow: 0 0 12px rgba(255, 95, 174, 0.7);
 }
 .nav-usuario {
   display: flex;
@@ -137,7 +132,7 @@
   min-width: 0;
 }
 .nav-usuario strong {
-  color: #fff;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,14 +160,14 @@
 .session-action {
   align-self: stretch;
   margin: 0;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface-2);
   border: 1px solid var(--control-border);
   color: var(--ink);
 }
 .session-action:hover {
   background: rgba(251, 113, 133, 0.16);
   border-color: rgba(251, 113, 133, 0.6);
-  color: #fff;
+  color: var(--bad);
 }
 .workspace {
   min-height: 100dvh;
@@ -198,6 +193,8 @@ main {
   }
   .institutional-header-inner {
     min-height: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-card);
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     padding: 10px 15px 12px;
@@ -211,7 +208,7 @@ main {
     padding: 0 1rem;
     border-radius: 999px;
     border: 1px solid var(--control-border);
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--surface-2);
     color: var(--ink);
     font-weight: 700;
   }

@@ -81,6 +81,13 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
       </select></label>
       @if(grupo()){<ul aria-label="Actividades por grupo">@for(g of grupos();track g[0]){<li data-grupo>{{g[0]}}: {{g[1]}}</li>}</ul>}
       <p class="result-count" role="status">Resultados de actividad y trimestre: {{totalFiltrado()}}</p>@if(totalFiltrado() === 0){<p class="empty-results">No hay resultados para los filtros seleccionados. Prueba otro trimestre, área o responsable.</p>}<ul>@for (c of cortesFiltrados(); track c.id) { <li><details><summary>{{ c.periodo | date:'MMMM y':'':es }} · resultado al cierre</summary>
+        @if(cobertura(c.actividades); as datos){
+          <section aria-label="Cobertura al cierre">
+            <h3>Cobertura de actividades con meta positiva</h3>
+            <p>Declaradas: {{datos.declaradas}} · Verificadas: {{datos.verificadas}}</p>
+            <p>Pendientes de revisión: {{datos.pendientes}} · Sin reporte: {{datos.omitidas}}</p>
+          </section>
+        }
         @for(f of c.actividades;track f.actividadId){<section class="corte-actividad"><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
           <p>Programado: {{f.programado === null ? 'Sin programación' : f.programado + ' ' + f.unidad}}</p>
           <p>Declarado: {{f.declarado === null ? 'Sin reporte' : f.declarado + ' ' + f.unidad}} ({{f.cumplimientoDeclarado == null ? 'No calculable' : f.cumplimientoDeclarado + ' %'}})</p>
@@ -125,6 +132,21 @@ export class PoaEjecucion {
   readonly cortesFiltrados=computed(()=>this.closures().filter(c=>!this.fPeriodo() || c.periodo===this.fPeriodo()).map(c=>({...c,actividades:(c.resultado?.actividades??[]).filter(a=>
     (!this.fArea() || a.areaId===this.fArea()) && (!this.fResponsable() || a.responsable===this.fResponsable()) &&
     (!this.fProducto() || a.productoVersionId===this.fProducto()) && (!this.fNivel() || (a.semaforo??'sin_dato')===this.fNivel()))})).filter(c=>c.actividades.length || (!this.fNivel() && !this.fProducto() && !this.fArea() && !this.fResponsable())));
+  // RF-055: contar actividades, no sumar unidades ni promediar cumplimiento (RF-047).
+  cobertura(filas: ActividadCerrada[]) {
+    const programadas = filas.filter(f => f.programado != null && f.programado > 0);
+    const total = programadas.length;
+    if (!total || programadas.some(f => f.declarado != null && !Array.isArray(f.detallePendiente))) return null;
+    const declaradas = programadas.filter(f => f.declarado != null);
+    const pendientes = declaradas.filter(f => f.detallePendiente?.length).length;
+    const proporcion = (n: number) => `${n} de ${total} (${Math.round(n * 10000 / total) / 100} %)`;
+    return {
+      declaradas: proporcion(declaradas.length),
+      verificadas: proporcion(declaradas.length - pendientes),
+      pendientes,
+      omitidas: total - declaradas.length,
+    };
+  }
   readonly grupo=signal('');
   readonly grupos=computed(()=>{
     const totales=new Map<string,number>();

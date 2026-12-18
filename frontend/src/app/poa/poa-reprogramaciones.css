@@ -1,0 +1,16 @@
+:host{display:block;min-width:0}
+.panel{padding:1.1rem 1.25rem;border:1px solid var(--line,#ffffff20);border-radius:1rem;background:var(--surface,#1a1722)}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650}
+details[open]>summary{margin-block-end:1rem}
+article{padding:1rem 0;border-block-start:1px solid var(--line,#ffffff20);overflow-wrap:anywhere}
+article h3{font-size:1rem;line-height:1.5}
+article p{color:var(--dim,#c8c4d5);line-height:1.55}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-block:1rem;max-width:52rem}
+form label{display:grid;gap:.45rem;min-width:0;color:var(--dim,#c8c4d5)}
+form textarea,form select,form input{width:100%;min-width:0;min-height:44px;padding:.65rem .75rem;border:1px solid var(--line,#ffffff30);border-radius:.55rem;background:var(--ground,#100e18);color:inherit;font:inherit}
+form textarea{min-height:6rem;resize:vertical}
+form button{min-height:44px;width:max-content;padding:.65rem 1rem;border:0;border-radius:.6rem;background:var(--accent,#c4a1ff);color:#171321;font:inherit;font-weight:650;cursor:pointer}
+form button:disabled{opacity:.6;cursor:wait}
+:where(summary,button,input,select,textarea):focus-visible{outline:3px solid #e0caff;outline-offset:2px}
+[role=alert]{color:#ffb8c4}
+@media(max-width:640px){.panel{padding:1rem}form{grid-template-columns:minmax(0,1fr)}form button{width:100%}}

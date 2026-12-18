@@ -13,7 +13,8 @@
   gap: 0.75rem 1rem;
 }
 .intro h1 {
-  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
+  font-size: clamp(1.45rem, 1.2rem + 0.75vw, 1.8rem);
+  font-weight: 580;
   line-height: 1.1;
 }
 .intro p,
@@ -30,7 +31,7 @@
   align-items: center;
 }
 .tools select {
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   padding-inline: 1rem 2rem;
 }
 .journey {
@@ -41,7 +42,7 @@
 .journey a {
   padding: 0.45rem 1rem;
   border: 1px solid var(--glass-border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
@@ -56,10 +57,16 @@
 }
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1rem;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
 }
-.box {
+.kpis > .kpi + .kpi {
+  border-inline-start: 1px solid var(--line);
+  border-radius: 0;
+}
+.box,
+.kpis > .kpi {
   border-radius: var(--radius-card);
   padding: clamp(1.1rem, 1rem + 1vw, 1.75rem);
   min-width: 0;
@@ -68,7 +75,8 @@
   align-content: start;
 }
 .box h2 {
-  font-size: 1.3rem;
+  font-size: 1.12rem;
+  font-weight: 560;
 }
 .kpi h2.kpi-etiqueta {
   font-size: 1rem;
@@ -153,12 +161,10 @@
   max-width: 44px;
   min-height: 3px;
   border-radius: 10px 10px 3px 3px;
-  background: linear-gradient(180deg, #c4a1ff, #7c3aed);
-  box-shadow: 0 0 18px rgba(168, 121, 255, 0.45);
+  background: var(--purple);
 }
 .bars i.teal {
-  background: linear-gradient(180deg, #5eead4, #0f766e);
-  box-shadow: 0 0 18px rgba(45, 212, 191, 0.35);
+  background: var(--teal);
 }
 .bars em {
   position: absolute;
@@ -177,13 +183,13 @@
 .plot b {
   margin-top: 8px;
   padding: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   font-size: 1rem;
 }
 .plot button:hover b,
 .plot button[aria-pressed='true'] b {
-  background: var(--gradient);
-  color: #fff;
+  background: var(--surface-2);
+  color: var(--ink);
 }
 .filas {
   list-style: none;
@@ -241,7 +247,7 @@ time {
   display: flex;
   gap: 4px;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   overflow: hidden;
 }
 .strip i,
@@ -280,5 +286,14 @@ time {
   }
   .bars em {
     display: none;
+  }
+}
+@media (max-width: 1040px) {
+  .kpis {
+    grid-auto-flow: row;
+  }
+  .kpis > .kpi + .kpi {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
   }
 }

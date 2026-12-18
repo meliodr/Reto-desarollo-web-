@@ -17,26 +17,26 @@
 :root {
   color-scheme: dark;
   /* Fondo y superficies de vidrio */
-  --bg: #0a0614;
+  --bg: #100e18;
   --bg-2: #140b26;
   --paper: var(--bg);
-  --surface: rgba(255, 255, 255, 0.055);
+  --surface: #ffffff09;
   --surface-2: rgba(255, 255, 255, 0.09);
-  --surface-solid: #1a1130;
+  --surface-solid: #201c2b;
   --glass-border: rgba(255, 255, 255, 0.13);
-  --glass-shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --blur: blur(18px) saturate(140%);
+  --glass-shadow: inset 0 1px 0 #ffffff0c;
+  --blur: blur(22px);
   /* Texto: contraste AA o superior sobre el fondo oscuro */
   --ink: #f6f3ff;
-  --muted: #cdc6e3;
+  --muted: #c8c4d5;
   --subtle: #aaa2c4;
   /* Acentos morado y rosa */
-  --purple: #a879ff;
-  --pink: #ff5fae;
+  --purple: #c4a1ff;
+  --pink: #ffa9ce;
   --accent: var(--purple);
   --blue: #c4a1ff;
-  --gradient: linear-gradient(135deg, #7c3aed 0%, #b4237f 100%);
-  --glow: 0 0 0 1px rgba(168, 121, 255, 0.35), 0 10px 40px -10px rgba(190, 70, 255, 0.55);
+  --gradient: #624a90;
+  --glow: inset 0 0 0 1px var(--glass-border);
   --navy: #0f0a1f;
   --line: rgba(255, 255, 255, 0.12);
   --soft: rgba(168, 121, 255, 0.14);
@@ -49,8 +49,8 @@
   --type-small: 0.9375rem;
   --type-control: 1rem;
   --control-border: rgba(255, 255, 255, 0.26);
-  --radius-control: 14px;
-  --radius-card: 26px;
+  --radius-control: 10px;
+  --radius-card: 20px;
   font-family: 'DM Sans', Arial, sans-serif;
   font-size: 106.25%;
   line-height: 1.55;
@@ -1322,9 +1322,9 @@ tbody tr:hover {
 body {
   min-height: 100dvh;
   background:
-    radial-gradient(60rem 40rem at 85% -10%, rgba(176, 64, 255, 0.28), transparent 60%),
-    radial-gradient(50rem 36rem at -10% 110%, rgba(255, 79, 163, 0.18), transparent 60%),
-    radial-gradient(40rem 30rem at 45% 55%, rgba(98, 54, 255, 0.1), transparent 70%), var(--bg);
+    radial-gradient(ellipse at 76% -15%, #513c7880, transparent 58%),
+    radial-gradient(ellipse at 110% 82%, #8d46683d, transparent 48%),
+    radial-gradient(ellipse at 5% 95%, #40347660, transparent 45%), var(--bg);
   background-attachment: fixed;
   color: var(--ink);
 }
@@ -1416,9 +1416,7 @@ summary {
 }
 .summary-card {
   border-top: 1px solid var(--glass-border);
-  background:
-    linear-gradient(160deg, rgba(168, 121, 255, 0.16), rgba(255, 95, 174, 0.06) 60%, transparent),
-    var(--surface);
+  background: var(--surface);
 }
 .summary-card .small-label,
 .summary-card dt,
@@ -1447,17 +1445,13 @@ summary {
     transform 0.15s;
 }
 .button-primary {
-  background: var(--gradient);
-  color: #fff;
+  background: #eee9fa;
+  color: var(--bg);
   border: 0;
-  box-shadow: var(--glow);
 }
 .button-primary:hover {
-  background: linear-gradient(135deg, #8b4cf7 0%, #c42d8c 100%);
-  color: #fff;
-  box-shadow:
-    0 0 0 1px rgba(255, 95, 174, 0.5),
-    0 14px 46px -10px rgba(255, 95, 174, 0.6);
+  background: #d9c8fa;
+  color: var(--bg);
 }
 .button-secondary {
   background: rgba(255, 255, 255, 0.07);
@@ -1480,7 +1474,8 @@ button:disabled,
 
 /* Encabezados de página */
 .page-heading h1 {
-  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
+  font-size: clamp(1.45rem, 1.2rem + 0.75vw, 1.8rem);
+  font-weight: 580;
   color: #fff;
 }
 .page-heading p,
@@ -1588,7 +1583,6 @@ tbody tr:hover {
   width: 7px;
   height: 7px;
   background: var(--pink);
-  box-shadow: 0 0 8px var(--pink);
 }
 
 /* Avisos */
@@ -1642,8 +1636,8 @@ html.alto-contraste {
   --control-border: rgba(255, 255, 255, 0.5);
 }
 html.sin-transparencia {
-  --surface: #1a1130;
-  --surface-2: #241840;
+  --surface: var(--surface-solid);
+  --surface-2: #302a40;
   --blur: none;
 }
 html.menos-movimiento *,
@@ -1667,7 +1661,8 @@ html.menos-movimiento *::after {
   gap: 1rem 1.5rem;
 }
 .vista-encabezado h1 {
-  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
+  font-size: clamp(1.45rem, 1.2rem + 0.75vw, 1.8rem);
+  font-weight: 580;
   line-height: 1.1;
 }
 .vista-encabezado p {
@@ -1692,8 +1687,8 @@ html.menos-movimiento *::after {
   font-weight: 600;
 }
 .kpi-valor {
-  font-size: clamp(2.4rem, 2rem + 1.5vw, 3.4rem);
-  font-weight: 700;
+  font-size: clamp(1.9rem, 1.7rem + 0.8vw, 2.35rem);
+  font-weight: 520;
   line-height: 1.05;
   letter-spacing: -0.03em;
   color: #fff;
@@ -1710,9 +1705,7 @@ html.menos-movimiento *::after {
   font-size: 0.9375rem;
 }
 .kpi-destacado {
-  background:
-    radial-gradient(120% 140% at 100% 0%, rgba(255, 95, 174, 0.3), transparent 55%),
-    radial-gradient(120% 140% at 0% 100%, rgba(124, 58, 237, 0.35), transparent 55%), var(--surface);
+  background: var(--surface-2);
 }
 .seccion {
   padding: clamp(1.1rem, 1rem + 1vw, 1.75rem);
@@ -1753,7 +1746,6 @@ html.menos-movimiento *::after {
   height: 8px;
   border-radius: 50%;
   background: var(--chip-color, var(--purple));
-  box-shadow: 0 0 8px var(--chip-color, var(--purple));
 }
 .chip-ok {
   --chip-color: var(--ok);

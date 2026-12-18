@@ -46,7 +46,7 @@ interface Expediente {
       }
     </article>} @empty {<p>No hay solicitudes de continuidad para este POA.</p>}
   }
-`,styles:['form,label{display:grid;gap:.5rem}form,article{margin-block:1rem}textarea,select{font:inherit;max-width:100%;padding:.5rem}article{overflow-wrap:anywhere}']})
+`,styleUrl:'./poa-continuidad.css'})
 export class PoaContinuidad {
   private http=inject(HttpClient);
   readonly id=inject(ActivatedRoute).snapshot.paramMap.get('id')!;

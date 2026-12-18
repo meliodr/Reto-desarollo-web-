@@ -20,7 +20,8 @@ def probar_archivo(api, base, token, archivo):
     revision = carga['revision']
     assert len(revision['filas']) == 11 and not carga['confirmada']
     assert all(any(i['fila']==f['filaExcel'] and i['campo']=='actividad' for i in revision['incidencias']) for f in revision['filas'] if not f['actividad'])
-    assert any(i['campo']=='código' for i in revision['incidencias'])
+    assert [f['filaExcel'] for f in revision['filas'] if f['codigo']=='8']==[19,20]
+    assert {i['fila'] for i in revision['incidencias'] if i['campo']=='código'}=={19,20}
     comprobar(api, path, carga, etag)
     return path
 
@@ -31,6 +32,12 @@ def comprobar(api,path,carga,etag):
     filas=[dict(filaExcel=f['filaExcel'],codigo=str(f['filaExcel']),producto=f"Producto de ensayo {f['filaExcel']}",actividad=f"Actividad de ensayo {f['filaExcel']}",unidad='unidad',meta='1',meses=['0',None,'1']+[None]*9,regla='acumulativa',responsable=cuenta,inicio='2026-01-01',fin='2026-12-31') for f in fuente]
     ruta=f"{path}/excel/{carga['id']}/confirmar"
     api('04',ruta,422,'POST',{'filas':filas[:-1]},etag)
+    for campo, invalido in [('unidad','unidad-inexistente'),('responsable',dict(cuenta,sujeto='sin-membresia'))]:
+        ultima=dict(filas[-1], **{campo:invalido})
+        error,_=api('04',ruta,422,'POST',{'filas':filas[:-1]+[ultima]},etag)
+        assert isinstance(error,dict) and f"fila {ultima['filaExcel']}: {campo}" in error['errors'], error
+        assert not api('04',path+'/excel',200)[0]['confirmada']
+        assert api('04',path+'/programacion',200)[0]['productos']==[]
     api('04',ruta,422,'POST',{'filas':filas[:-1]+[dict(filas[-1],meta='2')]},etag)
     assert api('04',path+'/programacion',200)[0]['productos']==[]
     r,h=api('04',ruta,200,'POST',{'filas':filas},etag);assert r['incorporadas']==len(fuente)

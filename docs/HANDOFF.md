@@ -1,5 +1,13 @@
 # SISPLAN · entrega al equipo
 
+## Reparto de trabajo · 18-dic-2026
+
+Usar [GAPS](GAPS.md) para repartir tareas y [la matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md) para registrar pruebas. Las entradas siguientes conservan el contexto de entregas anteriores. El corte de `main` `3e5d20f` identifica 33 RF hechos y 29 parciales.
+
+Empezar por [alta y módulos](auditoria/RF-004.md), [directorio](auditoria/RF-005.md) y [catálogos](auditoria/RF-008.md). La pantalla Accesos ya permite tramitar bajas y reactivaciones. Queda [ampliar asignaciones](auditoria/RF-006.md) y [comprobar la autoría tras la baja](auditoria/RF-007.md).
+
+En POA ya se probaron dos áreas formulando, una composición aprobada y otra área en borrador. Antes de tocar la consolidación, ensayar dos aprobadas. La gestión de participantes y la importación Excel siguen bloqueadas en expedientes multiárea. El borrado de un POA vacío ya tiene cobertura HTTP.
+
 ## Rediseño de la interfaz · rama `feat/rediseno-ui` (16-dic-2026)
 
 Ampliación de presentación, no del SRS: no cambia reglas de negocio ni permisos y no se tocaron las pruebas de
@@ -28,7 +36,7 @@ sigue igual porque las pruebas la verifican.
 
 ### Pendiente
 
-- Gestión de usuarios (RF-004, RF-006 y RF-008): por ahora solo hay «Mi perfil». Queda como bloque aparte.
+- La gestión de accesos cambió tras este rediseño. Consultar el corte del 18-dic-2026.
 - Los cierres trimestrales oficiales no se simulan en la demo; se hacen desde Ejecución con Dirección de Planificación.
 - Pantallas que solo recibieron el tema base sin reestructurar: programación del POA, continuidad,
   reprogramaciones, evaluación final del PEI e informe del POA.
@@ -47,8 +55,8 @@ común al expediente y evita sobrescribir cambios simultáneos.
 deniega sin cambios. El recorrido normal F2 también comprueba que sigue habiendo
 un único POA por institución y año.
 
-La aprobación de composiciones separadas y la publicación institucional del POA
-multiárea corresponden al siguiente bloque. El flujo de Excel y la gestión de
+La aprobación por área y la publicación institucional se probaron dejando
+una segunda área en borrador. El flujo de Excel y la gestión de
 involucrados permanecen disponibles en POA de un área. El borrador multiárea
 admite captura manual mientras se adapta el ámbito de esos trámites.
 
@@ -297,7 +305,7 @@ Falta:
 
 No falla nada conocido.
 
-## Bloques pendientes
+## Bloques pendientes en la planificación anterior
 
 ### Bloque 9 · frente C: RF-018, RF-022 a RF-028
 

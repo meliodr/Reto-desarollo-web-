@@ -6,7 +6,9 @@ Estado: guion preparado, recorrido completo NOT VERIFIED. Usar datos ficticios y
 
 La institución ficticia Horizonte prepara su estrategia y un POA anual. Tecnología programa tres instalaciones en T1. Declara tres, pero solo una queda verificada al cierre. Recursos Humanos prepara un producto diferente.
 
-La independencia de Tecnología y Recursos Humanos dentro del mismo POA es una condición de aceptación pendiente (RF-002/009/018/026). Hasta que exista ese soporte, presentar esa parte como escenario objetivo. No simular dos áreas creando dos POA del mismo año ni presentar dos instituciones como si fueran departamentos.
+Para el ensayo, Planificación incorpora la segunda área al mismo expediente anual. Usar dos cuentas de Responsable, una por área, y comprobar que cada una ve su propio producto. Planificación debe ver ambos. Aprobar solo el de Tecnología y dejar el de Recursos Humanos en borrador. [La prueba HTTP](../tests/formulacion_multi_area_srs.py) cubre esa separación. El recorrido en pantalla y la consolidación de dos áreas aprobadas requieren ensayos propios.
+
+Ensayar por separado al Superadministrador y al Administrador Institucional en [Accesos](auditoria/RF-006.md), y al Involucrado en un producto asignado de un POA de una sola área. La prueba general de F0 incluye al Comité Estratégico y deja al Involucrado fuera del recorrido. Registrar los nueve roles de RF-050 en la [matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md).
 
 ## Recorrido de 15 minutos
 
@@ -14,7 +16,7 @@ La independencia de Tecnología y Recursos Humanos dentro del mismo POA es una c
 |---|---|---|---|---|
 | 0–2 min | Analista | Abrir el tablero y acceder a PEI y POA | Nombre de institución, módulos y expedientes correctos | Captura y commit |
 | 2–4 min | Analista | Consultar una versión publicada y su objetivo | Versión identificable y trazabilidad | URL y versión |
-| 4–6 min | Responsable | Mostrar un producto completo y otro en borrador | El borrador no se incorpora por aprobar el primero | Versiones y composición |
+| 4–6 min | Dos Responsables y Analista | Abrir el mismo POA por área y después consultar ambas fichas como Analista | Cada Responsable ve su producto y el Analista ve ambos | ID del POA, áreas y productos |
 | 6–8 min | Director de Área, Planificación, Autoridad | Revisar producto, decidir composición y publicar | Aprobación y publicación son actos distintos | Historial y actores |
 | 8–10 min | Responsable | Registrar avance y evidencia | Declaración no equivale a verificación | Registro y soporte |
 | 10–12 min | Director de Área y Planificación | Revisar soportes y cerrar trimestre | 3 declaradas, 1 verificada, rojo y acción correctiva | Cierre original |

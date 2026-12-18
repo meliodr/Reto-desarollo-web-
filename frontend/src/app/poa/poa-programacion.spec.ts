@@ -134,3 +134,45 @@ it('recupera la ficha local, exige revisar una base cambiada y solo la elimina a
   fixture.detectChanges(); flush();
   http.verify(); decision.mockRestore(); sessionStorage.clear();
 });
+
+it('limita las decisiones al área seleccionada y consolida solo sin trámites pendientes', () => {
+  const params = new BehaviorSubject(convertToParamMap({id: 'multi'}));
+  TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [
+    provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+    {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}},
+  ]}).overrideComponent(PoaProgramacion, {set: {template: ''}});
+  const sesion = TestBed.inject(Session);
+  const institucion = {id: 'a', nombre: 'Institución', dependenciaId: null, modulos: {pei: false, poa: true}};
+  sesion.active.set({...institucion, rol: 'DirectorPlanificacion'});
+  const f = TestBed.createComponent(PoaProgramacion);
+  const c = f.componentInstance;
+  const http = TestBed.inject(HttpTestingController);
+  f.detectChanges();
+  const area = {composicionId:'c', estado:'pendiente', motivo:null, versionId:'v', numero:1,
+    producto:'Instalación', poaVersion:null, area:'Norte', dependenciaId:'norte'};
+  http.expectOne('/api/v1/poas/multi/programacion').flush({
+    plan: {anio:2026, estado:'borrador', multiArea:true, dependenciaId:'norte'},
+    composiciones:[area], productos:[], actividades:[], responsables:[], historial:[],
+    participaciones:[], involucrados:[], unidades:[], cambiosParticipacion:[], participantesVigentes:[],
+  }, {headers:{ETag:'"r1"'}});
+  http.expectOne('/api/v1/organizacion').flush({unidadesMedida:[], dependencias:[]});
+  http.expectOne('/api/v1/poas/multi/modificaciones').flush([]);
+  http.expectOne('/api/v1/poas/multi/descartes').flush([]);
+  c.cambiarAreaRevision('sur');
+  expect(c.allowedActions()).toEqual(['enviar']);
+  c.seleccion.add('otra');
+  c.cambiarAreaRevision('norte');
+  expect(c.seleccion.size).toBe(0);
+  expect(c.allowedActions()).toEqual([]);
+  sesion.active.set({...institucion, rol:'MaximaAutoridad'});
+  expect(c.allowedActions()).toContain('aprobar_area');
+  c.transition('aprobar_area');
+  const req=http.expectOne('/api/v1/poas/multi/transiciones');
+  expect(req.request.body.dependenciaId).toBe('norte');
+  req.flush({}, {status:412, statusText:'Revisión anterior'});
+  c.cambiarAreaRevision('sur');
+  expect(c.allowedActions()).toEqual([]);
+  sesion.active.set({...institucion, rol:'DirectorPlanificacion'});
+  c.data.update(data => ({...data!, composiciones:[{...area, estado:'aprobada'}]}));
+  expect(c.allowedActions()).toContain('consolidar');
+});

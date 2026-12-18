@@ -26,7 +26,7 @@ internal static partial class PoaProgramacionEndpoints
     private sealed record ActivityInput(Guid ProductoId, string? Nombre, string? Meta, string? Unidad,
         Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin, string?[]? Meses, string? Regla = "acumulativa",
         string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
-    private sealed record TransitionInput(string? Accion, string? Motivo, Guid[]? Versiones = null);
+    private sealed record TransitionInput(string? Accion, string? Motivo, Guid[]? Versiones = null, Guid? DependenciaId = null);
     private sealed record Transition(string Estado, string Rol, string Destino, bool Motivo = false);
 
     private static readonly Dictionary<string, Transition[]> Transitions = new(StringComparer.Ordinal)
@@ -126,7 +126,7 @@ internal static partial class PoaProgramacionEndpoints
                 FROM sisplan.poa_transicion WHERE poa_id=@id ORDER BY revision DESC;
             SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
             SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero,
-                   d.nombre
+                   d.nombre,c.dependencia_id
             FROM sisplan.poa_composicion_area c
             JOIN sisplan.dependencia d ON d.id=c.dependencia_id AND d.institucion_id=c.institucion_id
             JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
@@ -179,7 +179,7 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6),
-                    area=reader.GetString(7) });
+                    area=reader.GetString(7), dependenciaId=reader.GetGuid(8) });
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 participaciones.Add(ReadParticipation(reader));
@@ -478,9 +478,22 @@ internal static partial class PoaProgramacionEndpoints
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
         if (error is not null)
             return error;
-        if (plan!.MultiArea)
-            return Conflict("Este POA tiene varias áreas. La selección y aprobación deben tramitarse por composición de área.");
         var rule = rules.FirstOrDefault(r => r.Estado == plan!.Estado && r.Rol == role);
+        var areaPlan = plan!;
+        // Una decisión de área no cambia el estado de las demás ni cierra la formulación.
+        if (plan!.MultiArea && Editable(plan.Estado)) {
+            if (action == "consolidar" && input.DependenciaId is null) {
+                rule = new Transition(plan.Estado, role, "consolidado");
+            } else {
+                if (input.DependenciaId is not Guid area || action is not ("enviar" or "aprobar_area" or "devolver" or "rechazar"))
+                    return Conflict("Selecciona el área cuya composición se tramitará.");
+                var previous = role == "DirectorPlanificacion" && action == "devolver" ? "aprobado_area" : "en_revision";
+                areaPlan = plan with { DependenciaId = area, Estado = previous };
+                rule = new Transition(plan.Estado, role, plan.Estado, action is "devolver" or "rechazar");
+            }
+        } else if (input.DependenciaId is not null) {
+            return Conflict("Esta transición corresponde al expediente completo.");
+        }
         if (rule is null)
             return Conflict("La transición no está disponible en el estado actual del POA.");
         var reason = input.Motivo?.Trim();
@@ -490,7 +503,7 @@ internal static partial class PoaProgramacionEndpoints
         if (action != "enviar" && input.Versiones is not null)
             return Conflict("Los cambios de selección deben enviarse como una nueva composición para aprobación.");
 
-        var compositionError = await ApplyCompositionAsync(plan!, action, input.Versiones, reason, transaction, ct);
+        var compositionError = await ApplyCompositionAsync(areaPlan, action, input.Versiones, reason, transaction, ct, input.DependenciaId);
         if (compositionError is not null) return compositionError;
 
         var updated = await AdvanceAsync(plan!, rule.Destino, transaction, ct);

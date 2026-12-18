@@ -5,7 +5,7 @@ from f0_smoke import AREA_1, AREA_2, B
 
 
 def comprobar(api):
-    anio = 2624
+    anio = 2001
     plan, _ = api('05', '/poas', 201, 'POST', {'anio': anio})
     ruta = '/poas/' + plan['id']
     _, cabecera = api('04', ruta + '/programacion', 200)
@@ -28,7 +28,7 @@ def comprobar(api):
                              {'nombre': f'Producto del área {actor}'}, revision['ETag'])
         assert producto['dependenciaId'] == area
         actividad = dict(productoId=producto['id'], nombre=f'Actividad del área {actor}', meta='1', unidad='unidad',
-                         meses=['1'] + [None] * 11, responsable=datos['responsables'][0], inicio='2624-01-01', fin='2624-12-31')
+                         meses=['1'] + [None] * 11, responsable=datos['responsables'][0], inicio='2001-01-01', fin='2001-12-31')
         aid = str(uuid4())
         api(actor, ruta + '/actividades/' + aid, 200, 'PUT', actividad, nueva['ETag'])
         return producto, aid, actividad
@@ -52,3 +52,37 @@ def comprobar(api):
     assert {a['id']: a['nombre'] for a in institucional['actividades']} == {aid1: actividad1['nombre'], aid2: actividad2['nombre']}
     print('RF-002 multiárea: dos responsables formularon productos y actividades separados en el mismo POA anual; '
           'las consultas y escrituras de otra área se denegaron.')
+
+    from formulacion_srs import completar_ficha
+    tag = completar_ficha(api, ruta, primero['id'])
+    producto = ruta + '/productos/' + primero['id'] + '/transiciones'
+    for actor, accion in [('05','remitir'), ('06','elevar'), ('03','aprobar_tecnico')]:
+        _, h = api(actor, producto, 200, 'POST', {'accion':accion}, tag)
+        tag = h['ETag']
+    def consultar():
+        return api('04', ruta + '/programacion', 200)[0]
+    version = next(p['versionId'] for p in consultar()['productos'] if p['id']==primero['id'])
+    def paso(actor, accion, estado=200, **args):
+        nonlocal tag
+        _, h = api(actor, ruta + '/transiciones', estado, 'POST', dict(accion=accion, **args), tag)
+        if estado==200:
+            tag=h['ETag']
+    paso('03','enviar',409,dependenciaId=AREA_2,versiones=[version])
+    paso('03','enviar',dependenciaId=AREA_1,versiones=[version])
+    paso('03','enviar',409,dependenciaId=AREA_1,versiones=[version])
+    paso('08','aprobar_area',409,dependenciaId=AREA_2)
+    paso('03','consolidar',409)
+    paso('08','devolver',dependenciaId=AREA_1,motivo='Revisar selección')
+    paso('03','enviar',dependenciaId=AREA_1,versiones=[version])
+    paso('08','aprobar_area',dependenciaId=AREA_1)
+    paso('03','publicar',409)
+    paso('03','consolidar')
+    paso('08','aprobar')
+    paso('03','publicar')
+    publicado=consultar()
+    assert publicado['plan']['estado']=='publicado'
+    assert [c['versionId'] for c in publicado['composiciones'] if c['poaVersion']==1]==[version]
+    assert next(p['estado'] for p in publicado['productos'] if p['id']==segundo['id'])=='borrador'
+    corte,_=api('03',ruta+'/ejecucion/cierres?periodo=2001-01-01',201,'POST',{aid1:'Completar la meta del área'})
+    assert [(a['actividadId'],a['programado']) for a in corte['resultado']['actividades']]==[(aid1,1)]
+    print('RF024-027: decisión por área, versión publicada y cierre sin el borrador de la segunda área.')

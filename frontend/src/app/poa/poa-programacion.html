@@ -17,8 +17,8 @@
   @if (['publicado','en_ejecucion','cerrado'].includes(detail.plan.estado)) {
     <a class="button button-secondary" routerLink="ejecucion">Consultar avances, evidencias y cierres</a>
   }
-  @if (detail.plan.multiArea) {
-    <p class="poa-next-step">Cada área puede registrar sus productos y actividades. El trámite de la composición por área está pendiente.</p>
+  @if (detail.plan.multiArea && ['borrador','formulacion','observado'].includes(detail.plan.estado)) {
+    <p class="poa-next-step">Cada área presenta sus versiones por separado. Solo las composiciones aprobadas pasan al POA institucional.</p>
   } @else if (nextSteps[detail.plan.estado]; as nextStep) {
     <p class="poa-next-step">{{ nextStep }}</p>
   }
@@ -287,10 +287,19 @@
           </table>
         </div>
       }
+      @if (detail.plan.multiArea && ['borrador','formulacion','observado'].includes(detail.plan.estado)
+           && ['DirectorPlanificacion','MaximaAutoridad'].includes(session.active()?.rol ?? '')) {
+        <label class="field">Área de la composición
+          <select [ngModel]="areaRevision()" (ngModelChange)="cambiarAreaRevision($event)" [disabled]="busy()">
+            <option value="">Selecciona un área</option>
+            @for (area of detail.areasFormulacion; track area.id) { <option [value]="area.id">{{area.nombre}}</option> }
+          </select>
+        </label>
+      }
       @if (allowedActions().includes('enviar')) {
         <fieldset><legend>Versiones técnicas que se presentarán a aprobación</legend>
           @for (product of detail.productos; track product.id) {
-            @if (product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
+            @if ((!detail.plan.multiArea || product.dependenciaId === areaRevision()) && product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
           }
         </fieldset>
       }
@@ -302,7 +311,7 @@
       <div class="detail-actions">
         @for (action of allowedActions(); track action) {
           <button type="button" class="button button-secondary"
-            [disabled]="busy() || ((action === 'devolver' || action === 'rechazar') && !reason.trim())"
+            [disabled]="busy() || (action === 'enviar' && !seleccion.size) || ((action === 'devolver' || action === 'rechazar') && !reason.trim())"
             (click)="transition(action)">{{ actionLabels[action] }}</button>
         }
       </div>

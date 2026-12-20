@@ -5,6 +5,49 @@ import {ActivatedRoute, convertToParamMap, provideRouter} from '@angular/router'
 import {BehaviorSubject} from 'rxjs';
 import {Session} from '../auth/session';
 import {PoaProgramacion} from './poa-programacion';
+import {By} from '@angular/platform-browser';
+import {PoaModificaciones} from './poa-modificaciones';
+
+it('RF-029 permite a Planificación reasignar una actividad del área secundaria sin mezclar responsables', async () => {
+  const params = new BehaviorSubject(convertToParamMap({id: 'multi'}));
+  TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [
+    provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+    {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}},
+  ]});
+  TestBed.inject(Session).active.set({id: 'i', nombre: 'Institución', rol: 'AnalistaPlanificacion',
+    dependenciaId: null, modulos: {pei: false, poa: true}});
+  const f = TestBed.createComponent(PoaProgramacion);
+  const http = TestBed.inject(HttpTestingController);
+  const url = '/api/v1/poas/multi';
+  const [norte, actual, nueva] = ['norte', 'sur1', 'sur2'].map(sujeto => ({emisor: 'kc', sujeto}));
+  f.detectChanges();
+  http.expectOne(url + '/programacion').flush({
+    plan: {anio: 2318, multiArea: true, estado: 'publicado', dependenciaId: 'norte'},
+    areasFormulacion: [{id:'norte', nombre:'Norte', responsables:[norte]}, {id:'sur', nombre:'Sur', responsables:[actual,nueva]}],
+    responsables: [norte], productos: [{id:'p', nombre:'Producto sur', dependenciaId:'sur', estado:'aprobado_tecnico', versionId:'v'}],
+    actividades: [{id:'a', productoId:'p', nombre:'Revisión', responsable:actual, meta:'1', unidad:'unidad',
+      inicio:'2318-01-01', fin:'2318-12-31', meses:['1', ...Array(11).fill(null)], regla:'acumulativa'}],
+    composiciones:[], historial:[], participaciones:[], involucrados:[], unidades:[], cambiosParticipacion:[], participantesVigentes:[],
+  }, {headers:{ETag:'"r1"'}});
+  http.expectOne('/api/v1/organizacion').flush({unidadesMedida:[{codigo:'unidad',nombre:'Unidad'}], dependencias:[]});
+  http.expectOne(url + '/modificaciones').flush([]);
+  http.expectOne(url + '/descartes').flush([]);
+  f.detectChanges();
+  const cambio = f.debugElement.query(By.directive(PoaModificaciones)).injector.get(PoaModificaciones);
+  cambio.preparar();
+  f.detectChanges();
+  await f.whenStable();
+  const selector: HTMLSelectElement = f.nativeElement.querySelector('#res-a');
+  expect(Array.from(selector.options, o => o.text)).toEqual(['sur1', 'sur2']);
+  selector.value = cambio.clave(nueva);
+  selector.dispatchEvent(new Event('change'));
+  cambio.justificacion = 'Reasignación dentro de la unidad sur';
+  cambio.enviar();
+  const peticion = http.expectOne(url + '/modificaciones');
+  expect(peticion.request.method).toBe('POST');
+  expect(peticion.request.body.actividades[0].responsable).toEqual(nueva);
+  peticion.flush({id:'m', estado:'presentada'}, {status:201, statusText:'Created'});
+});
 
 it('conserva solo versiones técnicas vigentes y limpia la selección al cambiar de POA', () => {
   const params = new BehaviorSubject(convertToParamMap({id: 'a'}));

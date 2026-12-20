@@ -1,6 +1,6 @@
 # SISPLAN · entrega al equipo
 
-## Reparto de trabajo · 18-dic-2026
+## Reparto de trabajo · 20-dic-2026
 
 La [matriz funcional](GAPS.md) registra 44 requisitos hechos y 18 parciales tras [Actions 50366492867](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/50366492867). La [matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md) precisa la evidencia por requisito. Las entradas siguientes corresponden a entregas anteriores.
 

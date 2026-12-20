@@ -1,6 +1,6 @@
 # Cobertura funcional del SRS v1.0
 
-**18-dic-2026 · main [`24bda61`](https://github.com/meliodr/Reto-desarollo-web-/commit/24bda61858aa01585073ec9c2b6ca8b89db12c3a) · 62 RF · 44 hechos · 18 parciales.**
+**20-dic-2026 · código de main [`24bda61`](https://github.com/meliodr/Reto-desarollo-web-/commit/24bda61858aa01585073ec9c2b6ca8b89db12c3a) · 62 RF · 44 hechos · 18 parciales.**
 
 La [matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md) distingue la prueba del criterio principal de la certificación completa. Este corte usa los criterios transcritos en [AUDITORIA-SRS-V1](AUDITORIA-SRS-V1.md) y [ACEPTACION-SRS-V1](ACEPTACION-SRS-V1.md). Faltó el PDF original para el cotejo literal.
 

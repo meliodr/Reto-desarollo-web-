@@ -1,12 +1,13 @@
 # Auditoría de aceptación del SRS v1.0
 
-**Corte de main del 18-dic-2026 · [`24bda61`](https://github.com/meliodr/Reto-desarollo-web-/commit/24bda61858aa01585073ec9c2b6ca8b89db12c3a) · 44 hechos y 18 parciales.** La [matriz funcional](GAPS.md) indica la cobertura del criterio principal. La certificación individual de los 62 RF sigue abierta.
+**Matriz revisada el 20-dic-2026 sobre el código de main · [`24bda61`](https://github.com/meliodr/Reto-desarollo-web-/commit/24bda61858aa01585073ec9c2b6ca8b89db12c3a) · 44 hechos y 18 parciales.** La [matriz funcional](GAPS.md) indica la cobertura del criterio principal. La certificación individual de los 62 RF sigue abierta.
 
 ## Evidencia de la revisión
 
 - [Actions 50366492867](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/50366492867) completó los trabajos de Angular y API. Pasaron 130 pruebas en 33 archivos y la compilación de producción. El contrato validó 94 rutas, 123 operaciones y siete ejemplos de F0.
 - `bash infra/ci/verificar-f0.sh` ejecutó migraciones, pruebas SQL y HTTP, y recorridos en Chromium con PostgreSQL y Keycloak de ensayo. Se probaron las cuentas de F0 y, por separado, el [Involucrado](../tests/involucrado_srs.py), con permisos, actividad ajena y revocación. Se cubrieron los nueve roles del SRS en recorridos seleccionados.
 - Los casos con libros originales y proveedor organizacional real quedan pendientes. La [transcripción del SRS](AUDITORIA-SRS-V1.md) fue la referencia disponible. Las filas sin nueva comprobación conservan la evidencia del [corte anterior](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/50219832470) o de la ejecución que indican.
+- El 20 de diciembre se agregó una prueba de RF-029 que utiliza la plantilla de programación, el selector de responsables y una solicitud HTTP simulada. La ejecución local de `npm test -- --watch=false` pasó 131 pruebas en 33 archivos.
 
 ## Registro individual
 

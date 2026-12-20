@@ -1,14 +1,14 @@
 # SISPLAN · Revisión de ramas del 18 de diciembre de 2026
 
-Base [`origin/main` en `3e5d20ff`](https://github.com/meliodr/Reto-desarollo-web-/commit/3e5d20ff63f200a9444a4a7802f2f59dcbc9e6e4). Se revisaron **35 ramas remotas de trabajo** después de actualizar las referencias. No había PR abiertos. Se excluyen `main` y el alias `origin/HEAD`. No se borró ninguna rama.
+Base [`origin/main` en `3e5d20ff`](https://github.com/meliodr/Reto-desarollo-web-/commit/3e5d20ff63f200a9444a4a7802f2f59dcbc9e6e4). Se revisaron **35 ramas remotas de trabajo** después de actualizar las referencias. No había PR abiertos. Se excluyen `main` y el alias `origin/HEAD`. Se retiraron **32 ramas remotas** en una operación atómica con verificación de la punta de cada referencia. Tras la poda se comprobaron en GitHub `main` y las tres ramas de la tabla siguiente.
 
-**Recomendación**. Podar primero las 13 ramas incluidas en el historial. En una segunda tanda, retirar las 19 integradas con otro identificador si el equipo ya no necesita conservar sus commits individuales como referencias de rama. Mantener tres hasta resolver el destino de su contenido.
+**Respaldo local verificado.** El archivo `.git/respaldo-sisplan-3e5d20f.bundle` conserva las 32 referencias y sus historiales en el equipo de origen. Para recuperar una rama local, consultar `git bundle list-heads .git/respaldo-sisplan-3e5d20f.bundle` y ejecutar `git fetch .git/respaldo-sisplan-3e5d20f.bundle refs/remotes/origin/RAMA:refs/heads/recuperada` sustituyendo `RAMA` por el nombre elegido y usando un destino libre.
 
 ## Conservar por ahora
 
 | Rama y último commit | Evidencia | Decisión |
 |---|---|---|
-| `codex/auditoria-institucional-004-008` · [`577301d1`](https://github.com/meliodr/Reto-desarollo-web-/commit/577301d1) | Sin PR asociado. Contiene cinco fichas y dos matrices. El diagnóstico sobre la falta de aprobación de accesos quedó superado por el PR #34. | Conservar hasta integrar las fichas revisadas de la rama local `docs/matriz-srs-18-diciembre`. No reemplazar la matriz vigente con la antigua. |
+| `codex/auditoria-institucional-004-008` · [`577301d1`](https://github.com/meliodr/Reto-desarollo-web-/commit/577301d1) | Sin PR asociado. Contiene cinco fichas y dos matrices. El diagnóstico sobre la falta de aprobación de accesos quedó superado por el PR #34. | Las fichas revisadas ya están en `main`. Conservar el material de auditoría original para cotejar sus matrices. |
 | `feat/sisplan-flow-v4` · [`6ada87eb`](https://github.com/meliodr/Reto-desarollo-web-/commit/6ada87eb) | [PR #4](https://github.com/meliodr/Reto-desarollo-web-/pull/4) cerrado. Conserva cambios de navegación y pruebas del inicio por módulos anteriores al rediseño. | Comparar `frontend/src/app/institution-home.spec.ts` con las pruebas actuales. Recuperar casos útiles o archivar la referencia. |
 | `feat/avances-poa-revision` · [`c5165ba3`](https://github.com/meliodr/Reto-desarollo-web-/commit/c5165ba3) | [PR #7](https://github.com/meliodr/Reto-desarollo-web-/pull/7) cerrado. Incluye avances, evidencias, informe y descarga Excel. La [exclusión del SRS §1](GAPS.md) afecta a la exportación. | Revisar pruebas de correcciones e informes frente a RF-039/043/058. Evitar integrar la rama completa. Archivar antes de retirarla si conserva material útil. |
 
@@ -60,9 +60,8 @@ En los PR #14 a #32 se verificaron tres condiciones. GitHub registra el PR como 
 | `feat/poa-formulacion-multi-area` | [`0364da2c`](https://github.com/meliodr/Reto-desarollo-web-/commit/0364da2c) | [#31](https://github.com/meliodr/Reto-desarollo-web-/pull/31) | [`c1703095`](https://github.com/meliodr/Reto-desarollo-web-/commit/c1703095) |
 | `feat/interfaz-base-sisplan` | [`9f33b6e5`](https://github.com/meliodr/Reto-desarollo-web-/commit/9f33b6e5) | [#32](https://github.com/meliodr/Reto-desarollo-web-/pull/32) | [`233f4362`](https://github.com/meliodr/Reto-desarollo-web-/commit/233f4362) |
 
-## Comprobación justo antes de podar
+## Verificación de la poda
 
-1. Actualizar con `git fetch origin` y comprobar los PR abiertos. Conservar cualquier rama cuya punta haya cambiado desde esta tabla, que sirva de base a otro PR o que un compañero siga usando.
-2. Para la primera tanda, confirmar con `git merge-base --is-ancestor origin/RAMA origin/main`. La salida 0 acredita la inclusión en el historial.
-3. Para la segunda, consultar `gh pr view NUMERO --json state,headRefOid,mergeCommit`. Comprobar la coincidencia de la punta y comparar `git rev-parse "origin/RAMA^{tree}"` con `git rev-parse "COMMIT_INTEGRADO^{tree}"`. Verificar también la ascendencia del commit integrado.
-4. El ensayo `git remote prune --dry-run origin` no encontró referencias locales huérfanas. Esa operación limpia referencias locales de ramas que ya desaparecieron del servidor. La retirada de ramas de GitHub es una decisión aparte.
+- 13 puntas eran antecesoras de la base `3e5d20f`.
+- Las otras 19 coincidían con los PR integrados y sus árboles de archivos coincidían con los commits incorporados a `main`.
+- El respaldo se verificó con `git bundle verify` y la lista final con `git ls-remote --heads origin`.

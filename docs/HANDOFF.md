@@ -2,11 +2,9 @@
 
 ## Reparto de trabajo · 18-dic-2026
 
-Usar [GAPS](GAPS.md) para repartir tareas y [la matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md) para registrar pruebas. Las entradas siguientes conservan el contexto de entregas anteriores. El corte de `main` `3e5d20f` identifica 33 RF hechos y 29 parciales.
+La [matriz funcional](GAPS.md) registra 44 requisitos hechos y 18 parciales tras [Actions 50366492867](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/50366492867). La [matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md) precisa la evidencia por requisito. Las entradas siguientes corresponden a entregas anteriores.
 
-Empezar por [alta y módulos](auditoria/RF-004.md), [directorio](auditoria/RF-005.md) y [catálogos](auditoria/RF-008.md). La pantalla Accesos ya permite tramitar bajas y reactivaciones. Queda [ampliar asignaciones](auditoria/RF-006.md) y [comprobar la autoría tras la baja](auditoria/RF-007.md).
-
-En POA ya se probaron dos áreas formulando, una composición aprobada y otra área en borrador. Antes de tocar la consolidación, ensayar dos aprobadas. La gestión de participantes y la importación Excel siguen bloqueadas en expedientes multiárea. El borrado de un POA vacío ya tiene cobertura HTTP.
+Ya se comprobaron administración, directorio, roles, participación y Excel multiárea, dos composiciones aprobadas, ejecución por ámbito y cierres. Para repartir el trabajo conviene empezar por los plazos y reglas que requieren definición y por la aceptación con datos originales. La [revisión técnica](REVISION-TECNICA-SRS-2026-12-18.md) enlaza las pruebas y el [inventario de ramas](REVISION-RAMAS-2026-12-18.md) recoge la poda.
 
 ## Rediseño de la interfaz · rama `feat/rediseno-ui` (16-dic-2026)
 

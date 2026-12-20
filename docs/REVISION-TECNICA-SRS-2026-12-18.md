@@ -1,6 +1,21 @@
 # SISPLAN · Revisión técnica del 18 de diciembre de 2026
 
-**Primera decisión para el equipo**. Antes de certificar la demo, probar el aislamiento de la ejecución de dos áreas en el mismo POA y corregir la discrepancia de colores entre informe y cierre. En paralelo se puede avanzar en administración institucional. El [inventario de ramas](REVISION-RAMAS-2026-12-18.md) separa 32 candidatas a poda y tres que conviene conservar.
+## Resultado de las correcciones en main
+
+El cambio [`24bda61`](https://github.com/meliodr/Reto-desarollo-web-/commit/24bda61858aa01585073ec9c2b6ca8b89db12c3a) pasó [Actions 50366492867](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/50366492867). Se comprobaron las migraciones y los recorridos con PostgreSQL, Keycloak y Chromium. Angular pasó 130 pruebas en 33 archivos. El [inventario de ramas](REVISION-RAMAS-2026-12-18.md) registra las 32 eliminaciones y las tres ramas de trabajo conservadas.
+
+| Hallazgo inicial | Resultado y prueba |
+|---|---|
+| Crítico · aislamiento | [Dos áreas publicadas](../tests/ejecucion_multi_area_srs.py) conservaron sus ámbitos en la ejecución, evidencias, saldos, tareas, regularización y cinco cierres. La cuenta de aplicación carece de lectura directa del JSON original. El Auditor conservó el consolidado íntegro. |
+| Alto · porcentajes y totales | [Informe y cierre](../tests/semaforo_srs.py) clasificaron 69,996 como rojo y 89,996 como amarillo. Los límites 70 y 90, el sobrecumplimiento y la ausencia de datos quedaron cubiertos. |
+| Alto · instituciones y accesos | Las [pruebas de acceso](../tests/acceso_aprobacion_srs.py) cubren autosolicitud, permisos, autoría y pendientes antiguos. [Chromium](../tests/instituciones_interfaz.py) recorrió directorio, paginación y propuesta, consulta y decisión de catálogo a 390 px. |
+| Alto · planificación | [Participación e importación por área](../tests/participacion_multi_area_srs.py) cubre homónimos, conformidad entre unidades y reversión al fallar la última fila. El selector de modificación usa el área del producto. |
+| Medio · cronología y consultas | [Revisiones](../tests/f2_f3_avance.py) registra dos devoluciones y un rechazo. El [informe histórico](../tests/historial_informe_srs.py) filtra por publicación y estado. Una versión explícita exige coincidencia de versión del POA y del producto. |
+| Mantenimiento | La integración incluye al Involucrado y compara [OpenAPI](../contracts/verificar_f0.py) con el inventario `--rutas` de la API. Coinciden 94 rutas y 123 operaciones bajo `/api/v1`. |
+
+Las fuentes institucionales de las pruebas son ficticias. [GAPS](GAPS.md) conserva las comprobaciones pendientes, incluidos los libros originales y el cotejo literal del PDF del SRS.
+
+## Diagnóstico anterior a la corrección
 
 **Base y alcance.** Revisión dirigida de [main `3e5d20ff`](https://github.com/meliodr/Reto-desarollo-web-/commit/3e5d20ff63f200a9444a4a7802f2f59dcbc9e6e4) y la [matriz local](GAPS.md). El PDF original del SRS v1.0 no estaba disponible. Se usaron los criterios transcritos por requisito y página en [AUDITORIA-SRS-V1.md](AUDITORIA-SRS-V1.md), la [guía de aceptación](ACEPTACION-SRS-V1.md) y las exclusiones del §1. Los 33 hechos y 29 parciales son el corte previo. Conviene reabrir RF-048 por el resultado reproducido y revisar RF-010, RF-029, RF-047 y RF-050 antes de certificar esas filas. No se volvió a auditar cada uno de los 62 RF.
 

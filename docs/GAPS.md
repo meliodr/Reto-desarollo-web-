@@ -96,6 +96,12 @@ El recuento mide cobertura del criterio principal. Quedan fuera de esa cifra la 
 | RF-061 Carga desde Excel | Hecho | `backend/PoaExcelEndpoints.cs`, `backend/PoaExcelConfirmar.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Pasaron la carga PEI, el POA integrado y la revisión y confirmación por área. Los lectores .NET procesaron los dos originales en local (6 ejes y 20 objetivos, 11 filas POA). En `tests/alineacion_srs.py` se publica el PEI importado en el entorno de prueba y se vincula su versión a los 11 productos del POA. Se conservan las referencias por eje y código. |
 | RF-062 Validación previa | Hecho | `backend/MatrizPoaExcel.cs`, `frontend/src/app/poa/revision-excel-poa.ts`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Se comprueban homónimos, ámbito, vigencia y exclusiones motivadas. Un error en la última fila revierte la carga. La lectura local de la matriz original detectó 11 incidencias, incluido el código 8 repetido en las filas 19 y 20. La API cotejó las referencias con el directorio simulado y exigió una corrección explícita. En PEI, las combinaciones sin título quedan en revisión y cada incidencia identifica fila, campo y causa. |
 
+## Mantenimiento de dependencias · 21-dic-2026
+
+Después del corte del PR #35 se actualizaron tres dependencias de desarrollo. El archivo de bloqueo usa `css-what` 8.1.0, `semver` 7.8.6 y una sola copia de Vite 8.3.8. Dos sustituciones en `frontend/package.json` se aplican a las versiones exactas 7.8.5 y 8.3.5 solicitadas por las herramientas de Angular. Al actualizarlas, revisar si aún se necesitan con `npm ls semver vite css-what` y `npm audit` desde `frontend`.
+
+La comprobación `npm audit --package-lock-only --ignore-scripts` pasó de cinco alertas a cero según el registro de npm en la fecha de revisión.
+
 ## Requisitos no funcionales
 
 El SRS v1.0 no define RNF medibles. Los dos RNF de la fuente A (`SRS_SISPLAN.pdf`) son históricos y no se reactivan. Se mantienen los controles explícitos de permisos, aislamiento por institución (RLS), MFA y auditoría. No se inventan umbrales.

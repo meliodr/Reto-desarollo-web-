@@ -1,0 +1,42 @@
+:host { display: block; container-type: inline-size; }
+
+table { width: 100%; min-width: 0; table-layout: fixed; }
+th, td { padding: .8rem; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+th:first-child { width: 15%; }
+th:nth-child(2) { width: 22%; }
+th:last-child { width: 7rem; }
+td small { display: block; color: var(--muted); margin-block-start: .2rem; }
+.aud-etiqueta { display: none; }
+.aud-fecha { font-variant-numeric: tabular-nums; }
+.aud-ref { font-family: ui-monospace, Consolas, monospace; font-size: .875rem; }
+.aud-evento.abierto, .aud-detalle td { background: var(--surface-2); }
+.aud-detalle td { padding: 1rem; }
+.aud-detalle h2 { font-size: 1.1rem; }
+.aud-cambios { list-style: none; padding: 0; margin: .75rem 0 0; }
+.aud-cambios li { padding: .65rem 0; border-block-start: 1px solid var(--line); }
+.aud-cambios h3 { margin-block-end: .45rem; font-size: .9375rem; }
+.aud-cambios dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: 0; }
+.aud-cambios dl div { padding: .65rem .75rem; background: var(--surface-solid); border-radius: var(--radius-control); }
+.aud-cambios dt { color: var(--muted); font-size: .875rem; font-weight: 650; }
+.aud-cambios dd { margin: .25rem 0 0; white-space: pre-wrap; }
+.aud-estado:not(:empty) { margin-block: 1rem; }
+
+@container (max-width: 750px) {
+  table, tbody, .aud-detalle, td { display: block; }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .aud-evento {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .8rem 1rem;
+    padding: 1rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .aud-evento:last-child { border-block-end: 0; }
+  .aud-evento td { padding: 0; border: 0; }
+  .aud-evento td:nth-child(2), .aud-ref, .aud-accion { grid-column: 1 / -1; }
+  .aud-accion .button { width: 100%; }
+  .aud-etiqueta { display: block; color: var(--muted); font: 650 .875rem/1.5 'DM Sans', sans-serif; }
+}
+@container (max-width: 400px) {
+  .aud-cambios dl { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+}

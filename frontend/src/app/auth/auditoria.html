@@ -1,0 +1,92 @@
+<header class="page-heading">
+  <div><h1>Historial de auditoría</h1><p>Consulta quién realizó cada cambio y compara los valores registrados.</p></div>
+</header>
+@if (events().length) {
+  <div class="panel aud-tabla" role="region" aria-label="Cambios registrados">
+    <table role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Fecha</th>
+          <th scope="col" role="columnheader">Cuenta</th>
+          <th scope="col" role="columnheader">Acción</th>
+          <th scope="col" role="columnheader">Entidad</th>
+          <th scope="col" role="columnheader">Referencia</th>
+          <th scope="col" role="columnheader">Cambios</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        @for (event of events(); track event.id) {
+          <tr class="aud-evento" role="row" [class.abierto]="selected() === event.id">
+            <td class="aud-fecha" role="cell">
+              <span class="aud-etiqueta" aria-hidden="true">Fecha</span>
+              {{ event.fecha | date: 'dd/MM/yyyy' : '-0400' }}
+              <small>{{ event.fecha | date: 'HH:mm:ss' : '-0400' }} (UTC−4)</small>
+            </td>
+            <td role="cell">
+              <span class="aud-etiqueta" aria-hidden="true">Cuenta</span>
+              {{ event.sujeto }}<small>{{ event.emisor }}</small>
+            </td>
+            <td role="cell">
+              <span class="aud-etiqueta" aria-hidden="true">Acción</span>
+              <span class="chip" [class.chip-ok]="event.accion === 'INSERT'"
+                [class.chip-bad]="event.accion === 'DELETE'">{{ actions[event.accion] }}</span>
+            </td>
+            <td role="cell">
+              <span class="aud-etiqueta" aria-hidden="true">Entidad</span>
+              {{ entidadNombre(event.entidad) }}<small>{{ event.entidad }}</small>
+            </td>
+            <td class="aud-ref" role="cell">
+              <span class="aud-etiqueta" aria-hidden="true">Referencia</span>{{ event.referencia }}
+            </td>
+            <td class="aud-accion" role="cell">
+              <button class="button button-secondary" type="button"
+                [attr.aria-expanded]="selected() === event.id"
+                [attr.aria-controls]="selected() === event.id ? 'cambios-' + event.id : null"
+                (click)="compare(event.id)">
+                {{ selected() === event.id ? 'Ocultar' : 'Comparar' }}
+              </button>
+            </td>
+          </tr>
+          @if (selected() === event.id) {
+            <tr class="aud-detalle" role="row">
+              <td colspan="6" role="cell" [id]="'cambios-' + event.id">
+                <h2>Valores de {{ entidadNombre(event.entidad) }}</h2>
+                @if (detailError()) {
+                  <p role="alert">No se pudo consultar el cambio.</p>
+                } @else if (changes(); as rows) {
+                  <ul class="aud-cambios">
+                    @for (row of rows; track row.campo) {
+                      <li>
+                        <h3>{{ row.campo }}</h3>
+                        <dl>
+                          <div><dt>Antes</dt><dd>{{ row.antes }}</dd></div>
+                          <div><dt>Después</dt><dd>{{ row.despues }}</dd></div>
+                        </dl>
+                      </li>
+                    } @empty {
+                      <li>Sin campos comparables.</li>
+                    }
+                  </ul>
+                } @else {
+                  <p role="status">Consultando cambios…</p>
+                }
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+}
+<div class="aud-estado">
+  @if (loading()) {
+    <p role="status">Consultando historial…</p>
+  } @else if (error()) {
+    <p class="notice notice-error" role="alert">No se pudo consultar el historial de esta institución.</p>
+    <button class="button button-secondary" type="button" (click)="load()">Reintentar</button>
+  } @else if (!events().length) {
+    <p class="panel vacio">Aún no se han registrado cambios en esta institución.</p>
+  } @else if (hasMore()) {
+    <button class="button button-secondary" type="button" (click)="load()">Ver cambios anteriores</button>
+  }
+</div>

@@ -49,10 +49,30 @@ def comprobar(browser, api):
     assert not original['activa']
     codigo = 'material_' + uuid4().hex[:8]
     motivo = 'Reactivación ' + codigo
-    for cuenta, rol in [('admin','AdministradorInstitucional'), ('director-plan','DirectorPlanificacion'),
+    for cuenta, rol in [('analista','AnalistaPlanificacion'), ('admin','AdministradorInstitucional'), ('director-plan','DirectorPlanificacion'),
                         ('super','SuperAdministrador')]:
         page = browser.new_page(viewport={'width':390,'height':844})
         entrar_como(page, os.environ['SISPLAN_F0_PASSWORD'], os.environ['SISPLAN_F0_TOTP_SEED'], cuenta, rol)
+        if cuenta != 'super':
+            page.goto(WEB + '/ventanas-formulacion')
+            ventana = page.get_by_role('region', name='Propuestas de ventanas').locator('li').filter(has_text='POA · 2501–2501')
+            if cuenta == 'analista':
+                page.get_by_label('Año inicial').fill('2501')
+                page.get_by_label('Año final').fill('2501')
+                page.get_by_role('button', name='Proponer ventana').click()
+                expect(ventana).to_contain_text('Pendiente')
+                page.close()
+                continue
+            if cuenta == 'admin':
+                ventana.get_by_label('Comentario institucional').fill('Calendario revisado')
+                ventana.get_by_role('button', name='Guardar comentario').click()
+                expect(ventana).to_contain_text('Comentario: Calendario revisado')
+            else:
+                expect(ventana).to_contain_text('Comentario: Calendario revisado')
+                ventana.get_by_role('button', name='Autorizar').click()
+                expect(ventana).to_contain_text('Autorizada')
+                page.reload()
+                expect(ventana).to_contain_text('Autorizada')
         if cuenta == 'admin':
             page.goto(WEB + '/accesos')
             page.locator('app-directorio summary').click()

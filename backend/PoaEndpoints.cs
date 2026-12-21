@@ -47,7 +47,7 @@ internal static class PoaEndpoints
 
         var institucion = source.Activa!;
         if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "poa", input.Anio, input.Anio, ct))
-            return Results.Conflict("No hay una ventana de formulación POA autorizada para ese año.");
+            return Results.Problem(statusCode: 409, title: "Planificación todavía no ha autorizado la formulación del POA para ese año.");
         if (input.PeiId.HasValue && !institucion.Modulos.Pei)
             return Results.Problem(statusCode: 403, title: "Vincular un PEI requiere que ambos módulos estén habilitados.");
         var dependencia = input.DependenciaId ?? (institucion.LimitadaAlArea ? institucion.DependenciaId : null);

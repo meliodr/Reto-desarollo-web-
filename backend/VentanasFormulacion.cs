@@ -123,7 +123,7 @@ internal static class VentanasFormulacion
                     WHERE tipo=@tipo AND estado='autorizada' AND int4range(anio_inicio,anio_fin,'[]') && int4range(@inicio,@fin,'[]'))
                 """, source.Conexion, tx);
             existing.Parameters.AddWithValue("tipo", tipo); existing.Parameters.AddWithValue("inicio", inicio); existing.Parameters.AddWithValue("fin", fin);
-            if (await existing.ExecuteScalarAsync(ct) is true) return Results.Conflict("Ya hay una ventana autorizada que se solapa para ese tipo de plan.");
+            if (await existing.ExecuteScalarAsync(ct) is true) return Results.Problem(statusCode: 409, title: "Ya hay una ventana autorizada que se solapa para ese tipo de plan.");
         }
         await using var update = new NpgsqlCommand("""
             UPDATE sisplan.ventana_formulacion SET estado='autorizada',autorizacion_emisor=@emisor,

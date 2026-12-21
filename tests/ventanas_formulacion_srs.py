@@ -2,7 +2,7 @@
 
 
 def comprobar(api):
-    year = 2500  # Fuera de fixtures-f0.sql (2000–2499); la autorización se tramita por HTTP.
+    year = 2500  # Fuera de los intervalos de fixtures-f0.sql; la autorización se tramita por HTTP.
     original_peis = api('04', '/peis', 200)[0]
     original_poas = api('04', '/poas', 200)[0]
     poa = {'anio': year}

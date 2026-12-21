@@ -40,7 +40,9 @@ internal static class PoaEjecucionEndpoints
             SELECT e.id,e.actividad_id,e.periodo,e.valor,e.resultado,e.desviacion,e.registrada_en,e.emisor,e.sujeto,
                    COALESCE(jsonb_agg(jsonb_build_object('id',v.id,'version',v.version,'tipo',COALESCE((SELECT h.valor FROM sisplan.poa_correccion_evidencia h WHERE h.evidencia_id=v.id AND h.paso=4 AND h.campo='tipo' AND EXISTS(SELECT FROM sisplan.poa_correccion_evidencia fin WHERE fin.expediente=h.expediente AND fin.paso=5 AND fin.accion='validar') ORDER BY h.fecha DESC LIMIT 1),v.tipo),'referencia',COALESCE((SELECT h.valor FROM sisplan.poa_correccion_evidencia h WHERE h.evidencia_id=v.id AND h.paso=4 AND h.campo='referencia' AND EXISTS(SELECT FROM sisplan.poa_correccion_evidencia fin WHERE fin.expediente=h.expediente AND fin.paso=5 AND fin.accion='validar') ORDER BY h.fecha DESC LIMIT 1),v.referencia),'autorSujeto',v.autor_sujeto,'autorEmisor',v.autor_emisor,'estado',COALESCE((SELECT r.estado FROM sisplan.poa_revision_efectiva r WHERE r.evidencia_id=v.id ORDER BY r.registrada_en DESC,r.id DESC LIMIT 1),v.estado),'observacion',COALESCE((SELECT r.observacion FROM sisplan.poa_revision_efectiva r WHERE r.evidencia_id=v.id ORDER BY r.registrada_en DESC,r.id DESC LIMIT 1),v.observacion),'registradaEn',v.registrada_en,
                      'tieneArchivo',EXISTS(SELECT FROM sisplan.poa_archivo_evidencia f WHERE f.evidencia_id=v.id),'revisiones',COALESCE((SELECT jsonb_agg(jsonb_build_object('estado',h.estado,'observacion',h.observacion,'emisor',h.emisor,'sujeto',h.sujeto,'registradaEn',h.registrada_en) ORDER BY h.registrada_en,h.id) FROM sisplan.poa_revision_efectiva h WHERE h.evidencia_id=v.id),'[]'::jsonb))) FILTER (WHERE v.id IS NOT NULL),'[]'::jsonb)
-                   ,e.poa_version_id,e.producto_version_id,e.consecuencia,e.accion_correctiva,e.meta_al_declarar
+                   ,e.poa_version_id,e.producto_version_id,e.consecuencia,e.accion_correctiva,e.meta_al_declarar,
+                   (SELECT a->>'regla' FROM sisplan.poa_producto_version pv CROSS JOIN LATERAL jsonb_array_elements(pv.contenido->'actividades') a
+                    WHERE pv.id=e.producto_version_id AND a->>'id'=e.actividad_id::text)
             FROM sisplan.poa_ejecucion e LEFT JOIN sisplan.poa_evidencia v ON v.ejecucion_id=e.id
             WHERE e.poa_id=@id GROUP BY e.id ORDER BY e.periodo,e.registrada_en;
             SELECT id,periodo,resultado,registrado_en FROM sisplan.cierre_por_ambito WHERE poa_id=@id ORDER BY periodo;
@@ -61,7 +63,7 @@ internal static class PoaEjecucionEndpoints
         var regularizaciones = new List<object>();
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
-            avances.Add(new { id=reader.GetGuid(0), actividadId=reader.GetGuid(1), periodo=reader.GetFieldValue<DateOnly>(2), valor=reader.GetDecimal(3), resultado=reader.GetString(4), desviacion=reader.IsDBNull(5)?null:reader.GetString(5), registradaEn=reader.GetDateTime(6), emisor=reader.GetString(7), sujeto=reader.GetString(8), evidencias=JsonDocument.Parse(reader.GetString(9)).RootElement.Clone(), poaVersionId=reader.IsDBNull(10)?(Guid?)null:reader.GetGuid(10), productoVersionId=reader.IsDBNull(11)?(Guid?)null:reader.GetGuid(11), consecuencia=reader.IsDBNull(12)?null:reader.GetString(12), accionCorrectiva=reader.IsDBNull(13)?null:reader.GetString(13), metaAlDeclarar=reader.IsDBNull(14)?(decimal?)null:reader.GetDecimal(14) });
+            avances.Add(new { id=reader.GetGuid(0), actividadId=reader.GetGuid(1), periodo=reader.GetFieldValue<DateOnly>(2), valor=reader.GetDecimal(3), resultado=reader.GetString(4), desviacion=reader.IsDBNull(5)?null:reader.GetString(5), registradaEn=reader.GetDateTime(6), emisor=reader.GetString(7), sujeto=reader.GetString(8), evidencias=JsonDocument.Parse(reader.GetString(9)).RootElement.Clone(), poaVersionId=reader.IsDBNull(10)?(Guid?)null:reader.GetGuid(10), productoVersionId=reader.IsDBNull(11)?(Guid?)null:reader.GetGuid(11), consecuencia=reader.IsDBNull(12)?null:reader.GetString(12), accionCorrectiva=reader.IsDBNull(13)?null:reader.GetString(13), metaAlDeclarar=reader.IsDBNull(14)?(decimal?)null:reader.GetDecimal(14), regla=reader.IsDBNull(15)?null:reader.GetString(15) });
         await reader.NextResultAsync(ct);
         while (await reader.ReadAsync(ct)) cierres.Add(new { id=reader.GetGuid(0), periodo=reader.GetFieldValue<DateOnly>(1), resultado=JsonDocument.Parse(reader.GetString(2)).RootElement.Clone(), registradoEn=reader.GetDateTime(3) });
         await reader.NextResultAsync(ct);
@@ -212,14 +214,15 @@ internal static class PoaEjecucionEndpoints
                 decimal? programado = reader.IsDBNull(1) ? null : reader.GetDecimal(1);
                 decimal? declarado = reader.IsDBNull(3) ? null : reader.GetDecimal(3);
                 var verificado = reader.GetDecimal(4);
-                var cumplimiento = CumplimientoPoa.Porcentaje(verificado, programado);
-                var semaforo = CumplimientoPoa.Semaforo(cumplimiento);
+                var cumplimiento = CumplimientoPoa.Porcentaje(verificado, programado, reader.IsDBNull(8) ? null : reader.GetString(8));
+                var semaforo = CumplimientoPoa.TieneFormulaValidada(reader.IsDBNull(8) ? null : reader.GetString(8))
+                    ? CumplimientoPoa.Semaforo(cumplimiento) : null;
                 var actividadId=reader.GetGuid(0);
                 if(semaforo == "rojo") rojos.Add(actividadId,reader.GetString(10));
                 rows.Add(new { actividadId, nombreActividad=reader.GetString(10), areaId=reader.GetGuid(11), responsable=reader.IsDBNull(12)?null:reader.GetString(12), accionCorrectiva=acciones.GetValueOrDefault(actividadId)?.Trim(), programado, unidad=reader.GetString(2), declarado, verificado,
                     pendientes=reader.GetInt64(5), detallePendiente=JsonDocument.Parse(reader.GetString(9)).RootElement.Clone(), poaVersionId=reader.GetGuid(6), productoVersionId=reader.GetGuid(7),
-                    regla=reader.IsDBNull(8)?null:reader.GetString(8), cumplimientoVerificado=cumplimiento,
-                    cumplimientoDeclarado=programado>0 ? declarado/programado*100 : null,
+                    regla=reader.IsDBNull(8)?null:reader.GetString(8), sinReglaValidada=!CumplimientoPoa.TieneFormulaValidada(reader.IsDBNull(8)?null:reader.GetString(8)), cumplimientoVerificado=cumplimiento,
+                    cumplimientoDeclarado=CumplimientoPoa.TieneFormulaValidada(reader.IsDBNull(8)?null:reader.GetString(8)) && programado>0 ? declarado/programado*100 : null,
                     semaforo,
                     sinReporte=declarado is null && programado>0 });
             }

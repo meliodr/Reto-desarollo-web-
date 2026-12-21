@@ -3,8 +3,14 @@ namespace Sisplan.Api;
 // RF-045/046/048. Las decisiones se toman con el valor sin redondear.
 internal static class CumplimientoPoa
 {
+    public static bool TieneFormulaValidada(string? regla) => regla is "acumulativa" or "valor_final";
+    public static bool ReglaValida(string? regla) => TieneFormulaValidada(regla) || regla is "reduccion" or "maximo" or "promedio";
+
     public static decimal? Porcentaje(decimal? verificado, decimal? meta) =>
         meta is > 0 ? (verificado ?? 0m) * 100m / meta.Value : null;
+
+    public static decimal? Porcentaje(decimal? verificado, decimal? meta, string? regla) =>
+        TieneFormulaValidada(regla) ? Porcentaje(verificado, meta) : null;
 
     public static string Semaforo(decimal? porcentaje) => porcentaje switch
     {

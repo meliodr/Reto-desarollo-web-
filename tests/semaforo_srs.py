@@ -20,6 +20,10 @@ def comprobar_semaforo(api):
         # Una meta real en abril permite programar una actividad sin meta en T1.
         meses=[None if meta is None else str(meta),None,None,'1']+[None]*8
         _,h=api('04',path+'/actividades/'+aid,200,'PUT',dict(productoId=producto['id'],nombre='Indicador '+str(i),regla='acumulativa',meta=str((meta or 0)+1),unidad='unidad',responsable=responsable,inicio='2004-01-01',fin='2004-12-31',meses=meses),h['ETag'])
+    sin_regla={}
+    for regla in ('reduccion','maximo','promedio'):
+        aid=str(uuid4()); sin_regla[aid]=regla
+        _,h=api('04',path+'/actividades/'+aid,200,'PUT',dict(productoId=producto['id'],nombre='Sin fórmula '+regla,regla=regla,meta='100',unidad='unidad',responsable=responsable,inicio='2004-01-01',fin='2004-12-31',meses=['100',None,None]+[None]*9),h['ETag'])
     from formulacion_srs import completar_ficha
     h = {'ETag': completar_ficha(api, path, producto['id'])}
     for actor,accion in [('05','remitir'),('06','elevar'),('03','aprobar_tecnico')]:
@@ -42,7 +46,7 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,regist
     api('03',corte,422,'POST',{**acciones,ids[0]:'Acción extra'})
     cierre=api('03',corte,201,'POST',acciones)[0]; filas={a['actividadId']:a for a in cierre['resultado']['actividades']}
     informe=api('07','/poas/informe?anio=2004&trimestre=1',200)[0]
-    resultados={r['actividadId']:r for r in informe['areas'][0]['grupos'][0]['resultados']}
+    resultados={r['actividadId']:r for area in informe['areas'] for grupo in area['grupos'] for r in grupo['resultados']}
     totales=informe['institucion']['grupos'][0]['totales']
     assert totales['declarado']==totales['verificado']==444.992 and totales['programado']==740,totales
     for aid,(meta,valor,porcentaje,color) in zip(ids,casos):
@@ -50,5 +54,13 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,regist
         f=filas[aid];assert (f['programado'],f['declarado'],f['cumplimientoVerificado'],f['semaforo'])==(meta,valor,porcentaje,color),f
         assert f['areaId']==str(AREA_1) and f['responsable']==responsable['sujeto']
         assert f['sinReporte']==(valor is None and meta==100) and f['accionCorrectiva']==acciones.get(aid)
+    for aid,rule in sin_regla.items():
+        row=resultados[aid]; close=filas[aid]
+        assert row['regla']==rule and row['cumplimiento'] is None and row['semaforo'] is None
+        assert row['sinReglaValidada'] and not row['sinProgramacion'] and row['sinDeclaracion'] and not row['metaCero']
+        assert row['programado'] is row['declarado'] is row['verificado'] is None
+        assert row['detalleMensual']==[{'periodo':'2004-01-01','programado':100,'declarado':None,'verificado':None,'estado':'sin_declaracion'}]
+        assert close['regla']==rule and close['cumplimientoVerificado'] is None and close['semaforo'] is None
+        assert close['sinReglaValidada'] and close['sinReporte'] and close['programado']==100 and close['declarado'] is None and close['verificado']==0
     assert api('07',path+'/ejecucion',200)[0]['cierres'][0]['resultado']==cierre['resultado']
     print('RF045/046/048: 36/40, 110/100, umbrales 70/69, cero declarado, omisión, meta cero y ausente; acciones solo en rojo.')

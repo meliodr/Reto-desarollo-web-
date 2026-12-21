@@ -77,8 +77,8 @@
       <h2 [id]="'area-' + area.dependenciaId">{{ area.area }}</h2>
       @for (grupo of area.grupos; track grupo.unidad + grupo.regla) {
         <section class="grupo-informe">
-          <div class="cabecera-grupo"><h3>{{ grupo.unidad }} · {{ grupo.regla === 'valor_final' ? 'Valor al corte' : 'Aportes acumulativos' }}</h3>
-            <p>{{ grupo.actividades }} {{ grupo.actividades === 1 ? 'actividad' : 'actividades' }} · {{ grupo.distribucion.verde }} verdes · {{ grupo.distribucion.amarillo }} amarillas · {{ grupo.distribucion.rojo }} rojas · {{ grupo.distribucion.noAplica }} no aplican</p></div>
+          <div class="cabecera-grupo"><h3>{{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</h3>
+            <p>{{ grupo.actividades }} {{ grupo.actividades === 1 ? 'actividad' : 'actividades' }} · {{ grupo.distribucion.verde }} verdes · {{ grupo.distribucion.amarillo }} amarillas · {{ grupo.distribucion.rojo }} rojas · {{ grupo.distribucion.noAplica }} no aplican · {{ grupo.distribucion.sinReglaValidada }} sin regla validada</p></div>
           <table><caption class="sr-only">Resultados de {{ area.area }} en {{ grupo.unidad }}</caption>
             <thead><tr><th scope="col">Actividad y producto</th><th scope="col">Programado</th><th scope="col">Declarado</th><th scope="col">Verificado</th><th scope="col">Cumplimiento oficial</th><th scope="col">Resultado</th></tr></thead>
             <tbody>
@@ -93,8 +93,9 @@
                   <td data-label="Declarado">{{ r.declarado === null ? 'Sin declaración' : (r.declarado | number:'1.0-4') }}</td>
                   <td data-label="Verificado">{{ r.verificado === null ? 'Sin resultado' : (r.verificado | number:'1.0-4') }}
                     <span class="detalle">{{ estados[r.estado] }}</span></td>
-                  <td data-label="Cumplimiento oficial">{{ r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-12') + ' %' }}</td>
-                  <td data-label="Resultado"><span class="resultado" [class]="'resultado ' + r.semaforo">{{ labels[r.semaforo] || r.semaforo }}</span>
+                  <td data-label="Cumplimiento oficial">{{ r.sinReglaValidada ? 'Sin regla validada' : r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-12') + ' %' }}</td>
+                  <td data-label="Resultado">@if (r.semaforo) { <span class="resultado" [class]="'resultado ' + r.semaforo">{{ labels[r.semaforo] }}</span> } @else { <span>Sin semáforo</span> }
+                    @if (r.sinReglaValidada && r.detalleMensual) { @for (m of r.detalleMensual; track m.periodo) { <span class="detalle">{{m.periodo}} · Programado: {{m.programado ?? 'Sin programación'}} · Declarado: {{m.declarado ?? 'Sin declaración'}} · Verificado: {{m.verificado ?? 'Sin verificación'}}</span> } }
                     @if (r.metaCero) { <span class="detalle">Meta explícita cero</span> }</td></tr>
               }
             </tbody>
@@ -107,9 +108,9 @@
   @if (filas().length) {
     <section class="resumen-institucional"><h2>Consolidado de tu ámbito institucional</h2><p>Los totales corresponden a los mismos filtros y permisos del detalle.</p>
       @for (grupo of informe.institucion.grupos; track grupo.unidad + grupo.regla) {
-        <div class="linea-institucional"><strong>{{ grupo.unidad }} · {{ grupo.regla === 'valor_final' ? 'Valor al corte' : 'Aportes acumulativos' }}</strong>
+        <div class="linea-institucional"><strong>{{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</strong>
           @if (grupo.totales; as total) { <span>{{ total.programado === null ? 'Sin programación' : (total.programado | number:'1.0-4') + ' programado' }} · {{ total.declarado === null ? 'Sin declaración' : (total.declarado | number:'1.0-4') + ' declarado' }} · {{ total.verificado === null ? 'Sin verificación' : (total.verificado | number:'1.0-4') + ' verificado' }}</span> }
-          @else { <span>{{ grupo.actividades }} metas de valor final · Sin suma consolidada</span> }
+          @else { <span>{{ grupo.regla === 'valor_final' ? grupo.actividades + ' valores finales · Sin suma consolidada' : grupo.actividades + ' actividades · Sin agregación ni fórmula de cumplimiento validada' }}</span> }
         </div>
       }
     </section>

@@ -452,9 +452,10 @@ internal static partial class PoaProgramacionEndpoints
         if (await command.ExecuteScalarAsync(ct) is true) return Conflict("Solo se pueden editar productos en borrador u observados.");
         var meta = decimal.Parse(input.Meta, CultureInfo.InvariantCulture);
         var values = months.OfType<string>().Select(v => decimal.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-        if (input.Regla is not ("acumulativa" or "valor_final") || values.Length == 0 ||
-            (input.Regla == "valor_final" ? values[^1] : values.Sum()) != meta)
-            return FieldError("meses", "La meta debe coincidir con la suma de aportes o el último valor programado, según la regla.");
+        if (!CumplimientoPoa.ReglaValida(input.Regla) || values.Length == 0 ||
+            (CumplimientoPoa.TieneFormulaValidada(input.Regla) &&
+             (input.Regla == "valor_final" ? values[^1] : values.Sum()) != meta))
+            return FieldError("meses", "La meta debe coincidir con la suma de aportes o el último valor programado, según la regla validada.");
         command.Parameters.AddWithValue("regla", input.Regla);
         command.CommandText = """
             INSERT INTO sisplan.poa_actividad(id, poa_id, producto_id, nombre, meta, unidad, responsable_emisor,

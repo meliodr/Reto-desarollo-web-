@@ -388,12 +388,13 @@ internal static partial class PoaProgramacionEndpoints
             var existing = current.GetValueOrDefault(activity.Id);
             if (existing is not null && rule != existing.Regla)
                 return (null, FieldError("regla", $"La regla de acumulación de «{name}» no cambia en una modificación."));
-            if (rule is not ("acumulativa" or "valor_final"))
-                return (null, FieldError("regla", "Elige la regla acumulativa o de valor final."));
+            if (!CumplimientoPoa.ReglaValida(rule))
+                return (null, FieldError("regla", "Elige una regla de cálculo disponible."));
             var programmed = values.OfType<decimal>().ToArray();
             var meta = decimal.Parse(activity.Meta, CultureInfo.InvariantCulture);
-            if (programmed.Length == 0 || (rule == "valor_final" ? values.Last(v => v is not null)!.Value : programmed.Sum()) != meta)
-                return (null, FieldError("meses", $"La meta de «{name}» debe coincidir con la suma de aportes o el último valor, según su regla."));
+            if (programmed.Length == 0 || (CumplimientoPoa.TieneFormulaValidada(rule) &&
+                (rule == "valor_final" ? values.Last(v => v is not null)!.Value : programmed.Sum()) != meta))
+                return (null, FieldError("meses", $"La meta de «{name}» debe coincidir con la regla validada."));
             for (var month = 1; month <= 12; month++)
             {
                 var before = existing?.Meses.ElementAtOrDefault(month - 1);

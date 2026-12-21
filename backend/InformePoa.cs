@@ -14,7 +14,8 @@ internal static class InformePoa
         Guid ProductoId, string Responsable, Guid? EjeId, string? Eje, string? Estado);
 
     private sealed record Result(Row First, string Producto, decimal? Programado, decimal? Declarado, decimal? Verificado,
-        decimal? Cumplimiento, string Semaforo, string Estado);
+        decimal? Cumplimiento, string? Semaforo, string Estado, List<object>? DetalleMensual,
+        bool SinProgramacion, bool MetaCero, bool SinDeclaracion);
 
     public static void MapInformePoa(this RouteGroupBuilder api) => api.MapGet("/poas/informe", ReportAsync);
 
@@ -171,28 +172,44 @@ internal static class InformePoa
             verificado = corte?.Declarado is null ? null : corte.Verificado;
             estado = corte?.Estado;
         }
-        else
+        else if (first.Regla == "acumulativa")
         {
             programado = months.Any(m => m.Programado is not null) ? months.Sum(m => m.Programado ?? 0) : null;
             declarado = months.Any(m => m.Declarado is not null) ? months.Sum(m => m.Declarado ?? 0) : null;
             verificado = months.Any(m => m.Declarado is not null) ? months.Sum(m => m.Verificado) : null;
-            // Una declaración validada no oculta otras con revisión pendiente en el mismo período.
             estado = months.Any(m => m.Estado == "rechazada") ? "rechazada"
                 : months.Any(m => m.Estado == "sin_evidencia") ? "sin_evidencia"
                 : months.Any(m => m.Estado == "pendiente") ? "pendiente"
                 : declarado.HasValue ? "verificada" : null;
         }
+        else
+        {
+            var detalle = months.Select(m => (object)new
+            {
+                periodo = m.Periodo, programado = m.Programado, declarado = m.Declarado,
+                verificado = m.Declarado is null ? null : m.Verificado, estado = m.Estado ?? "sin_declaracion",
+            }).ToList();
+            var unsupportedState = months.Any(m => m.Estado == "rechazada") ? "rechazada"
+                : months.Any(m => m.Estado == "sin_evidencia") ? "sin_evidencia"
+                : months.Any(m => m.Estado == "pendiente") ? "pendiente"
+                : months.Any(m => m.Declarado.HasValue) ? "verificada" : null;
+            var tieneProgramacion = months.Any(m => m.Programado.HasValue);
+            return new Result(first, first.Producto, null, null, null, null, null,
+                unsupportedState ?? (tieneProgramacion ? "sin_declaracion" : "sin_programacion"), detalle,
+                !tieneProgramacion, months.Any(m => m.Programado == 0), !months.Any(m => m.Declarado.HasValue));
+        }
         if (programado is > 0) verificado ??= 0;
-        var cumplimiento = CumplimientoPoa.Porcentaje(verificado, programado);
+        var cumplimiento = CumplimientoPoa.Porcentaje(verificado, programado, first.Regla);
         return new Result(first, first.Producto, programado, declarado, verificado,
             CumplimientoPoa.Presentar(cumplimiento), CumplimientoPoa.Semaforo(cumplimiento),
-            estado ?? (programado.HasValue ? "sin_declaracion" : "sin_programacion"));
+            estado ?? (programado.HasValue ? "sin_declaracion" : "sin_programacion"), null,
+            programado is null, programado == 0, declarado is null);
     }
 
     private static IEnumerable<object> Groups(IEnumerable<Result> results, bool individual) =>
         results.GroupBy(r => (r.First.Unidad, r.First.Regla)).OrderBy(g => g.Key.Unidad).ThenBy(g => g.Key.Regla).Select(g =>
         {
-            var acumulativa = g.Key.Regla != "valor_final";
+            var acumulativa = g.Key.Regla == "acumulativa";
             decimal? Total(Func<Result,decimal?> valor) =>
                 acumulativa && g.Any(r => valor(r).HasValue) ? g.Sum(valor) : null;
             var programado = Total(r => r.Programado);
@@ -204,6 +221,7 @@ internal static class InformePoa
                 {
                     verde = g.Count(r => r.Semaforo == "verde"), amarillo = g.Count(r => r.Semaforo == "amarillo"),
                     rojo = g.Count(r => r.Semaforo == "rojo"), noAplica = g.Count(r => r.Semaforo == "no_aplica"),
+                    sinReglaValidada = g.Count(r => !CumplimientoPoa.TieneFormulaValidada(r.First.Regla)),
                 },
                 // Solo los aportes acumulativos de una misma unidad se suman; el valor final no se agrega.
                 totales = acumulativa ? new
@@ -215,8 +233,9 @@ internal static class InformePoa
                 {
                     poaId = r.First.PoaId, producto = r.Producto, actividadId = r.First.ActividadId, actividad = r.First.Actividad,
                     productoId = r.First.ProductoId, responsable = r.First.Responsable, ejeId = r.First.EjeId, eje = r.First.Eje,
-                    r.Programado, r.Declarado, r.Verificado, r.Cumplimiento, semaforo = r.Semaforo, estado = r.Estado,
-                    sinProgramacion = r.Programado is null, metaCero = r.Programado == 0, sinDeclaracion = r.Declarado is null,
+                    regla = r.First.Regla, r.Programado, r.Declarado, r.Verificado, r.Cumplimiento, semaforo = r.Semaforo, estado = r.Estado,
+                    sinProgramacion = r.SinProgramacion, metaCero = r.MetaCero, sinDeclaracion = r.SinDeclaracion,
+                    sinReglaValidada = !CumplimientoPoa.TieneFormulaValidada(r.First.Regla), detalleMensual = r.DetalleMensual,
                 }).ToList() : null,
             };
         }).ToList();

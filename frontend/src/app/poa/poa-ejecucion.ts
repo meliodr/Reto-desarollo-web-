@@ -7,11 +7,11 @@ import { PoaCorrecciones } from './poa-correcciones';
 import { ES } from '../locale-es';
 import { PoaReprogramaciones } from './poa-reprogramaciones';
 
-interface Anual { anio:number; actividadesAnuales?:{actividadId:string;unidad:string;regla:string|null;programado:number|null;verificado:number|null;cumplimientoVerificado:number|null}[]; trimestres:{id:string;resultado:{actividades:{actividadId:string;verificado:number;unidad:string;cumplimientoVerificado:number|null}[]}}[] }
-interface ActividadCerrada {areaId?:string; responsable?:string; actividadId:string; productoVersionId?:string; nombreActividad?:string; unidad:string; programado:number|null; declarado:number|null; verificado:number; cumplimientoDeclarado:number|null; cumplimientoVerificado:number|null; semaforo?:'rojo'|'amarillo'|'verde'|'no_aplica'; sinReporte?:boolean; accionCorrectiva?:string|null; detallePendiente?:{ejecucionId:string;valor:number;evidencias:string[]|null}[]}
+interface Anual { anio:number; actividadesAnuales?:{actividadId:string;unidad:string;regla:string|null;programado:number|null;verificado:number|null;cumplimientoVerificado:number|null}[]; trimestres:{id:string;resultado:{actividades:{actividadId:string;regla?:string|null;verificado:number;unidad:string;cumplimientoVerificado:number|null}[]}}[] }
+interface ActividadCerrada {areaId?:string; responsable?:string; actividadId:string; productoVersionId?:string; nombreActividad?:string; regla?:string|null; sinReglaValidada?:boolean; unidad:string; programado:number|null; declarado:number|null; verificado:number; cumplimientoDeclarado:number|null; cumplimientoVerificado:number|null; semaforo?:'rojo'|'amarillo'|'verde'|'no_aplica'|null; sinReporte?:boolean; accionCorrectiva?:string|null; detallePendiente?:{ejecucionId:string;valor:number;evidencias:string[]|null}[]}
 interface Cierre {id:string;periodo:string;resultado?:{actividades:ActividadCerrada[]}}
 interface Regularizacion {id:string;evidenciaId:string;decision:string;periodoResolucion:string;periodoOrigen:string;periodoCierre:string;diferenciaValor:number;motivo:string;sujeto:string;verificadoOriginal:number;verificadoRegularizado:number}
-interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|null; metaAlDeclarar:number|null; poaVersionId:string|null; productoVersionId:string|null; actividadId: string; periodo: string; valor: number; resultado: string; desviacion: string | null; evidencias: { id: string; version: number; tipo: string; referencia: string; tieneArchivo?:boolean; autorSujeto:string; registradaEn:string; estado: string; observacion: string | null; revisiones?:{estado:string;observacion:string|null;sujeto:string;registradaEn:string}[] }[] }
+interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|null; metaAlDeclarar:number|null; regla:string|null; poaVersionId:string|null; productoVersionId:string|null; actividadId: string; periodo: string; valor: number; resultado: string; desviacion: string | null; evidencias: { id: string; version: number; tipo: string; referencia: string; tieneArchivo?:boolean; autorSujeto:string; registradaEn:string; estado: string; observacion: string | null; revisiones?:{estado:string;observacion:string|null;sujeto:string;registradaEn:string}[] }[] }
 @Component({
   imports: [RouterLink,DatePipe,PoaCorrecciones,PoaReprogramaciones],
   template: `
@@ -45,7 +45,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <label>Actividad<select (change)="fActividad.set($any($event.target).value)"><option value="">Todas</option>@for (a of actividadesConAvance(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }</select></label>
         <label>Mes<select (change)="fMes.set($any($event.target).value)"><option value="">Todos</option>@for (m of meses(); track m) { <option [value]="m">{{ m + '-01' | date:'MMMM y':'':es }}</option> }</select></label>
         <label>Estado de la evidencia<select (change)="fEvidencia.set($any($event.target).value)"><option value="">Todos</option><option value="presentada">Por revisar</option><option value="observada">Observada</option><option value="validada">Validada</option><option value="sin">Sin evidencia</option></select></label>
-        <label>Semáforo declarado<select (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (desde 70 % hasta menos de 90 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option></select></label>
+        <label>Semáforo declarado<select (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (desde 70 % hasta menos de 90 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option><option value="sin_regla">Sin regla validada</option></select></label>
       </div>
       <p class="result-count" role="status">Mostrando {{ filasFiltradas().length }} de {{ rows().length }} avances</p>
     }
@@ -56,7 +56,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <div><span>Periodo</span><strong>{{ row.periodo | date:'MMMM y':'':es }}</strong></div>
         <div><span>Valor ejecutado</span><strong>{{ row.valor }}</strong></div>
         <div><span>Meta del mes</span><strong>{{ row.metaAlDeclarar ?? '—' }}</strong></div>
-        <div><span>Cumplimiento declarado</span><strong class="ejec-pct">{{ cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
+        <div><span>Cumplimiento declarado</span><strong class="ejec-pct">{{ row.regla !== 'acumulativa' && row.regla !== 'valor_final' ? 'Sin regla validada' : cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
       </div>
       <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button [disabled]="busy()">Presentar evidencia</button></form>}
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
@@ -91,8 +91,9 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         }
         @for(f of c.actividades;track f.actividadId){<section class="corte-actividad"><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
           <p>Programado: {{f.programado === null ? 'Sin programación' : f.programado + ' ' + f.unidad}}</p>
-          <p>Declarado: {{f.declarado === null ? 'Sin reporte' : f.declarado + ' ' + f.unidad}} ({{f.cumplimientoDeclarado == null ? 'No calculable' : f.cumplimientoDeclarado + ' %'}})</p>
-          <p>Verificado: {{f.verificado}} {{f.unidad}} ({{f.cumplimientoVerificado == null ? 'No calculable' : f.cumplimientoVerificado + ' %'}})</p>
+          <p>Declarado: {{f.declarado === null ? 'Sin reporte' : f.declarado + ' ' + f.unidad}} ({{f.sinReglaValidada ? 'Sin regla validada' : f.cumplimientoDeclarado == null ? 'No calculable' : f.cumplimientoDeclarado + ' %'}})</p>
+          <p>Verificado: {{f.verificado}} {{f.unidad}} ({{f.sinReglaValidada ? 'Sin regla validada' : f.cumplimientoVerificado == null ? 'No calculable' : f.cumplimientoVerificado + ' %'}})</p>
+          @if(f.sinReglaValidada){<p>Sin fórmula validada: no se calcula porcentaje ni semáforo.</p>}
           @if(f.semaforo){<p class="semaforo-oficial" [attr.data-nivel]="f.semaforo">Semáforo oficial: {{f.semaforo === 'no_aplica' ? 'No aplica' : f.semaforo}}</p>}
           @if(f.sinReporte){<p>Omisión: venció la entrega sin reporte.</p>}
           @if(f.accionCorrectiva){<p>Acción correctiva al cierre: {{f.accionCorrectiva}}</p>}
@@ -101,9 +102,9 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
       </details></li> }</ul> } @else { <p>No hay cierres trimestrales.</p> }</section>
     <section class="panel execution-section" id="anual-ejecucion" aria-labelledby="anual-ejecucion-titulo" tabindex="-1"><h2 id="anual-ejecucion-titulo">Cierre anual</h2>
       @if (anual(); as a) { <p>POA {{a.anio}} · resultado conservado al cierre</p>
-        @if(a.actividadesAnuales; as resumen){<h3>Resultado anual por actividad</h3><ul>@for(f of resumen;track $index){<li>{{f.actividadId}} · {{ f.regla === 'valor_final' ? 'Valor final' : f.regla === 'acumulativa' ? 'Acumulado' : 'Sin regla validada' }}: {{f.verificado ?? 'Sin medición'}} de {{f.programado ?? 'Sin programación'}} {{f.unidad}} · {{f.cumplimientoVerificado === null ? 'No aplica' : f.cumplimientoVerificado + ' %'}}</li>}</ul>}
+        @if(a.actividadesAnuales; as resumen){<h3>Resultado anual por actividad</h3><ul>@for(f of resumen;track $index){<li>{{f.actividadId}} · {{ f.regla === undefined ? 'Regla no registrada' : f.regla === 'valor_final' ? 'Valor final' : f.regla === 'acumulativa' ? 'Acumulado' : 'Sin regla validada' }}: {{f.verificado ?? 'Sin medición'}} de {{f.programado ?? 'Sin programación'}} {{f.unidad}} · {{ f.regla === undefined ? (f.cumplimientoVerificado === null ? 'Sin dato histórico' : f.cumplimientoVerificado + ' % (histórico)') : f.regla !== 'acumulativa' && f.regla !== 'valor_final' ? 'Sin porcentaje ni semáforo' : f.cumplimientoVerificado === null ? 'No aplica' : f.cumplimientoVerificado + ' %'}}</li>}</ul>}
         @for(t of a.trimestres;track t.id;let n=$index){<details><summary>Trimestre {{n+1}}</summary>
-          @for(f of t.resultado.actividades;track f.actividadId){<p>{{f.actividadId}}: {{f.verificado}} {{f.unidad}} verificados · {{ f.cumplimientoVerificado === null ? 'No aplica' : f.cumplimientoVerificado + ' %' }}</p>}
+          @for(f of t.resultado.actividades;track f.actividadId){<p>{{f.actividadId}}: {{f.verificado}} {{f.unidad}} verificados · {{ f.regla === undefined ? (f.cumplimientoVerificado === null ? 'Sin dato histórico' : f.cumplimientoVerificado + ' % (histórico)') : f.regla !== 'acumulativa' && f.regla !== 'valor_final' ? 'Sin porcentaje ni semáforo' : f.cumplimientoVerificado === null ? 'No aplica' : f.cumplimientoVerificado + ' %' }}</p>}
         </details>}
       } @else if(puedeCerrar()){<button type="button" class="button button-primary" [disabled]="busy() || closures().length < 4" (click)="consolidar()">Consolidar los cuatro cierres</button>} @else {<p>Aún no se ha consolidado el año.</p>}
     </section>
@@ -153,7 +154,7 @@ export class PoaEjecucion {
   readonly grupos=computed(()=>{
     const totales=new Map<string,number>();
     for(const corte of this.cortesFiltrados()) for(const fila of corte.actividades){
-      const opciones:Record<string,string|undefined>={periodo:corte.periodo,areaId:fila.areaId,
+      const opciones:Record<string,string|null|undefined>={periodo:corte.periodo,areaId:fila.areaId,
         responsable:fila.responsable,productoVersionId:fila.productoVersionId,semaforo:fila.semaforo,
         estado:fila.sinReporte==null?undefined:fila.sinReporte?'Sin reporte':'Reportada'};
       const clave=opciones[this.grupo()]||'Sin dato';
@@ -170,6 +171,7 @@ export class PoaEjecucion {
   readonly actividadesConAvance=computed(()=>[...new Set(this.rows().map(r=>r.actividadId))].map(id=>({id,nombre:this.nombre(id)})).sort((a,b)=>a.nombre.localeCompare(b.nombre)));
   readonly meses=computed(()=>[...new Set(this.rows().map(r=>r.periodo.slice(0,7)))].sort().reverse());
   cumplimiento(row:Row){
+    if (row.regla !== 'acumulativa' && row.regla !== 'valor_final') return null;
     if (!row.metaAlDeclarar) return null;
     const valor = row.valor * 100 / row.metaAlDeclarar;
     const redondeado = Math.round(valor * 100) / 100;
@@ -181,13 +183,13 @@ export class PoaEjecucion {
     const porcentaje = valor + Number.EPSILON * valor;
     return porcentaje >= 90 ? 'verde' : porcentaje >= 70 ? 'amarillo' : 'rojo';
   }
-  semaforo(row:Row){return row.metaAlDeclarar ? this.nivel(row.valor * 100 / row.metaAlDeclarar) : 'sin_meta';}
+  semaforo(row:Row){return row.regla !== 'acumulativa' && row.regla !== 'valor_final' ? 'sin_regla' : row.metaAlDeclarar ? this.nivel(row.valor * 100 / row.metaAlDeclarar) : 'sin_meta';}
   ultimaEvidencia(row:Row){return row.evidencias.reduce<Row['evidencias'][number]|null>((u,e)=>!u||e.version>u.version?e:u,null);}
   estadoEvidencia(row:Row){const e=this.ultimaEvidencia(row);return !e?'Sin evidencia':e.estado==='presentada'?'Evidencia por revisar':e.estado==='validada'?'Evidencia validada':'Evidencia observada';}
   tonoEvidencia(row:Row){const e=this.ultimaEvidencia(row)?.estado;return e==='validada'?'chip-ok':e==='observada'?'chip-bad':e==='presentada'?'chip-warn':'chip-neutral';}
   readonly filasFiltradas=computed(()=>this.rows().filter(r=>(!this.fActividad()||r.actividadId===this.fActividad())&&(!this.fMes()||r.periodo.startsWith(this.fMes()))
     &&(!this.fEvidencia()||(this.ultimaEvidencia(r)?.estado??'sin')===this.fEvidencia())&&(!this.fSemaforo()||this.semaforo(r)===this.fSemaforo())));
-  readonly conteoSemaforo=computed(()=>{const c={verde:0,amarillo:0,rojo:0};for(const r of this.rows()){const s=this.semaforo(r);if(s!=='sin_meta')c[s]++;}return c;});
+  readonly conteoSemaforo=computed(()=>{const c={verde:0,amarillo:0,rojo:0};for(const r of this.rows()){const s=this.semaforo(r);if(s==='verde'||s==='amarillo'||s==='rojo')c[s]++;}return c;});
   readonly conMeta=computed(()=>{const c=this.conteoSemaforo();return c.verde+c.amarillo+c.rojo;});
   readonly pctVerde=computed(()=>this.conMeta()?Math.round(this.conteoSemaforo().verde/this.conMeta()*100):null);
   evidencias(estado:string){return this.rows().filter(r=>this.ultimaEvidencia(r)?.estado===estado).length;}

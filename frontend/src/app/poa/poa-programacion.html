@@ -228,8 +228,12 @@
         </div>
         <div class="field"><label for="act-regla">Cómo se mide la meta</label>
           <select id="act-regla" name="regla" [(ngModel)]="activity.regla" required>
-            <option value="acumulativa">Suma de aportes mensuales</option>
-            <option value="valor_final">Valor al corte (sin sumar meses)</option>
+                <option value="">Seleccionar regla del indicador</option>
+                <option value="acumulativa">Aportes acumulativos (incluidos puntos porcentuales)</option>
+                <option value="valor_final">Valor final al corte (cobertura o tasa)</option>
+                <option value="reduccion">Reducción — fórmula pendiente; sin porcentaje ni semáforo</option>
+                <option value="maximo">Máximo — fórmula pendiente; sin porcentaje ni semáforo</option>
+                <option value="promedio">Promedio — fórmula pendiente; sin porcentaje ni semáforo</option>
           </select>
         </div>
         <div class="field"><label for="act-meta">Meta física</label>

@@ -12,12 +12,13 @@ it('clasifica la declaración antes de redondear el porcentaje', () => {
     {provide:ActivatedRoute,useValue:{snapshot:{paramMap:convertToParamMap({id:'plan'})}}},
     {provide:Session,useValue:{active:()=>({rol:'DirectorArea'})}}]});
   const f=TestBed.createComponent(PoaEjecucion), http=TestBed.inject(HttpTestingController), url='/api/v1/poas/plan/ejecucion';
-  const avances=[69.996,70,89.996,90,110].map((valor,i)=>({id:String(i),valor,metaAlDeclarar:100,periodo:'2026-01-01',evidencias:[]}));
+  const avances=[69.996,70,89.996,90,110].map((valor,i)=>({id:String(i),valor,regla:'acumulativa',metaAlDeclarar:100,periodo:'2026-01-01',evidencias:[]}));
+  avances.push({id:'sin-regla',valor:99,regla:'promedio',metaAlDeclarar:100,periodo:'2026-01-01',evidencias:[]});
   http.expectOne(url).flush({avances,cierres:[],regularizaciones:[]});
   http.expectOne(url+'/cierre-anual').flush(null);
   sinProgramacion(http); f.detectChanges();
   const filas = Array.from<HTMLElement>(f.nativeElement.querySelectorAll('.ejec-avance'));
-  expect(filas.map(fila=>fila.dataset['semaforo'])).toEqual(['rojo','amarillo','amarillo','verde','verde']);
+  expect(filas.map(fila=>fila.dataset['semaforo'])).toEqual(['rojo','amarillo','amarillo','verde','verde','sin_regla']);
   expect(filas[0].textContent).toContain('Cumplimiento declarado');
   expect(filas[0].textContent).toContain('69.996 %');
   http.verify();
@@ -73,7 +74,7 @@ it('regulariza solo evidencias pendientes del cierre y muestra el resultado orig
   const evidencia = { id:'pendiente', version:1, tipo:'acta', estado:'presentada', referencia:'Acta 23' };
   const avances = [{id:'avance', periodo:'2026-03-01', valor:2, resultado:'Dos casos',
     evidencias:[evidencia,{...evidencia,id:'validada',version:2,estado:'validada'}]}];
-  const cierres = [{id:'cierre',periodo:'2026-01-01',resultado:{actividades:[{actividadId:'actividad',programado:10,declarado:10,verificado:9,unidad:'casos',cumplimientoDeclarado:100,cumplimientoVerificado:90,semaforo:'verde',detallePendiente:[{valor:1,evidencias:['pendiente']}]}]}}];
+  const cierres = [{id:'cierre',periodo:'2026-01-01',resultado:{actividades:[{actividadId:'actividad',programado:10,declarado:10,verificado:9,regla:'acumulativa',unidad:'casos',cumplimientoDeclarado:100,cumplimientoVerificado:90,semaforo:'verde',detallePendiente:[{valor:1,evidencias:['pendiente']}]}]}}];
   http.expectOne(url).flush({avances,cierres,regularizaciones:[]});
   http.expectOne(url+'/cierre-anual').flush(null);
   fixture.detectChanges();
@@ -105,7 +106,7 @@ it('conserva el corte de tres declarados y uno verificado después de regulariza
   const fixture=TestBed.createComponent(PoaEjecucion),http=TestBed.inject(HttpTestingController);
   const url='/api/v1/poas/plan/ejecucion';
   const avances=[{id:'avance',periodo:'2026-03-01',valor:2,resultado:'Dos instalaciones',evidencias:[{id:'soporte',version:1,tipo:'acta',estado:'presentada',referencia:'Acta pendiente'}]}];
-  const cierres=[{id:'corte',periodo:'2026-01-01',resultado:{actividades:[{actividadId:'a',nombreActividad:'Instalar servidores',unidad:'servidores',programado:3,declarado:3,verificado:1,cumplimientoDeclarado:100,cumplimientoVerificado:33.33,semaforo:'rojo',accionCorrectiva:'Revisar soportes',detallePendiente:[{ejecucionId:'avance',valor:2,evidencias:['soporte']}]}]}}];
+  const cierres=[{id:'corte',periodo:'2026-01-01',resultado:{actividades:[{actividadId:'a',nombreActividad:'Instalar servidores',unidad:'servidores',regla:'acumulativa',programado:3,declarado:3,verificado:1,cumplimientoDeclarado:100,cumplimientoVerificado:33.33,semaforo:'rojo',accionCorrectiva:'Revisar soportes',detallePendiente:[{ejecucionId:'avance',valor:2,evidencias:['soporte']}]}]}}];
   http.expectOne(url).flush({avances,cierres,regularizaciones:[]});
   http.expectOne(url+'/cierre-anual').flush(null);fixture.detectChanges();
   const root:HTMLElement=fixture.nativeElement;

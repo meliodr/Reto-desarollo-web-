@@ -2921,7 +2921,7 @@ components:
             sujeto: { type: string, minLength: 1, maxLength: 255 }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
-        regla: { enum: [acumulativa, valor_final] }
+        regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         ejeId: { type: [string, 'null'], format: uuid, description: Obligatorio en modo integrado }
         objetivoId: { type: [string, 'null'], format: uuid }
         motivoAlineacion: { type: [string, 'null'], maxLength: 1000 }
@@ -3005,19 +3005,20 @@ components:
       required: [unidad, regla, actividades, distribucion, totales, resultados]
       properties:
         unidad: { type: string }
-        regla: { enum: [acumulativa, valor_final] }
+        regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         actividades: { type: integer, minimum: 0 }
         distribucion:
           type: object
-          required: [verde, amarillo, rojo, noAplica]
+          required: [verde, amarillo, rojo, noAplica, sinReglaValidada]
           properties:
             verde: { type: integer, minimum: 0 }
             amarillo: { type: integer, minimum: 0 }
             rojo: { type: integer, minimum: 0 }
             noAplica: { type: integer, minimum: 0 }
+            sinReglaValidada: { type: integer, minimum: 0 }
         totales:
           type: [object, 'null']
-          description: Nulo para valor_final. Si falta una magnitud en todas las filas, su total es nulo.
+          description: Nulo para reglas no acumulativas. Si falta una magnitud en todas las filas, su total es nulo.
           properties:
             programado: { type: [number, 'null'] }
             declarado: { type: [number, 'null'] }
@@ -3029,7 +3030,7 @@ components:
           items: { $ref: '#/components/schemas/ResultadoInformePoa' }
     ResultadoInformePoa:
       type: object
-      required: [poaId, productoId, producto, actividadId, actividad, responsable, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion]
+      required: [poaId, productoId, producto, actividadId, actividad, responsable, regla, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion, sinReglaValidada, detalleMensual]
       properties:
         estado: { $ref: '#/components/schemas/EstadoResultadoPoa' }
         poaId: { type: string, format: uuid }
@@ -3038,16 +3039,29 @@ components:
         actividadId: { type: string, format: uuid }
         actividad: { type: string }
         responsable: { type: string }
+        regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         ejeId: { type: [string, 'null'], format: uuid }
         eje: { type: [string, 'null'] }
         programado: { type: [number, 'null'] }
         declarado: { type: [number, 'null'] }
         verificado: { type: [number, 'null'] }
         cumplimiento: { type: [number, 'null'] }
-        semaforo: { enum: [verde, amarillo, rojo, no_aplica] }
+        semaforo: { type: [string, 'null'], enum: [verde, amarillo, rojo, no_aplica, null] }
         sinProgramacion: { type: boolean }
         metaCero: { type: boolean }
         sinDeclaracion: { type: boolean }
+        sinReglaValidada: { type: boolean }
+        detalleMensual:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [periodo, programado, declarado, verificado, estado]
+            properties:
+              periodo: { type: string, format: date }
+              programado: { type: [number, 'null'] }
+              declarado: { type: [number, 'null'] }
+              verificado: { type: [number, 'null'] }
+              estado: { $ref: '#/components/schemas/EstadoResultadoPoa' }
     FichaProductoPoa:
       type: object
       required: [nombre]
@@ -3061,7 +3075,7 @@ components:
             - { type: 'null' }
     ActividadPoaEntrada:
       type: object
-      required: [productoId, nombre, meta, unidad, responsable, inicio, fin]
+      required: [productoId, nombre, meta, unidad, responsable, inicio, fin, meses, regla]
       properties:
         indicadorOperativo: { type: [string, 'null'], maxLength: 250 }
         medioVerificacion: { type: [string, 'null'], maxLength: 500 }
@@ -3073,6 +3087,8 @@ components:
         responsable: { $ref: '#/components/schemas/ResponsablePoa' }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
+        meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] }, description: 'Doce meses en la unidad de la meta; vacío no equivale a cero' }
+        regla: { enum: [acumulativa, valor_final, reduccion, maximo, promedio], description: 'Cobertura y tasa requieren elección expresa; solo acumulativa y valor_final se evalúan' }
     PropuestaParticipacionEntrada:
       type: object
       required: [actividadId, emisor, sujeto, responsabilidad, avanzar, evidenciar, unidadOrigenId]
@@ -3199,7 +3215,7 @@ components:
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
         meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
-        regla: { enum: [acumulativa, valor_final], description: No cambia para una actividad vigente }
+        regla: { enum: [acumulativa, valor_final, reduccion, maximo, promedio], description: 'Solo acumulativa y valor_final tienen fórmula de cumplimiento validada' }
         nueva: { type: boolean, readOnly: true }
     ModificacionEntrada:
       type: object
@@ -3850,11 +3866,12 @@ components:
         verificadoRegularizado: {type: number}
     ActividadCierrePoa:
       type: object
-      required: [actividadId, unidad, programado, declarado, verificado, pendientes]
+      required: [actividadId, unidad, regla, sinReglaValidada, programado, declarado, verificado, pendientes]
       properties:
         actividadId: {type: string, format: uuid}
         unidad: {type: string}
-        regla: {type: [string, 'null']}
+        regla: {type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null]}
+        sinReglaValidada: {type: boolean}
         programado: {type: [number, 'null']}
         declarado: {type: [number, 'null']}
         verificado: {type: [number, 'null']}
@@ -3877,7 +3894,7 @@ components:
               evidencias: {type: [array, 'null'], items: {type: string, format: uuid}}
         poaVersionId: {type: string, format: uuid}
         productoVersionId: {type: string, format: uuid}
-        semaforo: {type: string, enum: [verde, amarillo, rojo, no_aplica]}
+        semaforo: {type: [string, 'null'], enum: [verde, amarillo, rojo, no_aplica, null]}
         sinReporte: {type: boolean}
     ResultadoTrimestralPoa:
       type: object

@@ -10,14 +10,15 @@ import { Session } from '../auth/session';
 export interface ResultadoInforme {
   poaId: string; productoId: string; producto: string; actividadId: string; actividad: string;
   responsable: string; ejeId: string | null; eje: string | null;
-  programado: number | null; declarado: number | null; verificado: number | null;
-  cumplimiento: number | null; semaforo: string; estado: string;
-  sinProgramacion: boolean; metaCero: boolean; sinDeclaracion: boolean;
+  regla: string | null; programado: number | null; declarado: number | null; verificado: number | null;
+  cumplimiento: number | null; semaforo: string | null; estado: string;
+  sinProgramacion: boolean; metaCero: boolean; sinDeclaracion: boolean; sinReglaValidada: boolean;
+  detalleMensual: {periodo: string; programado: number | null; declarado: number | null; verificado: number | null; estado: string}[] | null;
 }
 interface Totales { programado: number | null; declarado: number | null; verificado: number | null; cumplimiento: number | null; }
 interface GrupoInforme {
-  unidad: string; regla: string; actividades: number;
-  distribucion: { verde: number; amarillo: number; rojo: number; noAplica: number };
+  regla: string | null; unidad: string; actividades: number;
+  distribucion: { verde: number; amarillo: number; rojo: number; noAplica: number; sinReglaValidada: number };
   totales: Totales | null; resultados: ResultadoInforme[] | null;
 }
 export interface InformePoa {
@@ -41,6 +42,9 @@ export class PoaInforme {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly labels: Record<string, string> = { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', no_aplica: 'No aplica' };
+  reglaTexto(regla: string | null) {
+    return ({ acumulativa: 'Aportes acumulativos', valor_final: 'Valor al corte', reduccion: 'Reducción · sin fórmula validada', maximo: 'Máximo · sin fórmula validada', promedio: 'Promedio · sin fórmula validada' } as Record<string, string>)[regla ?? ''] ?? 'Sin regla validada';
+  }
   readonly estados: Record<string, string> = {
     sin_programacion: 'Sin programación', sin_declaracion: 'Sin declaración',
     sin_evidencia: 'Sin evidencia', pendiente: 'Verificación pendiente',

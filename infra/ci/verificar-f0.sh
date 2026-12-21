@@ -176,6 +176,11 @@ PY
 python3 tests/f1_interfaz.py --vinculos-poa --destinos-poa "$destinos" --capturas "$capturas"
 
 # Ejecutar los nuevos recorridos autónomos tras cerrar la regresión F0/F1.
+# La regresión completa puede superar la vigencia de los tokens de F0.
+# Iniciar sesiones nuevas con el mismo flujo OIDC antes de las pruebas F2/F3.
+tokens="$temporal/tokens-f2-f3.json"
+python3 infra/keycloak/f0.py tokens --salida "$tokens"
+
 sql sisplan -c "UPDATE sisplan.institucion SET poa_habilitado=false WHERE id='00000000-0000-4000-8000-000000000001'"
 python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo pei
 python3 tests/f2_f3_interfaz.py --modulo pei --capturas "$capturas"

@@ -16,10 +16,10 @@ def modulo_pei(activo):
         "WHERE id='00000000-0000-4000-8000-000000000001';")
 
 
-def publicar_pei(api):
+def publicar_pei(api, inicio=2026):
     pei, cabecera = api('04', '/peis', 201, 'POST', {
-        'nombre': 'PEI DIGEMAPS 2026 a 2029 para alineación', 'tipo': 'ordinario', 'fechaInicio': '2026-01-01',
-        'fechaFin': '2029-12-31', 'mision': 'Proteger la salud.', 'vision': 'Regulación confiable.', 'valores': 'Servicio.'})
+        'nombre': f'PEI DIGEMAPS {inicio} a {inicio + 3} para alineación', 'tipo': 'ordinario', 'fechaInicio': f'{inicio}-01-01',
+        'fechaFin': f'{inicio + 3}-12-31', 'mision': 'Proteger la salud.', 'vision': 'Regulación confiable.', 'valores': 'Servicio.'})
     api('04', f"/peis/{pei['id']}/catalogo-digemaps", 201, 'POST', {})
     version, etiqueta = f"/pei-versiones/{pei['versionId']}", cabecera['ETag']
     for accion, actor in (('enviar', '04'), ('revisar', '03'), ('aprobar', '08'), ('publicar', '03')):

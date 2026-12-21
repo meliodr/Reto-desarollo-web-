@@ -16,6 +16,54 @@ ANIO_INFORME = 2341
 def comprobar(api, ctx):
     comprobar_historial(api, ctx)
     comprobar_informe(api)
+    comprobar_agrupaciones(api, ctx)
+
+
+def comprobar_agrupaciones(api, ctx):
+    from alineacion_srs import modulo_pei
+    ruta = '/poas/informe?anio=2318&trimestre=2'
+    historica = ruta + '&version=1&agruparPor=eje'
+    api('07', ruta + '&agruparPor=inventada', 422)
+    oculto = api('07', historica, 200)[0]
+    assert [g['dimension']['clave'] for g in oculto['institucion']['grupos']] == [None]
+    modulo_pei(True)
+    try:
+        eje_a, eje_b = ctx['ejes']
+        for version, metas in [(1, (3, 4)), (2, (4, 4)), (3, (4, 7))]:
+            data = api('07', ruta + f'&version={version}&agruparPor=eje', 200)[0]
+            area, = data['areas']
+            for nivel in (area, data['institucion']):
+                grupos = {g['dimension']['clave']: g for g in nivel['grupos']}
+                assert len(nivel['grupos']) == len(grupos) == 2
+                for eje, meta in zip(ctx['ejes'], metas, strict=True):
+                    grupo = grupos[eje['id']]
+                    assert grupo['dimension']['nombre'] == eje['nombre']
+                    assert grupo['totales']['programado'] == meta, grupo
+                    if nivel is area:
+                        assert all(r['ejeId'] == eje['id'] for r in grupo['resultados'])
+                    else:
+                        assert grupo['resultados'] is None
+        vigente = api('07', ruta + '&agruparPor=eje', 200)[0]
+        assert [g['dimension']['clave'] for g in vigente['institucion']['grupos']] == [eje_a['id']]
+        filtro = historica + '&ejeId=' + eje_b['id'] + '&estado=sin_evidencia'
+        filtrado = api('07', filtro, 200)[0]
+        resumen, = filtrado['institucion']['grupos']
+        assert resumen['dimension']['clave'] == eje_b['id'] and resumen['totales']['declarado'] == 3
+        assert [r['actividadId'] for r in filtrado['areas'][0]['grupos'][0]['resultados']] == [ctx['b1']]
+        ajeno = api('12', filtro, 200)[0]
+        assert ajeno['areas'] == [] and ajeno['institucion']['grupos'] == []
+    finally:
+        modulo_pei(False)
+
+    for criterio, campo in [('producto', 'productoId'), ('responsable', 'responsable'),
+                            ('estado', 'estado'), ('semaforo', 'semaforo')]:
+        data = api('07', ruta + '&version=1&agruparPor=' + criterio, 200)[0]
+        detalle = data['areas'][0]['grupos']
+        assert sum(g['actividades'] for g in detalle) == 3
+        for grupo in detalle:
+            assert {r[campo] for r in grupo['resultados']} == {grupo['dimension']['clave']}
+        assert [g['totales'] for g in detalle] == [g['totales'] for g in data['institucion']['grupos']]
+    print('RF058: dos ejes en tres publicaciones, descarte posterior, filtros, totales y ámbito comprobados.')
 
 
 def num(valor):

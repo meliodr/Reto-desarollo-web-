@@ -41,6 +41,17 @@ def comprobar(api):
             'inicio': a['inicio'], 'fin': a['fin'], 'meses': a['meses']}, tag); tag = h['ETag']
     _, h = api('05', path + '/participaciones', 201, 'POST', dict(actividadId=b1, **persona, responsabilidad='Atender el primer nivel',
                                                                   avanzar=True, evidenciar=False, unidadOrigenId=AREA_1), tag); tag = h['ETag']
+    # RF-058 compara las publicaciones de dos ejes tras el descarte de B.
+    from alineacion_srs import modulo_pei, publicar_pei
+    modulo_pei(True)
+    try:
+        version_pei = publicar_pei(api, 2316)
+        api('04', path + '/pei', 200, 'PUT', {'peiVersionId': version_pei}, tag)
+        ejes = api('04', path + '/alineacion', 200)[0]['ejes'][:2]
+        for producto, eje in zip((A, B), ejes, strict=True):
+            api('05', f"{path}/alineacion/{producto['id']}/vinculo", 201, 'POST', {'ejeId': eje['id']})
+    finally:
+        modulo_pei(False)
     versiones = []
     from formulacion_srs import completar_ficha
     for producto in (A, B):
@@ -178,5 +189,5 @@ def comprobar(api):
     assert {primera['id'], segunda['id'], tercera['id'], retirada['id'], rechazada['id']} <= eventos
     print('RF029-032: solicitud en ventana, revisión de Área, aplicación por Planificación, versiones A1/B2, '
           'retirada, rechazo, base obsoleta actualizada e involucrados conservados.')
-    return dict(path=path, poa=poa['id'], A=A['id'], B=B['id'], a1=a1, b1=b1, b3=b3, b3_mod=dict(b3_new, nombre='Base de conocimiento interna'),
+    return dict(path=path, ejes=ejes, poa=poa['id'], A=A['id'], B=B['id'], a1=a1, b1=b1, b3=b3, b3_mod=dict(b3_new, nombre='Base de conocimiento interna'),
                 responsable=resp)

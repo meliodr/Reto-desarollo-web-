@@ -20,7 +20,7 @@ internal static class InformePoa
     public static void MapInformePoa(this RouteGroupBuilder api) => api.MapGet("/poas/informe", ReportAsync);
 
     private static async Task<IResult> ReportAsync(int? anio, int? trimestre, Guid? dependenciaId, Guid? productoId,
-        string? responsable, Guid? ejeId, string? semaforo, int? version, string? estado,
+        string? responsable, Guid? ejeId, string? semaforo, int? version, string? estado, string? agruparPor,
         SesionInstitucional source, CancellationToken ct)
     {
         if (anio is not (>= 1 and <= 9999))
@@ -33,6 +33,8 @@ internal static class InformePoa
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["version"] = ["Indica una versión oficial positiva."] }, statusCode: 422);
         if (estado is not (null or "sin_programacion" or "sin_declaracion" or "sin_evidencia" or "pendiente" or "verificada" or "rechazada"))
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["estado"] = ["Elige un estado de verificación válido."] }, statusCode: 422);
+        if (agruparPor is not (null or "eje" or "producto" or "responsable" or "estado" or "semaforo"))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["agruparPor"] = ["Elige una agrupación válida."] }, statusCode: 422);
         if (responsable is { Length: > 255 } || responsable?.Contains('\0') == true)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["responsable"] = ["El responsable no es válido."] }, statusCode: 422);
         var desde = new DateOnly(anio.Value, trimestre is int t ? (t - 1) * 3 + 1 : 1, 1);
@@ -152,9 +154,9 @@ internal static class InformePoa
             areas = results.GroupBy(r => (r.First.AreaId, r.First.Area)).OrderBy(g => g.Key.Area).Select(area => new
             {
                 dependenciaId = area.Key.AreaId, area = area.Key.Area,
-                grupos = Groups(area, individual: true),
+                grupos = Groups(area, agruparPor, individual: true),
             }),
-            institucion = new { grupos = Groups(results, individual: false) },
+            institucion = new { grupos = Groups(results, agruparPor, individual: false) },
         });
     }
 
@@ -206,8 +208,22 @@ internal static class InformePoa
             programado is null, programado == 0, declarado is null);
     }
 
-    private static IEnumerable<object> Groups(IEnumerable<Result> results, bool individual) =>
-        results.GroupBy(r => (r.First.Unidad, r.First.Regla)).OrderBy(g => g.Key.Unidad).ThenBy(g => g.Key.Regla).Select(g =>
+    private sealed record Dimension(string? Clave, string Nombre);
+
+    private static Dimension? DimensionFor(Result result, string? agruparPor) => agruparPor switch
+    {
+        "eje" => new(result.First.EjeId?.ToString(), result.First.Eje ?? "Sin eje estratégico"),
+        "producto" => new(result.First.ProductoId.ToString(), result.Producto),
+        "responsable" => new(result.First.Responsable, result.First.Responsable),
+        "estado" => new(result.Estado, result.Estado),
+        "semaforo" => new(result.Semaforo, result.Semaforo ?? "Sin regla validada"),
+        _ => null,
+    };
+
+    private static IEnumerable<object> Groups(IEnumerable<Result> results, string? agruparPor, bool individual) =>
+        results.GroupBy(r => (Dimension: DimensionFor(r, agruparPor), r.First.Unidad, r.First.Regla))
+            .OrderBy(g => g.Key.Dimension?.Nombre).ThenBy(g => g.Key.Dimension?.Clave)
+            .ThenBy(g => g.Key.Unidad).ThenBy(g => g.Key.Regla).Select(g =>
         {
             var acumulativa = g.Key.Regla == "acumulativa";
             decimal? Total(Func<Result,decimal?> valor) =>
@@ -216,7 +232,7 @@ internal static class InformePoa
             var verificado = Total(r => r.Verificado);
             return new
             {
-                unidad = g.Key.Unidad, regla = g.Key.Regla, actividades = g.Count(),
+                dimension = g.Key.Dimension, unidad = g.Key.Unidad, regla = g.Key.Regla, actividades = g.Count(),
                 distribucion = new
                 {
                     verde = g.Count(r => r.Semaforo == "verde"), amarillo = g.Count(r => r.Semaforo == "amarillo"),

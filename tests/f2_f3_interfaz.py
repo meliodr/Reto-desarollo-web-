@@ -206,6 +206,8 @@ def medir(page, directory):
         result_text = variation.locator(".measurement-result").inner_text()
         assert re.search(r"Variación\s*25\s*%\s*·\s*Meta\s*20\s*%", result_text), repr(result_text)
         expect(variation.locator(".measurement-recorded")).to_have_text("Valor registrado 50 unidad")
+        expect(variation.get_by_text('Ficha del indicador · revisión 2', exact=True)).to_be_visible()
+        print('RF012 Chromium PASS: mediciones de fichas con revisiones 1 y 2 visibles tras recargar.')
     with etapa_chromium("consultar el historial de intentos de un período"):
         period = page.get_by_role("article").filter(has_text="2320-02-15 a 2320-02-29")
         expect(period).to_have_count(1)

@@ -1,5 +1,13 @@
 # SISPLAN · entrega al equipo
 
+## Continuación · ficha vigente del indicador
+
+La [revisión de RF-012](auditoria/RF-012.md) contrasta los campos de la ficha,
+las cuatro frecuencias y la revisión usada para medir. La regresión incluye una
+ficha corregida antes de publicar: base 40 y meta 20 en revisión 2, con variación
+25 para el valor 50. La API y Chromium deben conservar esa revisión. El resultado
+de la ampliación se registra en los controles del PR.
+
 ## Continuación · consulta de evidencias por Auditor
 
 La [revisión de RF-003](auditoria/RF-003.md) sustituye la advertencia histórica

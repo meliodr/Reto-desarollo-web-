@@ -239,20 +239,39 @@ def test_pei(api):
         ("Proporción", "Trimestral", "porcentaje", "ascendente", 80, "valor_directo", None),
         ("Tiempo", "Semestral", "días", "descendente", 5, "valor_directo", None),
         ("Base cero", "Anual", "unidad", "ascendente", 0, "valor_directo", None),
-        ("Variación", "Anual", "unidad", "ascendente", 20, "variacion_porcentual", 40),
+        ("Variación", "Anual", "unidad", "ascendente", 10, "variacion_porcentual", 10),
     ]
     ids = {}
     for name, frequency, unit, direction, target, method, baseline in spec:
-        indicator, _ = api("04", indicators, 201, "POST", {
+        fields = {
             "nombre": name, "formula": "Método del indicador de prueba.", "unidad": unit, "frecuencia": frequency,
             "sentido": direction, "meta": target, "metodoCalculo": method, "lineaBase": baseline,
-        })
+        }
+        indicator, _ = api("04", indicators, 201, "POST", fields)
         ids[name] = indicator["id"]
+        detail = indicators + '/' + indicator['id']
+        ficha, ficha_headers = api('04', detail, 200)
+        expected = dict(fields, meta=str(target), lineaBase=None if baseline is None else str(baseline))
+        assert {field: ficha[field] for field in expected} == expected
+        assert ficha['revision'] == 1
+        if name == 'Variación':
+            # La medición debe usar la ficha corregida, no la configuración inicial
+            # ni una revisión constante igual a uno.
+            corregida = dict(fields, formula='(Valor - línea base) / línea base × 100', meta=20, lineaBase=40)
+            api('04', detail, 200, 'PUT', corregida, ficha_headers['ETag'])
+            ficha_corregida, ficha_headers = api('04', detail, 200)
+            expected = dict(corregida, meta='20', lineaBase='40')
+            assert {field: ficha_corregida[field] for field in expected} == expected
+            assert ficha_corregida['revision'] == 2
+            revision_variacion = ficha_headers['ETag']
     tag = headers["ETag"]
     for action, actor in (("enviar", "04"), ("revisar", "03"),
                           ("aprobar", "08"), ("publicar", "03")):
         _, headers = api(actor, version + "/transiciones", 200, "POST", {"accion": action}, tag)
         tag = headers["ETag"]
+    ficha_variacion = indicators + '/' + ids['Variación']
+    api('04', ficha_variacion, 409, 'PUT', dict(corregida, meta=999), revision_variacion)
+    assert api('04', ficha_variacion, 200)[0] == ficha_corregida
 
     def log(name, date, value, unit, denominator=None, status=201, who="04", **overrides):
         return api(who, follow + "/mediciones", status, "POST", {
@@ -295,7 +314,7 @@ def test_pei(api):
     review(quantity, status=409)
     api("10", follow, 404, institution=B)
     rows = {row["id"]: row for row in api("07", follow, 200)[0]}
-    assert all(row['revisionFicha'] == 1 for row in rows.values())
+    assert all(row['revisionFicha'] == (2 if row['indicadorId'] == ids['Variación'] else 1) for row in rows.values())
     assert rows[variation['id']]['indicadorId'] == ids['Variación']
     assert rows[first["id"]]["estado"] == "observada" and rows[first["id"]]["motivoRevision"] == "Actualiza la evidencia."
     assert rows[quantity["id"]]["cumplimientoPorcentual"] == "75"
@@ -304,8 +323,10 @@ def test_pei(api):
     assert rows[good["id"]]["cumple"] and not rows[bad["id"]]["cumple"]
     assert rows[empty["id"]]["cumplimientoPorcentual"] is None
     assert rows[variation["id"]]["valorCalculado"] == "25"
+    assert rows[variation['id']]['meta'] == '20'
     from auditor_evidencia_pei_srs import comprobar as comprobar_auditor_pei
     comprobar_auditor_pei(api, follow, first['id'], ids['Cantidad'])
+    print('RF012 PASS: ficha completa releída, cuatro frecuencias, revisión 2 y cálculo con base corregida; ficha publicada inmutable.')
     print("F3: cuatro frecuencias, límites, cálculos, observación, evidencia URL y aislamiento comprobados.")
 
 

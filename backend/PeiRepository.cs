@@ -104,6 +104,54 @@ internal sealed class PeiRepository(SesionInstitucional source)
         return saved;
     }
 
+    public async Task<PeiDeleteStatus> DeleteDraftAsync(Guid peiId, string expectedTag, CancellationToken ct)
+    {
+        var connection = source.Conexion;
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var parent = new NpgsqlCommand("SELECT id FROM sisplan.pei WHERE id=@id FOR UPDATE", connection, transaction))
+        {
+            parent.Parameters.AddWithValue("id", peiId);
+            if (await parent.ExecuteScalarAsync(ct) is null)
+                return PeiDeleteStatus.NotFound;
+        }
+
+        await using var lookup = new NpgsqlCommand(SelectHead + "\nWHERE p.id=@id", connection, transaction);
+        lookup.Parameters.AddWithValue("id", peiId);
+        lookup.Parameters.AddWithValue("oficiales", false);
+        var current = await ReadOneAsync(lookup, ct);
+        if (current is null)
+            return PeiDeleteStatus.NotFound;
+        if (!string.Equals(current.ETag, expectedTag, StringComparison.Ordinal))
+            return PeiDeleteStatus.Stale;
+        if (current.Pei.Estado != "borrador" || current.Revision != 1 || current.Pei.VersionOrigenId is not null)
+            return PeiDeleteStatus.Conflict;
+
+        await using (var count = new NpgsqlCommand("SELECT count(*) FROM sisplan.pei_version WHERE pei_id=@id", connection, transaction))
+        {
+            count.Parameters.AddWithValue("id", peiId);
+            if ((long)(await count.ExecuteScalarAsync(ct) ?? 0L) != 1)
+                return PeiDeleteStatus.Conflict;
+        }
+
+        try
+        {
+            await using var removeVersion = new NpgsqlCommand("DELETE FROM sisplan.pei_version WHERE id=@id", connection, transaction);
+            removeVersion.Parameters.AddWithValue("id", current.Pei.VersionId);
+            if (await removeVersion.ExecuteNonQueryAsync(ct) != 1)
+                return PeiDeleteStatus.Conflict;
+            await using var removePei = new NpgsqlCommand("DELETE FROM sisplan.pei WHERE id=@id", connection, transaction);
+            removePei.Parameters.AddWithValue("id", peiId);
+            if (await removePei.ExecuteNonQueryAsync(ct) != 1)
+                return PeiDeleteStatus.Conflict;
+            await transaction.CommitAsync(ct);
+            return PeiDeleteStatus.Deleted;
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return PeiDeleteStatus.Conflict;
+        }
+    }
+
     public async Task<PeiRevisionResult> CreateRevisionAsync(Guid peiId, string expectedTag, string reason,
         PeiCambioDatos change, CancellationToken ct)
     {

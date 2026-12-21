@@ -180,6 +180,19 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '200': { $ref: '#/components/responses/Pei' }
         '404': { description: PEI no encontrado }
+    delete:
+      summary: Eliminar el borrador inicial vacío y sin dependencias (RF-028)
+      description: Requiere el ETag vigente de la versión inicial. Solo Planificador o Analista de Planificación; las referencias existentes impiden el borrado.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Borrador eliminado }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: PEI fuera del ámbito o inexistente }
+        '409': { description: Borrador revisado, distinto del inicial o con dependencias asociadas }
+        '412': { $ref: '#/components/responses/VersionObsoleta' }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
   /peis/{peiId}/versiones:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

@@ -112,9 +112,14 @@
               </div>
             </dl>
             <span class="pei-abrir" aria-hidden="true">Abrir plan →</span>
+            @if (session.canPlan() && pei.estado === 'borrador' && !pei.versionOrigenId) {
+              <button class="button button-secondary pei-delete" type="button" [disabled]="deleting() !== null"
+                (click)="deleteDraft(pei)">Eliminar borrador</button>
+            }
           </li>
         }
       </ul>
+      @if (deleteError()) { <p role="alert">{{ deleteError() }}</p> }
       <div class="list-bottom" role="status">
         Mostrando {{ filtered().length }} de {{ peis().length }} planes
       </div>

@@ -48,6 +48,13 @@ describe('PeiApi contract', () => {
     );
     req.flush(example, { status: 201, statusText: 'Created', headers: { ETag: '"rev-1"' } });
   });
+  it('deletes the PEI with the exact If-Match revision', () => {
+    api.deleteDraft('pei-1', '"rev-1"').subscribe();
+    const req = http.expectOne('/api/v1/peis/pei-1');
+    expect(req.request.method).toBe('DELETE');
+    expect(req.request.headers.get('If-Match')).toBe('"rev-1"');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
   it('patches versionId with If-Match and propagates a stale-version conflict', () => {
     api.update('version-1', example, '"rev-1"').subscribe({
       next: () => {

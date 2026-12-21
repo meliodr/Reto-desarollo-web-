@@ -171,6 +171,22 @@ pei.MapGet("/peis/{id:guid}", async (Guid id, HttpResponse response, PeiReposito
     return Results.Ok(snapshot.Pei);
 });
 
+pei.MapDelete("/peis/{id:guid}", async (Guid id, HttpRequest request, PeiRepository repository, CancellationToken ct) =>
+{
+    var expected = request.Headers.IfMatch.ToString();
+    if (string.IsNullOrWhiteSpace(expected))
+        return Results.Problem(statusCode: 428, title: "Envía el ETag vigente del PEI en If-Match.");
+    var result = await repository.DeleteDraftAsync(id, expected, ct);
+    return result switch
+    {
+        PeiDeleteStatus.Deleted => Results.NoContent(),
+        PeiDeleteStatus.NotFound => Results.Problem(statusCode: 404, title: "No se encontró el PEI."),
+        PeiDeleteStatus.Stale => Results.Problem(statusCode: 412, title: "El PEI cambió. Carga su versión actual antes de eliminarlo."),
+        PeiDeleteStatus.Conflict => Results.Problem(statusCode: 409, title: "Solo se puede eliminar el borrador inicial vacío y sin dependencias."),
+        _ => throw new InvalidOperationException("Resultado de eliminación de PEI inesperado.")
+    };
+}).RequireAuthorization("EditarPei");
+
 pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepository repository, SesionInstitucional source, CancellationToken cancellationToken) =>
 {
     var (fields, error) = await ReadFieldsAsync(request, cancellationToken);

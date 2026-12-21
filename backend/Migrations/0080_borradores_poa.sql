@@ -4,7 +4,7 @@ CREATE POLICY eliminar_borrador ON sisplan.poa_producto FOR DELETE TO sisplan_ap
     institucion_id = sisplan.institucion_actual()
     AND sisplan.rol_modulo('poa') IN ('AnalistaPlanificacion','Planificador','DirectorPlanificacion','ResponsableArea')
     AND EXISTS (SELECT FROM sisplan.poa p WHERE p.id=poa_producto.poa_id AND p.estado IN ('borrador','formulacion','observado'))
-    AND NOT EXISTS (SELECT FROM sisplan.poa_producto_flujo f WHERE f.producto_id=poa_producto.id)
+    -- La FK del flujo protege el producto tramitado; su política ya consulta poa_producto.
 );
 CREATE POLICY eliminar_borrador ON sisplan.poa_actividad FOR DELETE TO sisplan_app USING (
     institucion_id = sisplan.institucion_actual()

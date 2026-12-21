@@ -1012,7 +1012,7 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Elemento inexistente o fuera del ámbito }
-        '409': { description: Elemento tramitado, con dependencias o POA no editable }
+        '409': { description: 'Elemento tramitado, con dependencias o POA no editable' }
         '412': { description: Revisión desactualizada }
         '428': { $ref: '#/components/responses/IfMatchAusente' }
     put:
@@ -1096,7 +1096,7 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Elemento inexistente o fuera del ámbito }
-        '409': { description: Elemento tramitado, con dependencias o POA no editable }
+        '409': { description: 'Elemento tramitado, con dependencias o POA no editable' }
         '412': { description: Revisión desactualizada }
         '428': { $ref: '#/components/responses/IfMatchAusente' }
     put:

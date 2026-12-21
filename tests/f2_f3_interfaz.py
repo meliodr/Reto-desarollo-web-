@@ -43,6 +43,18 @@ def programar(page, directory):
         assert rect and rect["x"] >= 0 and rect["x"] + rect["width"] <= 391
     page.get_by_role("link", name="Programar este POA", exact=True).click()
     expect(page.get_by_role("heading", name="POA 2316", exact=True)).to_be_visible()
+    with etapa_chromium('cancelar y confirmar la eliminación de un producto sin dependencias'):
+        page.get_by_label("Nombre del producto").fill("Producto temporal")
+        page.get_by_role("button", name="Agregar producto", exact=True).click()
+        eliminar = page.get_by_role("button", name="Eliminar producto Producto temporal", exact=True)
+        page.once('dialog', lambda dialog: dialog.dismiss())
+        eliminar.click()
+        expect(eliminar).to_be_visible()
+        page.once('dialog', lambda dialog: dialog.accept())
+        with page.expect_response(lambda r: '/productos/' in r.url and r.request.method == 'DELETE') as baja:
+            eliminar.click()
+        assert baja.value.status == 204 and baja.value.request.headers.get('if-match')
+        expect(eliminar).to_have_count(0)
     page.get_by_label("Nombre del producto").fill("Capacitación operativa")
     page.get_by_label("Descripción del producto").fill("Formación del equipo en los procesos operativos")
     page.get_by_label("Responsable principal", exact=True).select_option(index=1)

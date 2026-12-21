@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { takeUntil } from 'rxjs';
+import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
 import { Session } from '../auth/session';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -22,6 +23,7 @@ interface Propuesta extends Fila {
   ejeId: string | null; objetivoId: string | null; motivoAlineacion: string;
   unidadOriginal: string; vinculos: Vinculo[];
 }
+interface Correcciones { filas: Propuesta[]; motivo: string }
 interface EjeExcel { id: string; nombre: string; activo: boolean; objetivos: {id: string; codigo: string; nombre: string; activo: boolean}[] }
 interface Revision {
   id: string; confirmada: boolean; dependenciaId?: string; institucionDestino?: string; areaDestino?: string;
@@ -45,6 +47,8 @@ interface Revision {
 @if(datos(); as carga){<p>{{carga.revision.institucion}} · {{carga.revision.area}} · {{carga.revision.periodo}}</p>
 @if (carga.areaDestino) { <p>Destino · {{carga.institucionDestino}} · {{carga.areaDestino}}</p> }
 @if(carga.confirmada){<p role="status">Matriz incorporada al borrador.</p>} @else {
+@if (local?.mensaje(); as mensaje) { <p role="status">{{mensaje}}</p> }
+<div (input)="recordar()" (change)="recordar()">
 @if (carga.requiereMotivoDestino) {
   <label>Explica por qué corresponde importar en esta institución y área
     <textarea [(ngModel)]="motivoDestino" [disabled]="ocupado()" maxlength="1000" required></textarea>
@@ -106,6 +110,7 @@ interface Revision {
 <p [id]="'ayuda-alineacion-excel-'+f.filaExcel">Una diferencia con el eje de origen requiere revisión y constancia de Planificación. Se conserva el texto original y la corrección.</p>
 }
 </fieldset></details>}
+</div>
 <button type="button" [disabled]="ocupado()" (click)="revisar()">Comprobar códigos, actividades y metas</button>
 @if(comprobacion(); as incidencias){<div role="status"><p>Comprobación de códigos, actividades y metas: {{incidencias.length}} incidencias. Vuelve a comprobar después de cada cambio; los demás campos se validan al confirmar.</p>@for(i of incidencias;track $index){<p>Fila {{i.fila}} · {{i.campo}}: {{i.causa}}</p>}</div>}
 <button type="button" class="button button-primary" [disabled]="ocupado() || sinResolver()" (click)="confirmar(carga)">Confirmar todas las filas en el borrador</button>}}
@@ -133,6 +138,8 @@ export class RevisionExcelPoa {
   });
   readonly responsablesArea = computed(() => this.datos()?.cuentas?.filter(c => c.responsable) ?? this.responsables());
   readonly involucrados = computed(() => this.datos()?.cuentas?.filter(c => !c.responsable) ?? []);
+  private readonly drafts = inject(BorradoresLocales);
+  local: BorradorLocal<Correcciones> | null = null;
   private readonly http = inject(HttpClient);
   private readonly session = inject(Session);
   private readonly destroy = inject(DestroyRef);
@@ -176,6 +183,44 @@ export class RevisionExcelPoa {
     this.motivoDestino = '';
     this.comprobacion.set(null);
     this.datos.set(r);
+    this.local = null;
+    if (!r) return;
+    const local = this.drafts.abrir<Correcciones>('excel-poa', `${this.ruta()}/${r.id}`);
+    if (r.confirmada) { local.eliminar(); return; }
+    this.local = local;
+    const copia = local.leer((v): v is Correcciones => this.valida(v));
+    if (!copia) return;
+    this.motivoDestino = copia.valor.motivo;
+    // Los selectores necesitan las cuentas vigentes, no los objetos de la copia local.
+    const vigente = <T extends Responsable>(lista: T[], elegida: Responsable | null) =>
+      lista.find(c => c.emisor === elegida?.emisor && c.sujeto === elegida.sujeto && c.dependenciaId === elegida.dependenciaId) ?? null;
+    this.propuestas = copia.valor.filas.map((f, n) => {
+      const original = this.propuestas[n];
+      const cuenta = vigente(this.responsablesArea(), f.cuenta);
+      const vinculos = f.vinculos.map(v => ({...v, persona: vigente(this.involucrados(), v.persona)}));
+      return {...f, cuenta, vinculos, unidadOriginal: original.unidadOriginal, eje: original.eje, responsable: original.responsable};
+    });
+  }
+
+  private valida(valor: unknown): valor is Correcciones {
+    const v = valor as Partial<Correcciones> | null;
+    const texto = (s: unknown) => typeof s === 'string';
+    const opcional = (s: unknown) => s === null || texto(s);
+    return texto(v?.motivo) && Array.isArray(v?.filas) && v.filas.length === this.propuestas.length &&
+      v.filas.every((f, n) => {
+        const origen = this.propuestas[n];
+        return f?.filaExcel === origen.filaExcel &&
+          [f.codigo,f.producto,f.actividad,f.unidad,f.meta,f.regla,f.inicio,f.fin,f.motivoAlineacion].every(texto) &&
+          opcional(f.ejeId) && opcional(f.objetivoId) && Array.isArray(f.meses) && f.meses.length === 12 && f.meses.every(opcional) &&
+          Array.isArray(f.vinculos) && f.vinculos.length === origen.vinculos.length && f.vinculos.every((p, i) =>
+            p?.origen === origen.vinculos[i].origen && ['','proponer','excluir'].includes(p.accion) &&
+            texto(p.responsabilidad) && texto(p.motivoExclusion) && opcional(p.unidadOrigenId) &&
+            typeof p.avanzar === 'boolean' && typeof p.evidenciar === 'boolean');
+      });
+  }
+
+  recordar(incierto = false) {
+    this.local?.guardar({filas: this.propuestas, motivo: this.motivoDestino}, '', incierto);
   }
 
   etiqueta(c: Responsable) {
@@ -231,6 +276,7 @@ export class RevisionExcelPoa {
         : {origen: v.origen, persona: identidad(v.persona), unidadOrigenId: v.unidadOrigenId,
           responsabilidad: v.responsabilidad, avanzar: v.avanzar, evidenciar: v.evidenciar}),
     }));
+    this.recordar(true);
     this.http.post(target + '/excel/' + c.id + '/confirmar', {filas, motivoDestino: this.motivoDestino}, {
       headers: {'If-Match': this.etag()},
     }).pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
@@ -240,7 +286,11 @@ export class RevisionExcelPoa {
         this.mostrar({...c, confirmada: true});
         this.incorporada.emit();
       },
-      error: e => { if (this.datos() === c) this.fallo(e); },
+      error: e => {
+        if (this.datos() !== c) return;
+        this.recordar(e.status === 0 || e.status >= 500);
+        this.fallo(e);
+      },
     });
   }
 }

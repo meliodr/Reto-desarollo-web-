@@ -46,7 +46,7 @@ def comprobar(api):
         subprocess.run(['psql','-Xq','-h','127.0.0.1','-p','55432','-U','sisplan','-d','sisplan','-v','ON_ERROR_STOP=1','-v','plan='+poa['id'],'-v','actividad='+actividad.rsplit('/',1)[1],'-v','ejec='+eid,'-v','a='+ev1,'-v','b='+ev2],input="""BEGIN;
 SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';SET LOCAL sisplan.emisor='fixture';SET LOCAL sisplan.sujeto='fixture';
 SELECT set_config('sisplan.emisor',responsable_emisor,true),set_config('sisplan.sujeto',responsable_sujeto,true) FROM sisplan.poa_actividad WHERE id=:'actividad';
-INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2002-01-01','UTC','{}','2002-03-01','2002-03-22','2002-03-31',now()-interval '1 day',now()+interval '1 day');
+INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2002-01-01','UTC','{}',current_date-1,current_date,now()+interval '1 day',now()-interval '1 day',now()+interval '1 day');
 INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id FROM sisplan.calendario_trimestral WHERE periodo='2002-01-01';
 INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado) VALUES (:'ejec',:'plan',:'actividad','2002-03-01',2,'Dos casos');
 INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUES (:'a',:'ejec',1,'acta','Primera'),(:'b',:'ejec',2,'acta','Segunda');
@@ -110,13 +110,14 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         assert tareas('04')==['Decidir corrección'] and tareas('03',ev2)==['Regularizar evidencia']
         paso('04','autorizar','Solo sustituir la referencia del acta',201,exp)
         assert tareas('05')==['Corregir evidencia'] and tareas('04')==[]
+        paso('05','corregir','Valor no autorizado',409,exp,campo='referencia',valor='Acta ajena')
         paso('05','corregir','Acta ajena',409,exp,ruta.replace(ev1,ev2))
         paso('05','corregir','Acta firmada 17',201,exp,campo='referencia',valor='Acta firmada 17')
         paso('05','corregir','Segundo intento',409,exp)
         paso('06','validar','Firma cotejada',201,exp)
         eventos,_=api('04',ruta,200)
         assert [e['accion'] for e in eventos]==['solicitar','remitir','autorizar','corregir','validar'] and eventos[3]['detalle']=='Acta firmada 17'
-        assert all((e['campo'],e['valor'])==('referencia','Acta firmada 17') for e in eventos)
+        assert all((e['campo'],e['valor'])==('referencia','Acta firmada 17') and e['emisor'] and e['sujeto'] for e in eventos)
         actual=api('04',path+'/ejecucion',200)[0]['avances']; assert next(e for a in actual['avances'] for e in a['evidencias'] if e['id']==ev1)['referencia']=='Acta firmada 17'
         print('RF043/044: expediente oportuno sobrevivió al cierre anual, solo el original admitió la corrección, con historia de cinco actos.')
         reg=path+'/ejecucion/regularizaciones'; decision=dict(cierreId=cierre['id'],evidenciaId=ev1,periodoResolucion='2003-01-01',decision='validada',motivo='Acta cotejada')

@@ -107,7 +107,7 @@
               (cambiada)="participacionCambiada($event)" />
           }
           @if (product.estado === 'aprobado_tecnico' && modificable()) {
-            <sisplan-modificaciones [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
+            <sisplan-modificaciones [versionId]="product.versionId" [url]="url()" [productoId]="product.id" [producto]="product.nombre" [anio]="detail.plan.anio"
               [actividades]="detail.actividades" [modificaciones]="modificaciones()" [unidadesMedida]="organization()?.unidadesMedida ?? []"
               [responsables]="membersOf(product.dependenciaId)" [rol]="session.active()?.rol" [puedeSolicitar]="session.canFormulatePoa()"
               (cambiada)="participacionCambiada($event)" />

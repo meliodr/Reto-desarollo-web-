@@ -1,6 +1,6 @@
 # Cobertura funcional del SRS v1.0
 
-**21-dic-2026 · 62 RF · 59 hechos · 3 parciales.**
+**21-dic-2026 · 62 RF · 60 hechos · 2 parciales.**
 
 La [matriz anterior](AUDITORIA-ACEPTACION-2026-12-15.md) es histórica. Los doce criterios prioritarios se cotejaron con `SRS-v1.0.pdf`, Lasso · Especificación de requisitos de software v1.0 (SHA-256 `c30f599154d394378a2183f605beed35587bf42116e3e16347d17a214fc54e8a`). No se certifican todas las combinaciones posibles de los 62 RF.
 
@@ -24,7 +24,7 @@ En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` t
 
 | Primer paso | Cantidad | Requisitos |
 |---|---:|---|
-| Verificar recuperación y contrastar las importaciones con los originales | 3 | RF-059, RF-061, RF-062 |
+| Integrar la prueba de ambas matrices y su cotejo con el directorio | 2 | RF-061, RF-062 |
 
 ## Matriz RF
 
@@ -88,10 +88,10 @@ En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` t
 | RF-056 Evidencias pendientes | Hecho | `backend/PoaPendientesCierre.cs`, `backend/Bandeja.cs`, `tests/producto_individual.py` | Dos soportes siguieron pendientes después del cierre anual. La consulta identifica el expediente y el aportante observado. Cada decisión retira su pendiente. |
 | RF-057 Regularización histórica | Hecho | `tests/producto_individual.py`, `poa-ejecucion.spec.ts` | — |
 | RF-058 Consultas e informes | Hecho | `backend/InformePoa.cs`, `frontend/src/app/poa/poa-informe.ts`, `tests/informe_poa_srs.py`, `tests/historial_informe_srs.py` | Agrupación opcional por eje, producto, responsable, estado o semáforo dentro de cada unidad y regla. El recorrido HTTP contrasta dos ejes en tres publicaciones, el descarte posterior, los filtros, el consolidado y el acceso de otra área. |
-| RF-059 Recuperación tras desconexión | Parcial | `tests/f1_interfaz.py`, `frontend/src/app/poa/poa-programacion.spec.ts`, `frontend/src/app/poa/poa-descartes.spec.ts` | Se recupera la visión PEI, la ficha y el texto del descarte sin envío automático, incluso con ventana de descarte vencida. Revisar modificaciones y reprogramaciones, cambios de versión y recuperación de adjuntos. |
+| RF-059 Recuperación tras desconexión | Hecho | `tests/f1_interfaz.py`, `frontend/src/app/poa/poa-programacion.spec.ts`, `frontend/src/app/poa/poa-descartes.spec.ts` | Se recupera la visión PEI, la ficha y el texto del descarte sin envío automático, incluso con ventana de descarte vencida. Las pruebas de `poa-modificaciones.spec.ts` y `poa-reprogramaciones.spec.ts` recuperan propuestas en la misma pestaña, cotejan versiones y saldo y comprueban que un envío incierto no se confirma solo. Los adjuntos se vuelven a seleccionar antes de presentar el descarte. |
 | RF-060 PEI sucesor | Hecho | `backend/PeiSucesion.cs`, `tests/f1_publicacion.py` | — |
-| RF-061 Carga desde Excel | Parcial | `backend/PoaExcelEndpoints.cs`, `backend/PoaExcelConfirmar.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Pasaron la carga PEI, el POA integrado y la revisión y confirmación por área. Verificar el alta coordinada con los libros originales. |
-| RF-062 Validación previa | Parcial | `backend/MatrizPoaExcel.cs`, `frontend/src/app/poa/revision-excel-poa.ts`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Se comprueban homónimos, ámbito, vigencia y exclusiones motivadas. Un error en la última fila revierte la carga. Repetir con directorio y libros originales. |
+| RF-061 Carga desde Excel | Parcial | `backend/PoaExcelEndpoints.cs`, `backend/PoaExcelConfirmar.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Pasaron la carga PEI, el POA integrado y la revisión y confirmación por área. Los lectores .NET procesaron los dos originales en local (6 ejes y 20 objetivos, 11 filas POA). Falta integrar la prueba coordinada con ambos originales en la aceptación de esta rama. |
+| RF-062 Validación previa | Parcial | `backend/MatrizPoaExcel.cs`, `frontend/src/app/poa/revision-excel-poa.ts`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Se comprueban homónimos, ámbito, vigencia y exclusiones motivadas. Un error en la última fila revierte la carga. La lectura local de la matriz original detectó 11 incidencias, incluido el código 8 repetido en las filas 19 y 20. Falta integrar la prueba de asignaciones con el directorio simulado que permite RF-005. |
 
 ## Requisitos no funcionales
 

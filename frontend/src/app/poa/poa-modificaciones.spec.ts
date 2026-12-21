@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Session } from '../auth/session';
 import { TestBed } from '@angular/core/testing';
 import { ActividadOficial, Modificacion, PoaModificaciones } from './poa-modificaciones';
 
@@ -15,10 +16,16 @@ const modificacion: Modificacion = {
   actualizadaEn: '2026-12-14T00:00:00Z', decisiones: [], versionResultante: null,
 };
 
-function montar(opciones: { modificaciones?: Modificacion[]; rol?: string; solicitar?: boolean }) {
+function montar(opciones: { version?: string; modificaciones?: Modificacion[]; rol?: string; solicitar?: boolean }) {
   TestBed.configureTestingModule({ imports: [PoaModificaciones], providers: [provideHttpClient(), provideHttpClientTesting()] });
+  if (opciones.version) {
+    const session = TestBed.inject(Session);
+    session.active.set({id: 'inst', nombre: 'Institución', rol: 'ResponsableArea', dependenciaId: 'area', modulos: {pei: false, poa: true}});
+    vi.spyOn(session, 'draftScope').mockReturnValue(['issuer', 'responsable', 'inst']);
+  }
   const fixture = TestBed.createComponent(PoaModificaciones);
   const ref = fixture.componentRef;
+  ref.setInput('versionId', opciones.version ?? null);
   ref.setInput('url', '/api/v1/poas/x'); ref.setInput('productoId', 'p1'); ref.setInput('producto', 'Mesa de ayuda');
   ref.setInput('anio', 2318); ref.setInput('actividades', [a1, a2, { ...a2, id: 'otro', productoId: 'p2' }]);
   ref.setInput('modificaciones', opciones.modificaciones ?? []); ref.setInput('unidadesMedida', [{ codigo: 'unidad', nombre: 'Unidad' }]);
@@ -82,4 +89,47 @@ it('permite al solicitante actualizar su propuesta observada sobre la planificac
   req.flush({ id: 'm1', estado: 'presentada' });
   expect(c.editando()).toBeNull();
   http.verify();
+});
+
+it('recupera sin enviar y conserva la modificación si cambió la versión oficial', async () => {
+  sessionStorage.clear();
+  const inicial = montar({solicitar: true, version: 'v1'});
+  inicial.c.preparar();
+  inicial.fixture.detectChanges();
+  await inicial.fixture.whenStable();
+  const campo = inicial.el.querySelector<HTMLTextAreaElement>('#just-mod-p1')!;
+  campo.value = 'Guardar los aportes de enero';
+  campo.dispatchEvent(new Event('input', {bubbles: true}));
+  inicial.fixture.destroy();
+  TestBed.resetTestingModule();
+  const recuperada = montar({solicitar: true, version: 'v2'});
+  expect(recuperada.c.justificacion).toBe('Guardar los aportes de enero');
+  expect(recuperada.c.conflictoLocal()).toContain('cambió de versión');
+  recuperada.c.enviar();
+  recuperada.http.verify();
+  recuperada.c.cancelar();
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('mantiene la edición observada tras un envío incierto y la elimina al confirmar', () => {
+  sessionStorage.clear();
+  const propia = {...modificacion, propia: true, estado: 'observada' as const};
+  const opciones = {solicitar: true, version: 'v1', modificaciones: [propia]};
+  const inicial = montar(opciones);
+  inicial.c.editar(propia);
+  inicial.c.justificacion = 'Corregir la cantidad';
+  inicial.c.enviar();
+  inicial.http.expectOne('/api/v1/poas/x/modificaciones/m1').error(new ProgressEvent('error'));
+  inicial.fixture.destroy();
+  TestBed.resetTestingModule();
+  const recuperada = montar(opciones);
+  expect(recuperada.c.local?.mensaje()).toContain('sin confirmación');
+  expect(recuperada.c.editando()?.id).toBe('m1');
+  recuperada.http.verify();
+  recuperada.c.enviar();
+  const solicitud = recuperada.http.expectOne('/api/v1/poas/x/modificaciones/m1');
+  expect(solicitud.request.method).toBe('PUT');
+  expect(solicitud.request.body.justificacion).toBe('Corregir la cantidad');
+  solicitud.flush({estado: 'presentada'});
+  expect(sessionStorage.length).toBe(0);
 });

@@ -28,6 +28,10 @@ export class App {
   readonly rol = rolEtiqueta;
   /** Menú desplegable en pantallas estrechas; se cierra al navegar. */
   readonly menuAbierto = signal(false);
+  cerrarMenu(control: HTMLButtonElement) {
+    this.menuAbierto.set(false);
+    control.focus();
+  }
   readonly url = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),

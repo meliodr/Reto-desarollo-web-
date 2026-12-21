@@ -11,6 +11,7 @@
       type="button"
       (click)="showForm.set(true); notice.set(''); createdPoaId.set(null)"
     >
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14m-7-7v14" /></svg>
       Crear POA
     </button>
   }
@@ -154,7 +155,12 @@
               {{ poa.fechaInicio | date: 'dd/MM/yyyy' }} – {{ poa.fechaFin | date: 'dd/MM/yyyy' }}
             </td>
             <td role="cell" class="poa-state">
-              {{ stateLabels[poa.estado] ?? poa.estado }}
+              <span class="chip" [class.chip-neutral]="poa.estado === 'borrador'"
+                [class.chip-ok]="['publicado', 'aprobado', 'aprobado_area', 'en_ejecucion'].includes(poa.estado)"
+                [class.chip-bad]="['observado', 'rechazado'].includes(poa.estado)"
+                [class.chip-warn]="poa.estado === 'en_revision'">
+                {{ stateLabels[poa.estado] ?? poa.estado }}
+              </span>
             </td>
             <td role="cell" class="poa-area">
               <span class="poa-mobile-label" aria-hidden="true">Dependencia</span>
@@ -198,7 +204,7 @@
               <span class="poa-mobile-label" aria-hidden="true">Presupuesto</span>
               Por definir
             </td>
-            @if(session.canFormulatePoa()){<td role="cell"><a [routerLink]="['/poas', poa.id, 'continuidad']">Continuidad entre años</a></td>}
+            @if(session.canFormulatePoa()){<td role="cell" class="poa-continuidad"><a [routerLink]="['/poas', poa.id, 'continuidad']">Continuidad entre años</a></td>}
           </tr>
         }
       </tbody>

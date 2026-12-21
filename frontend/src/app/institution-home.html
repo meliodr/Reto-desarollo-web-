@@ -16,9 +16,16 @@
         <option [value]="y" [selected]="y === year()">{{ y }}</option>
       }
     </select>
-    <a routerLink="/calendario" class="button button-secondary">Calendario</a>
+    <a routerLink="/calendario" class="button button-secondary">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M7 3v4m10-4v4M3 10h18" /></svg
+      >Calendario</a
+    >
     @if (session.canPlan()) {
-      <a class="button button-primary" routerLink="/peis/nuevo">Crear PEI</a>
+      <a class="button button-primary" routerLink="/peis/nuevo"
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14" /></svg>Crear PEI</a
+      >
     } @else if (session.canAudit()) {
       <a class="button button-primary" routerLink="/auditoria">Consultar auditoría</a>
     } @else if (session.active()?.rol === 'DirectorPlanificacion' && session.poa()) {
@@ -72,7 +79,7 @@
   <div class="kpis glass">
     @if (session.pei()) {
       <section class="kpi" aria-labelledby="kpi-pei">
-        <h2 id="kpi-pei" class="kpi-etiqueta">PEI · Mediciones que cumplen la meta</h2>
+        <h2 id="kpi-pei" class="kpi-etiqueta">PEI · Mediciones en meta</h2>
         <strong class="kpi-valor"
           >{{ corte().pei === null ? '—' : corte().pei
           }}<small>{{ corte().pei === null ? '' : '%' }}</small></strong
@@ -93,9 +100,13 @@
           }}<small>{{ corte().poa === null ? '' : '%' }}</small></strong
         >
         <span class="kpi-nota"
-          >T{{ quarter() }} · {{ estados()[0] }} de {{ corte().valores.length }} actividades con
-          meta</span
-        >
+          >T{{ quarter() }} ·
+          @if (corte().poa === null) {
+            Sin actividades con meta
+          } @else {
+            {{ estados()[0] }} de {{ corte().valores.length }} actividades con meta
+          }
+        </span>
         @if (operativo()) {
           <a class="link" [routerLink]="ejecucion()">Ver avances del POA</a>
         }
@@ -103,8 +114,10 @@
     }
     <section class="kpi" aria-labelledby="kpi-avisos">
       <h2 id="kpi-avisos" class="kpi-etiqueta">Avisos por atender</h2>
-      <strong class="kpi-valor">{{ pendientes() }}</strong>
-      <span class="kpi-nota">En todos los años</span>
+      <strong class="kpi-valor">{{ bandeja() === null ? '—' : pendientes() }}</strong>
+      <span class="kpi-nota">{{
+        bandeja() === null ? 'Bandeja no disponible' : 'En todos los años'
+      }}</span>
       <a class="link" routerLink="/avisos">Abrir avisos y tareas</a>
     </section>
   </div>
@@ -113,7 +126,7 @@
     <section class="box graph" aria-labelledby="avance-titulo">
       <header>
         <h2 id="avance-titulo">Avance trimestral {{ year() }}</h2>
-        <span class="leyenda">
+        <span class="leyenda" [hidden]="!hayResultados()">
           @if (session.pei()) {
             <span class="key">PEI</span>
           }
@@ -122,7 +135,15 @@
           }
         </span>
       </header>
-      <div class="plot" role="group" aria-label="Seleccionar trimestre">
+      @if (!hayResultados()) {
+        <p class="nota sin-resultados">Aún no hay resultados trimestrales para {{ year() }}.</p>
+      }
+      <div
+        class="plot"
+        [class.sin-series]="!hayResultados()"
+        role="group"
+        aria-label="Seleccionar trimestre"
+      >
         <div class="scale" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
         @for (t of trimestres(); track t.q) {
           <button
@@ -156,7 +177,7 @@
           </button>
         }
       </div>
-      <p class="nota">Pulsa un trimestre para ver su detalle en los indicadores de arriba.</p>
+      <p class="nota">Selecciona un trimestre para actualizar los indicadores.</p>
     </section>
     <section class="box inbox" aria-label="Mi bandeja">
       <ng-container [ngTemplateOutlet]="tareas" />
@@ -251,10 +272,16 @@
       @for (item of items.slice(0, 8); track item.ruta + item.id + item.accion) {
         <li>
           <a class="task" [routerLink]="item.ruta">
-            <span>{{ item.accion }}<small>
-              <time [attr.datetime]="item.fecha" [attr.aria-label]="item.fecha">{{ fecha(item.fecha) }}</time>
-              · {{ item.detalle }}
-            </small></span>
+            <span
+              >{{ item.accion
+              }}<small>
+                <time [attr.datetime]="item.fecha" [attr.aria-label]="item.fecha">{{
+                  fecha(item.fecha)
+                }}</time>
+                · {{ item.detalle }}
+              </small></span
+            >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
           </a>
         </li>
       } @empty {

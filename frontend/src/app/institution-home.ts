@@ -117,6 +117,9 @@ export class InstitutionHome {
       resumen(d?.actividades ?? [], d?.avances ?? [], d?.mediciones ?? [], this.year(), q),
     );
   });
+  readonly hayResultados = computed(() =>
+    this.trimestres().some((t) => t.pei !== null || t.poa !== null),
+  );
   readonly corte = computed(() => this.trimestres()[this.quarter() - 1]);
   readonly estados = computed(() => {
     const valores = this.corte().valores;

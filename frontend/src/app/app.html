@@ -1,7 +1,7 @@
 <a class="skip-link" href="#main-content" (click)="$event.preventDefault(); mainContent.focus()"
   >Saltar al contenido</a
 >
-<div class="app-shell">
+<div class="app-shell" [class.acceso]="!session.active()">
   <header class="institutional-header">
     <div class="institutional-header-inner">
       <a class="brand" routerLink="/institucion">
@@ -21,16 +21,22 @@
         <button
           type="button"
           class="menu-movil"
+          #menu
+          (keydown.escape)="menuAbierto.set(false)"
           aria-controls="navegacion-principal"
           [attr.aria-expanded]="menuAbierto()"
           (click)="menuAbierto.set(!menuAbierto())"
         >
-          {{ menuAbierto() ? 'Cerrar menú' : 'Menú' }}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="menuAbierto() ? 'M6 6l12 12M18 6 6 18' : 'M3 6h18M3 12h18M3 18h18'" />
+          </svg>
+          <span>{{ menuAbierto() ? 'Cerrar menú' : 'Menú' }}</span>
         </button>
         <nav
           id="navegacion-principal"
           aria-label="Navegación principal"
           [class.abierto]="menuAbierto()"
+          (keydown.escape)="menuAbierto() && cerrarMenu(menu)"
         >
           <p class="nav-grupo" aria-hidden="true">General</p>
           <a
@@ -191,6 +197,9 @@
               routerLink="/accesos"
               routerLinkActive="selected"
               ariaCurrentWhenActive="page"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="10" width="14" height="11" rx="2" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg
               >Administrar accesos</a
             >
           }
@@ -216,8 +225,16 @@
         </div>
       }
       @if (session.authenticated()) {
-        <button class="button session-action" type="button" (click)="logout()">
-          Cerrar sesión
+        <button
+          class="session-action"
+          type="button"
+          (click)="logout()"
+          title="Cerrar sesión"
+          aria-label="Cerrar sesión"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-4-4 4 4-4 4" />
+          </svg>
         </button>
       }
     </div>
@@ -226,23 +243,28 @@
     <main #mainContent id="main-content" tabindex="-1">
       @if (session.active(); as active) {
         <div class="institution-context">
-          @if (session.institutions().length > 1) {
-            <label for="active-institution">Institución activa</label>
-            <select
-              #institution
-              id="active-institution"
-              [disabled]="switchingInstitution()"
-              (change)="switchInstitution(institution)"
-            >
-              @for (item of session.institutions(); track item.id) {
-                <option [value]="item.id" [selected]="active.id === item.id">
-                  {{ item.nombre }}
-                </option>
-              }
-            </select>
-          } @else {
-            <span>Institución activa</span><strong>{{ active.nombre }}</strong>
-          }
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 21h18M5 21V4h10v17m0-12h4v12M9 8h2m-2 4h2m-2 4h2" />
+          </svg>
+          <div class="institution-name">
+            @if (session.institutions().length > 1) {
+              <label for="active-institution">Institución activa</label>
+              <select
+                #institution
+                id="active-institution"
+                [disabled]="switchingInstitution()"
+                (change)="switchInstitution(institution)"
+              >
+                @for (item of session.institutions(); track item.id) {
+                  <option [value]="item.id" [selected]="active.id === item.id">
+                    {{ item.nombre }}
+                  </option>
+                }
+              </select>
+            } @else {
+              <span>Institución activa</span><strong>{{ active.nombre }}</strong>
+            }
+          </div>
         </div>
         @if (feedback.message()) {
           <div class="notice notice-success global-notice" role="status">
@@ -268,6 +290,9 @@
         }
       } @else {
         <section class="panel empty-state" aria-labelledby="session-title">
+          <svg class="access-symbol" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5zM9 12l2 2 4-5" />
+          </svg>
           <h1 id="session-title">Acceso a SISPLAN</h1>
           @if (session.error()) {
             <p class="notice notice-error" role="alert">{{ session.error() }}</p>

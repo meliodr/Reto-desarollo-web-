@@ -52,6 +52,23 @@ describe('agenda del calendario', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('#mes-titulo')?.textContent).toContain('diciembre 2026');
     expect(el.querySelectorAll('.evento')).toHaveLength(2);
+    const filas = el.querySelectorAll('.dias[role="row"]');
+    expect(filas).toHaveLength(5);
+    filas.forEach((fila) => expect(fila.querySelectorAll('[role="gridcell"]')).toHaveLength(7));
+    const actual = el.querySelector<HTMLButtonElement>('.dia[aria-current="date"]')!;
+    expect(actual.tabIndex).toBe(0);
+    actual.focus();
+    for (const [key, fecha] of [
+      ['ArrowRight', '17'],
+      ['ArrowDown', '24'],
+      ['Home', '21'],
+      ['End', '27'],
+    ]) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+      expect(document.activeElement?.querySelector('.numero')?.textContent).toBe(fecha);
+      expect(el.querySelectorAll('.dia[tabindex="0"]')).toHaveLength(1);
+    }
     // La ventana se dibuja en cada día que abarca.
     expect(el.querySelectorAll('.evento-mini[data-tipo="solicitudes"]')).toHaveLength(10);
 
@@ -68,6 +85,8 @@ describe('agenda del calendario', () => {
     )!;
     dia.click();
     fixture.detectChanges();
+    expect(dia.parentElement?.getAttribute('aria-selected')).toBe('true');
+    expect(dia.tabIndex).toBe(0);
     expect(el.textContent).toContain('No hay eventos este día.');
     http.verify();
     vi.useRealTimers();

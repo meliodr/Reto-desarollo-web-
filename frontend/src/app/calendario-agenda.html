@@ -8,7 +8,7 @@
         (click)="mover(-1)"
         aria-label="Mes anterior"
       >
-        ‹
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
       </button>
       <button type="button" class="button button-secondary" (click)="irAHoy()">Hoy</button>
       <button
@@ -17,7 +17,7 @@
         (click)="mover(1)"
         aria-label="Mes siguiente"
       >
-        ›
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
       </button>
     </div>
   </div>
@@ -50,41 +50,49 @@
         <span role="columnheader">{{ d }}</span>
       }
     </div>
-    <div class="dias">
-      @for (d of dias(); track clave(d)) {
-        @let eventos = porDia().get(clave(d)) ?? [];
-        <button
-          type="button"
-          role="gridcell"
-          class="dia"
-          [class.fuera]="!enMes(d)"
-          [class.hoy]="clave(d) === hoy"
-          [class.elegido]="clave(d) === diaElegido()"
-          [attr.aria-label]="
-            (d | date: 'EEEE d MMMM' : '' : es) +
-            ', ' +
-            eventos.length +
-            (eventos.length === 1 ? ' evento' : ' eventos')
-          "
-          (click)="elegir(d)"
-        >
-          <span class="numero">{{ d.getDate() }}</span>
-          <span class="eventos-dia" aria-hidden="true">
-            @for (e of eventos.slice(0, 3); track e.id) {
-              <span class="evento-mini" [attr.data-tipo]="e.tipo">{{ e.titulo }}</span>
-            }
-            @if (eventos.length > 3) {
-              <span class="mas">+{{ eventos.length - 3 }} más</span>
-            }
-          </span>
-          <span class="puntos" aria-hidden="true">
-            @for (e of eventos.slice(0, 4); track e.id) {
-              <i [attr.data-tipo]="e.tipo"></i>
-            }
-          </span>
-        </button>
-      }
-    </div>
+    @for (fila of semanas(); track clave(fila[0]); let semanaIndex = $index) {
+      <div class="dias" role="row">
+        @for (d of fila; track clave(d)) {
+          @let eventos = porDia().get(clave(d)) ?? [];
+          <div role="gridcell" [attr.aria-selected]="clave(d) === diaElegido()">
+            <button
+              #botonDia
+              type="button"
+              [attr.tabindex]="clave(d) === foco() ? 0 : -1"
+              [attr.aria-current]="clave(d) === hoy ? 'date' : null"
+              (focus)="foco.set(clave(d))"
+              (keydown)="navegar($event, semanaIndex * 7 + $index)"
+              class="dia"
+              [class.fuera]="!enMes(d)"
+              [class.hoy]="clave(d) === hoy"
+              [class.elegido]="clave(d) === diaElegido()"
+              [attr.aria-label]="
+                (d | date: 'EEEE d MMMM' : '' : es) +
+                ', ' +
+                eventos.length +
+                (eventos.length === 1 ? ' evento' : ' eventos')
+              "
+              (click)="elegir(d)"
+            >
+              <span class="numero">{{ d.getDate() }}</span>
+              <span class="eventos-dia" aria-hidden="true">
+                @for (e of eventos.slice(0, 3); track e.id) {
+                  <span class="evento-mini" [attr.data-tipo]="e.tipo">{{ e.titulo }}</span>
+                }
+                @if (eventos.length > 3) {
+                  <span class="mas">+{{ eventos.length - 3 }} más</span>
+                }
+              </span>
+              <span class="puntos" aria-hidden="true">
+                @for (e of eventos.slice(0, 4); track e.id) {
+                  <i [attr.data-tipo]="e.tipo"></i>
+                }
+              </span>
+            </button>
+          </div>
+        }
+      </div>
+    }
   </div>
 </section>
 

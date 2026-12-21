@@ -1,6 +1,16 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ES } from './locale-es';
 
@@ -73,6 +83,32 @@ export class CalendarioAgenda {
   private readonly intento = signal(0);
 
   readonly dias = computed(() => diasDelMes(this.mes().getFullYear(), this.mes().getMonth()));
+  readonly semanas = computed(() => {
+    const dias = this.dias();
+    return Array.from({ length: dias.length / 7 }, (_, i) => dias.slice(7 * i, 7 * i + 7));
+  });
+  private readonly botones = viewChildren<ElementRef<HTMLButtonElement>>('botonDia');
+  readonly foco = linkedSignal(() => {
+    const mes = iso(this.mes());
+    return this.diaElegido() ?? (mes.slice(0, 7) === this.hoy.slice(0, 7) ? this.hoy : mes);
+  });
+
+  navegar(event: KeyboardEvent, indice: number) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const inicio = indice - (indice % 7);
+    const destino = new Map([
+      ['ArrowLeft', indice - 1],
+      ['ArrowRight', indice + 1],
+      ['ArrowUp', indice - 7],
+      ['ArrowDown', indice + 7],
+      ['Home', inicio],
+      ['End', inicio + 6],
+    ]).get(event.key);
+    if (destino === undefined) return;
+    event.preventDefault();
+    this.botones()[destino]?.nativeElement.focus();
+  }
+
   readonly visibles = computed(() => this.eventos().filter((e) => !this.ocultos().has(e.tipo)));
   readonly porDia = computed(() => {
     const mapa = new Map<string, EventoCalendario[]>();
@@ -157,6 +193,7 @@ export class CalendarioAgenda {
     this.diaElegido.set(this.diaElegido() === k ? null : k);
     if (d.getMonth() !== this.mes().getMonth())
       this.mes.set(new Date(d.getFullYear(), d.getMonth(), 1));
+    this.foco.set(k);
   }
   enMes(d: Date) {
     return d.getMonth() === this.mes().getMonth();

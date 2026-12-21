@@ -1,7 +1,23 @@
 """RF-002: dos responsables formulan con acceso separado en un POA anual."""
+import os
+import subprocess
 from uuid import uuid4
 
 from f0_smoke import AREA_1, AREA_2, B
+
+
+def revision_concurrente(version):
+    # La API ordinaria no permite editar un producto técnico en revisión.
+    nueva = str(uuid4())
+    subprocess.run(['psql', '-Xq', '-h', '127.0.0.1', '-p', '55432', '-U', 'sisplan', '-d', 'sisplan',
+                    '-v', 'ON_ERROR_STOP=1', '-v', 'anterior=' + version, '-v', 'nueva=' + nueva],
+                   input="""BEGIN;
+SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';
+SET LOCAL sisplan.emisor='fixture'; SET LOCAL sisplan.sujeto='fixture';
+INSERT INTO sisplan.poa_producto_version(id,poa_id,producto_id,numero,contenido)
+SELECT :'nueva',poa_id,producto_id,numero+1,contenido FROM sisplan.poa_producto_version WHERE id=:'anterior';
+COMMIT;""", text=True, check=True, env={**os.environ, 'PGPASSWORD': os.environ['SISPLAN_DB_PASSWORD']})
+    return nueva
 
 
 def comprobar(api):
@@ -74,6 +90,14 @@ def comprobar(api):
     paso('03','consolidar',409)
     paso('08','devolver',dependenciaId=AREA_1,motivo='Revisar selección')
     paso('03','enviar',dependenciaId=AREA_1,versiones=[version])
+    if os.environ.get('SISPLAN_CI_DESECHABLE') == '1':
+        anterior = version
+        version = revision_concurrente(anterior)
+        paso('08','aprobar_area',409,dependenciaId=AREA_1)
+        paso('03','consolidar',409)
+        paso('08','devolver',dependenciaId=AREA_1,motivo='La versión cambió')
+        paso('03','enviar',409,dependenciaId=AREA_1,versiones=[anterior])
+        paso('03','enviar',dependenciaId=AREA_1,versiones=[version])
     paso('08','aprobar_area',dependenciaId=AREA_1)
     paso('03','publicar',409)
     paso('03','consolidar')

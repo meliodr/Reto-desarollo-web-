@@ -19,6 +19,8 @@ const fila = {...base, filaExcel: 12, codigo: '1', actividad: 'Actividad'};
 const campos = cambios => revisarFilasExcel([{...fila, ...cambios}]).map(i => i.campo);
 assert.deepEqual(campos({meta: '0,3', meses: ['0.1', '0,2', ...Array(10).fill(null)]}), []);
 assert.deepEqual(campos({meta: '0.2', meses: ['0.1', '0.2', ...Array(10).fill(null)], regla: 'valor_final'}), []);
+assert.deepEqual(campos({meta: '0.2', meses: ['0.1', ...Array(11).fill(null)], regla: 'promedio'}), []);
+assert.deepEqual(campos({meta: '0.2', meses: ['0.1', ...Array(11).fill(null)], regla: 'reduccion'}), []);
 assert.ok(campos({meta: '0.2', meses: ['0.1', '0.2', ...Array(10).fill(null)]}).includes('programación'));
 assert.ok(campos({meses: Array(12).fill(null)}).includes('meses'));
 assert.deepEqual(campos({meta: '0', meses: ['0', ...Array(11).fill(null)]}), []);

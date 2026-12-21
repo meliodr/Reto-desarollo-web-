@@ -46,6 +46,7 @@ export function resumen(
     const meses = a.meses
       .slice(inicio, inicio + 3)
       .flatMap((v, i) => (v == null ? [] : [{ meta: Number(v), mes: inicio + i }]));
+    if (a.regla !== 'acumulativa' && a.regla !== 'valor_final') continue;
     const seleccion = a.regla === 'valor_final' ? meses.slice(-1) : meses;
     const meta = seleccion.reduce((t, m) => t + m.meta, 0);
     if (meta <= 0) continue;

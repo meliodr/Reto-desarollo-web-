@@ -31,7 +31,7 @@ def test_poa(api, base, tokens):
     api("05", borrador_path, 428, "DELETE")
     api("05", borrador_path, 204, "DELETE", etag=revision)
     api("05", borrador_path + "/programacion", 404)
-    for year in (2312, 2313, 2315):
+    for year in (2312, 2313, 2315, 2006):
         create = {"anio": year}
         if year != 2312:
             create["dependenciaId"] = AREA_1
@@ -201,6 +201,9 @@ def test_poa(api, base, tokens):
         if year==2315 and os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from involucrado_srs import comprobar as comprobar_involucrado
             comprobar_involucrado(api,path,activity_path.rsplit('/',1)[1],version)
+        if year == 2006 and os.environ.get('SISPLAN_CI_DESECHABLE') == '1':
+            from reprogramacion_srs import resolver_tras_cierre
+            resolver_tras_cierre(api, path, activity_path.rsplit('/',1)[1])
         if year==2313 and os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from reprogramacion_srs import aplicar
             aplicar(api,path,activity_path.rsplit('/',1)[1])

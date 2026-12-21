@@ -68,6 +68,21 @@ def run(base, tokens, comprobar_poa=False):
     from registro_pei_srs import comprobar as comprobar_registro
     comprobar_registro(api)
 
+    discardable, discard_tag = create("1970-01-01", "1973-12-31")
+    discard_path = f"/peis/{discardable['id']}"
+    api("04", discard_path, 428, "DELETE")
+    api("04", discard_path, 412, "DELETE", etag='"stale"')
+    api("07", discard_path, 403, "DELETE", etag=discard_tag)
+    api("04", f"{discard_path}/ejes", 201, "POST", {"nombre": "Dependencia que debe preservarse"})
+    _, dependent_headers = api("04", discard_path, 200)
+    api("04", discard_path, 409, "DELETE", etag=dependent_headers["ETag"])
+    assert api("04", discard_path, 200)[0]["id"] == discardable["id"]
+    clean_draft, clean_tag = create("1974-01-01", "1977-12-31")
+    clean_path = f"/peis/{clean_draft['id']}"
+    api("04", clean_path, 204, "DELETE", etag=clean_tag)
+    api("04", clean_path, 404)
+    print("RF-028 PEI: borrador vacío eliminado; dependencias, rol, ETag ausente u obsoleto rechazados.")
+
     historico, tag = create("1980-01-01", "1983-12-31")
     load(historico)
     raiz=f"/peis/{historico['id']}/ejes"
@@ -355,8 +370,8 @@ def run(base, tokens, comprobar_poa=False):
     assert api("07", path, 200)[0]["estado"] == "aprobado"
 
     concurrent = []
-    for _ in range(2):
-        candidate, tag = create("2174-01-01", "2177-12-31")
+    for inicio in ("2174-01-01", "2175-01-01"):
+        candidate, tag = create(inicio, f"{int(inicio[:4])+3}-12-31")
         load(candidate)
         concurrent.append(approve(candidate, tag))
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -375,6 +390,7 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     first, tag = approve(plan, tag)
     published_tag = transition(first, "publicar", "03", tag)
     assert api("07", path + "/poas", 200)[0] == []
+    assert any(p["versionId"] == plan["versionId"] for p in api("07", "/peis?oficiales=true", 200)[0])
     original, _ = api("04", "/poas", 201, "POST", {"anio": 2260, "peiId": plan["id"]})
     assert (original["peiVersionId"], original["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
@@ -389,6 +405,7 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     assert [status for status, _ in result] == [201, 409], result
     draft, official = api("07", revisions, 200)[0]
     assert draft["numero"] == 2 and official["versionId"] == plan["versionId"]
+    assert any(p["versionId"] == plan["versionId"] for p in api("07", "/peis?oficiales=true", 200)[0])
     current = f"/pei-versiones/{draft['versionId']}"
     draft, headers = api("07", current, 200)
     different_name = "PEI con programación posterior"
@@ -397,9 +414,14 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     assert (during_draft["peiVersionId"], during_draft["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
     current, tag = approve(revised, headers["ETag"])
+    pendientes = api("07", "/peis?oficiales=true", 200)[0]
+    assert [p['versionId'] for p in pendientes if p['id'] == plan['id']] == [plan['versionId']]
     revised_tag = transition(current, "publicar", "03", tag)
     assert transition(first, "publicar", "03", published_tag) == published_tag
     assert transition(current, "publicar", "03", revised_tag) == revised_tag
+    official_after_review = api("07", "/peis?oficiales=true", 200)[0]
+    assert any(p["versionId"] == revised["versionId"] for p in official_after_review)
+    assert not any(p["versionId"] == plan["versionId"] for p in official_after_review)
     after_publication, _ = api("04", "/poas", 201, "POST", {
         "anio": 2262, "peiId": plan["id"],
     })

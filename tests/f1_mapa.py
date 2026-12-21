@@ -104,7 +104,7 @@ def verify(api):
     assert objective["indicadores"] == [indicador]
     assert saved in objective["riesgos"] and {r["nivel"] for r in objective["riesgos"]} == {"bajo", "medio", "alto"}
 
-    other, _ = api("04", "/peis", 201, "POST", draft)
+    other, _ = api("04", "/peis", 201, "POST", dict(draft, fechaInicio="2214-01-01", fechaFin="2217-12-31"))
     api("04", f"{path}/mapa?versionId={other['versionId']}", 404)
     api("04", f"/peis/{other['id']}/ejes/{eje['id']}/versiones", 404)
     api("04", f"/peis/{other['id']}/ejes/{eje['id']}/objetivos/{objetivo['id']}", 404)

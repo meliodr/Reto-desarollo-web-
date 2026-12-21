@@ -116,6 +116,10 @@ app.Use(async (context, next) =>
     {
         await Results.Problem(statusCode: 403, title: "La operación excede los permisos del ámbito activo.").ExecuteAsync(context);
     }
+    catch (PostgresException error) when (error.ConstraintName == "pei_expediente_unico" && !context.Response.HasStarted)
+    {
+        await Results.Problem(statusCode: 409, detail: "Ya existe un PEI para esta vigencia. Continúa desde la lista de planes.").ExecuteAsync(context);
+    }
     catch (PostgresException error) when (error.ConstraintName == "unidad_vigente" && !context.Response.HasStarted)
     {
         await Results.Problem(statusCode: 422, title: "La unidad se desactivó. Selecciona una unidad vigente.").ExecuteAsync(context);
@@ -140,6 +144,7 @@ api.MapGestionInstitucional();
 api.MapAdministracionAcceso();
 api.MapGet("/bandeja", Bandeja.Listar);
 api.MapCalendario();
+api.MapVentanasFormulacion();
 var pei = api.MapGroup("").WithMetadata(new RequiereModulo(Pei: true));
 pei.MapEjes();
 pei.MapMapaEstrategico();
@@ -170,11 +175,30 @@ pei.MapGet("/peis/{id:guid}", async (Guid id, HttpResponse response, PeiReposito
     return Results.Ok(snapshot.Pei);
 });
 
-pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepository repository, CancellationToken cancellationToken) =>
+pei.MapDelete("/peis/{id:guid}", async (Guid id, HttpRequest request, PeiRepository repository, CancellationToken ct) =>
+{
+    var expected = request.Headers.IfMatch.ToString();
+    if (string.IsNullOrWhiteSpace(expected))
+        return Results.Problem(statusCode: 428, title: "Envía el ETag vigente del PEI en If-Match.");
+    var result = await repository.DeleteDraftAsync(id, expected, ct);
+    return result switch
+    {
+        PeiDeleteStatus.Deleted => Results.NoContent(),
+        PeiDeleteStatus.NotFound => Results.Problem(statusCode: 404, title: "No se encontró el PEI."),
+        PeiDeleteStatus.Stale => Results.Problem(statusCode: 412, title: "El PEI cambió. Carga su versión actual antes de eliminarlo."),
+        PeiDeleteStatus.Conflict => Results.Problem(statusCode: 409, title: "Solo se puede eliminar el borrador inicial vacío y sin dependencias."),
+        _ => throw new InvalidOperationException("Resultado de eliminación de PEI inesperado.")
+    };
+}).RequireAuthorization("EditarPei");
+
+pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepository repository, SesionInstitucional source, CancellationToken cancellationToken) =>
 {
     var (fields, error) = await ReadFieldsAsync(request, cancellationToken);
     if (error is not null)
         return error;
+
+    if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "pei", fields!.FechaInicio.Year, fields.FechaFin.Year, cancellationToken))
+        return Results.Problem(statusCode: 409, detail: "No hay una ventana de formulación PEI autorizada que cubra toda la vigencia.");
 
     var snapshot = await repository.CreateAsync(fields!, cancellationToken);
     response.Headers.ETag = snapshot.ETag;
@@ -182,7 +206,7 @@ pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepos
 }).RequireAuthorization("EditarPei");
 
 pei.MapPatch("/pei-versiones/{versionId:guid}", async (Guid versionId, HttpRequest request, HttpResponse response,
-    PeiRepository repository, CancellationToken cancellationToken) =>
+    PeiRepository repository, SesionInstitucional source, CancellationToken cancellationToken) =>
 {
     var expected = request.Headers.IfMatch.ToString();
     if (string.IsNullOrWhiteSpace(expected))
@@ -214,6 +238,10 @@ pei.MapPatch("/pei-versiones/{versionId:guid}", async (Guid versionId, HttpReque
         if (errors.Count > 0)
             return Results.ValidationProblem(errors, statusCode: 422);
     }
+
+    if ((fields!.FechaInicio != current.Pei.FechaInicio || fields.FechaFin != current.Pei.FechaFin) &&
+        !await VentanasFormulacion.AutorizadaAsync(source.Conexion, "pei", fields.FechaInicio.Year, fields.FechaFin.Year, cancellationToken))
+        return Results.Problem(statusCode: 409, title: "La nueva vigencia no está autorizada por Planificación.");
 
     PeiSnapshot? saved;
     try

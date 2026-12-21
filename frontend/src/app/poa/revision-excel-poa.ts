@@ -62,7 +62,7 @@ interface Revision {
   </select>
 </label>
 <label>Meta anual <input inputmode="decimal" [(ngModel)]="f.meta" (ngModelChange)="invalidarComprobacion()" /></label>
-<label>Regla <select [(ngModel)]="f.regla" (ngModelChange)="invalidarComprobacion()"><option value="">Seleccionar regla</option><option value="acumulativa">Suma de aportes</option><option value="valor_final">Último valor</option></select></label>
+<label>Regla <select [(ngModel)]="f.regla" (ngModelChange)="invalidarComprobacion()"><option value="">Seleccionar regla</option><option value="acumulativa">Aportes acumulativos</option><option value="valor_final">Valor final al corte</option><option value="reduccion">Reducción · fórmula pendiente</option><option value="maximo">Máximo · fórmula pendiente</option><option value="promedio">Promedio · fórmula pendiente</option></select></label>
 <div class="meses">@for(m of nombresMes;track m;let n=$index){<label>{{m}} <input inputmode="decimal" [(ngModel)]="f.meses[n]" (ngModelChange)="invalidarComprobacion()" /></label>}</div>
 <p>Cargo en origen: {{f.responsable}}</p><label>Cuenta responsable <select [(ngModel)]="f.cuenta"><option [ngValue]="null">Seleccionar responsable</option>@for(r of responsablesArea();track r){<option [ngValue]="r">{{etiqueta(r)}}</option>}</select></label>
 @for(v of f.vinculos; track $index) {

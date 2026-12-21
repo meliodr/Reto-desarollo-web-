@@ -49,7 +49,9 @@ internal static partial class PoaReprogramaciones
                   AND @destino BETWEEN date_trunc('month',(f->>'fecha_inicio')::date)::date AND (f->>'fecha_fin')::date
                   AND b.poa_id=@id AND b.periodo=@origen AND b.actividad_id=@act AND b.disponible>=@cantidad
                   AND a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto')
-                  AND sisplan.ventana_abierta(@origen,true) AND NOT EXISTS(SELECT FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo=date_trunc('quarter',@destino::date)::date)
+                  AND sisplan.ventana_abierta(@origen,true)
+                  AND NOT EXISTS(SELECT FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo IN
+                      (date_trunc('quarter',@origen::date)::date, date_trunc('quarter',@destino::date)::date))
                 ON CONFLICT DO NOTHING RETURNING id
                 """,s.Conexion,tx);
             cmd.Parameters.AddWithValue("id",id);cmd.Parameters.AddWithValue("act",input.ActividadId);cmd.Parameters.AddWithValue("origen",input.Origen);cmd.Parameters.AddWithValue("destino",input.Destino);cmd.Parameters.AddWithValue("cantidad",decimal.Round(input.Cantidad,4));cmd.Parameters.AddWithValue("motivo",input.Motivo.Trim());

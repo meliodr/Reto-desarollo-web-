@@ -90,7 +90,7 @@ def probar_carga(base, tokens, catalogo):
             assert indicador["nombre"] == original["indicador"]
             assert not indicador["listoParaMedir"]
             assert all(indicador[k] is None for k in ("unidad", "meta", "frecuencia", "formula", "lineaBase"))
-    manual, _ = call(base, "/peis", 201, "POST", dict(draft, nombre="Estructura manual PEI"), analista)
+    manual, _ = call(base, "/peis", 201, "POST", dict(draft, nombre="Estructura manual PEI", fechaInicio="2275-01-01", fechaFin="2279-12-31"), analista)
     manual_path = f"/peis/{manual['id']}"
     call(base, manual_path + "/ejes", 201, "POST", {"nombre": "Eje manual de prueba"}, analista)
     call(base, manual_path + "/catalogo-digemaps", 409, "POST", {}, analista)

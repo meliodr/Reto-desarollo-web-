@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { Session } from '../auth/session';
 
 interface Persona {
@@ -29,11 +29,15 @@ interface Persona {
           <input type="search" [value]="busqueda()" (input)="busqueda.set($event.target.value)" />
         </label>
         <ul>
-          @for (p of visibles(); track p.emisor + ':' + p.sujeto) {
+          @for (p of visibles(); track clave(p)) {
             <li>
               <strong>{{ p.nombre }}{{ p.activo ? '' : ' · Inactivo' }}</strong>
               <span>{{ p.cargo }} · {{ p.dependencia }}{{ p.encargado ? ' · Encargado' : '' }}</span>
               <small>Centro de costo {{ p.centroCosto ?? '—' }} · Nivel {{ p.nivel ?? '—' }}</small>
+              @if (indices().get(clave(p)); as indice) {
+                <button type="button" class="button button-secondary" [attr.aria-label]="'Gestionar acceso de ' + p.nombre"
+                  (click)="gestionar.emit(indice)">Gestionar acceso</button>
+              }
             </li>
           } @empty {
             <li>No hay personas que coincidan con la consulta.</li>
@@ -55,6 +59,12 @@ interface Persona {
 export class Directorio {
   private readonly http = inject(HttpClient);
   private readonly session = inject(Session);
+  readonly cuentas = input<Pick<Persona, 'emisor' | 'sujeto'>[]>([]);
+  readonly gestionar = output<string>();
+  readonly indices = computed(() => new Map(this.cuentas().map((p, i) => [this.clave(p), String(i)])));
+  clave(p: Pick<Persona, 'emisor' | 'sujeto'>) {
+    return JSON.stringify([p.emisor, p.sujeto]);
+  }
   readonly personas = signal<Persona[] | null>(null);
   readonly abierto = signal(false);
   readonly error = signal(false);

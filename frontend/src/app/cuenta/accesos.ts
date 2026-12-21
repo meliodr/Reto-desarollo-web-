@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntil } from 'rxjs';
 import { Session } from '../auth/session';
@@ -127,6 +127,13 @@ export class Accesos {
       }
       this.cargarSolicitudes();
     });
+  }
+
+  private readonly cuenta = viewChild<ElementRef<HTMLSelectElement>>('cuenta');
+
+  desdeDirectorio(indice: string) {
+    this.elegir(indice);
+    this.cuenta()?.nativeElement.focus();
   }
 
   elegir(indice: string) {

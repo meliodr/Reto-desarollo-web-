@@ -21,4 +21,9 @@ def comprobar(api, otra_institucion):
     assert leer()['aprobado'] and leer()['feriados'] == propuesta['feriados']
     api('01', accion, 409, 'POST', {})
     assert all(c['id'] != alta['id'] for c in api('10', ruta, 200, institution=otra_institucion)[0])
-    print('RF-042: apertura con feriado, cierre natural, aprobación separada y aislamiento verificados.')
+    eventos = api('04', '/calendario/eventos?desde=2026-03-01&hasta=2026-03-31', 200)[0]
+    assert next(e for e in eventos if e['id'] == 'eva-' + alta['id'])['inicio'] == '2026-03-02'
+    fase = next(e for e in eventos if e['id'] == 'fas-' + alta['id'])
+    assert (fase['inicio'], fase['fin']) == ('2026-03-22', '2026-03-31')
+    assert any(e['id'].startswith('fer-' + alta['id'] + '-') and e['inicio'] == '2026-03-16' for e in eventos)
+    print('RF-042: apertura con feriado, fases y cierre natural, aprobación separada y aislamiento verificados.')

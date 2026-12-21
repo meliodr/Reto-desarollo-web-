@@ -49,13 +49,13 @@ def main():
     draft = {
         "nombre": f"PEI de prueba {uuid.uuid4().hex[:8]}",
         "tipo": "ordinario",
-        "fechaInicio": "2026-01-01",
-        "fechaFin": "2029-12-31",
+        "fechaInicio": "2054-01-01",
+        "fechaFin": "2057-12-31",
         "mision": "Misión de demostración.",
         "vision": "Visión de demostración.",
         "valores": "Transparencia y responsabilidad.",
     }
-    error, _ = request(base, "/peis", 422, "POST", dict(draft, fechaFin="2027-12-31"))
+    error, _ = request(base, "/peis", 422, "POST", dict(draft, fechaFin="2055-12-31"))
     assert error["errors"]
     basic = dict(draft, mision="", vision="", valores="")
     created, headers = request(base, "/peis", 201, "POST", basic)

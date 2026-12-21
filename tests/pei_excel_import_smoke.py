@@ -42,7 +42,7 @@ def call(path,status,method='GET',payload=None,extra=None):
  with r:
   data=r.read();assert r.status==status,(path,r.status,status,data[:500])
   return (json.loads(data) if data else None),r.headers
-pei,_=call('/peis',201,'POST',{'nombre':'PEI DIGEMAPS '+uuid.uuid4().hex[:8],'tipo':'ordinario','fechaInicio':'2026-01-01','fechaFin':'2029-12-31','mision':'','vision':'','valores':''})
+pei,_=call('/peis',201,'POST',{'nombre':'PEI DIGEMAPS '+uuid.uuid4().hex[:8],'tipo':'ordinario','fechaInicio':'2035-01-01','fechaFin':'2038-12-31','mision':'','vision':'','valores':''})
 path=f"/peis/{pei['id']}/excel"
 archivo = os.environ.get('SISPLAN_MATRIZ_PEI')
 blob = Path(archivo).read_bytes() if archivo else matriz_catalogo()

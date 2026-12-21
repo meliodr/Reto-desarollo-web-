@@ -43,6 +43,18 @@ def programar(page, directory):
         assert rect and rect["x"] >= 0 and rect["x"] + rect["width"] <= 391
     page.get_by_role("link", name="Programar este POA", exact=True).click()
     expect(page.get_by_role("heading", name="POA 2316", exact=True)).to_be_visible()
+    with etapa_chromium('cancelar y confirmar la eliminación de un producto sin dependencias'):
+        page.get_by_label("Nombre del producto").fill("Producto temporal")
+        page.get_by_role("button", name="Agregar producto", exact=True).click()
+        eliminar = page.get_by_role("button", name="Eliminar producto Producto temporal", exact=True)
+        page.once('dialog', lambda dialog: dialog.dismiss())
+        eliminar.click()
+        expect(eliminar).to_be_visible()
+        page.once('dialog', lambda dialog: dialog.accept())
+        with page.expect_response(lambda r: '/productos/' in r.url and r.request.method == 'DELETE') as baja:
+            eliminar.click()
+        assert baja.value.status == 204 and baja.value.request.headers.get('if-match')
+        expect(eliminar).to_have_count(0)
     page.get_by_label("Nombre del producto").fill("Capacitación operativa")
     page.get_by_label("Descripción del producto").fill("Formación del equipo en los procesos operativos")
     page.get_by_label("Responsable principal", exact=True).select_option(index=1)
@@ -76,6 +88,16 @@ def programar(page, directory):
     captura(page, directory, "f2-programacion-390.png")
     if os.environ.get('SISPLAN_CI_INTERNA')=='1':
         page.goto(WEB+'/poas')
+        with etapa_chromium('contrastar declaraciones y actividades pendientes en el cierre de 2001'):
+            page.get_by_role('link',name='2001',exact=True).click()
+            page.get_by_role('link',name='Consultar avances, evidencias y cierres').click()
+            page.locator('summary').filter(has_text='resultado al cierre').first.click()
+            resumen = page.get_by_role('region',name='Cobertura al cierre')
+            expect(resumen).to_contain_text('Pendientes de revisión: 1 · Sin reporte: 0')
+            expect(resumen).to_contain_text('Declaraciones pendientes: 2')
+            expect(page.get_by_text('Pendiente: 0.25 unidad',exact=False)).to_have_count(2)
+            expect(page.get_by_text('Verificado: 0.5 unidad (50 %)',exact=True)).to_be_visible()
+            page.goto(WEB+'/poas')
         with etapa_chromium('abrir la programación histórica de 2002'):
             page.get_by_role('link',name='2002',exact=True).click()
         with etapa_chromium('abrir la ejecución desde la programación histórica'):
@@ -94,7 +116,10 @@ def programar(page, directory):
                 paneles=page.locator('app-poa-correcciones summary')
                 expect(paneles).to_have_count(2)
                 for panel in paneles.all(): panel.click()
-                expect(page.locator('app-poa-correcciones li').filter(has_text='Acta firmada 17')).to_be_visible()
+                actos = page.locator('app-poa-correcciones li').filter(has_text='referencia = Acta firmada 17')
+                expect(actos).to_have_count(5)
+                expect(actos.last).to_be_visible()
+                expect(page.get_by_text('Original: acta · Primera', exact=True)).to_be_visible()
             with etapa_chromium(f'leer el corte original a {ancho} px'):
                 corte=page.locator('details').filter(has=page.locator('summary').filter(has_text='resultado al cierre')).first
                 corte.locator('summary').click()

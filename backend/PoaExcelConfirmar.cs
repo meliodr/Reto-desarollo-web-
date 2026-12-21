@@ -15,6 +15,8 @@ internal static partial class PoaProgramacionEndpoints
         await using var tx=await source.Conexion.BeginTransactionAsync(ct);
         var (plan,error)=await LockedPlanAsync(id,request,source.Conexion,tx,ct);if(error is not null)return error;
         if(!Editable(plan!.Estado)||plan.DependenciaId is null)return Conflict("El POA debe estar en formulación y tener dependencia.");
+        if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "poa", plan.Anio, plan.Anio, ct, tx))
+            return Conflict("No hay una ventana de formulación POA autorizada para este año.");
         await using var cmd=new NpgsqlCommand("SELECT revision_excel::text,confirmada_en IS NOT NULL,p.pei_version_id,i.dependencia_id,d.nombre FROM sisplan.poa_importacion i JOIN sisplan.poa p ON p.id=i.poa_id JOIN sisplan.dependencia d ON d.id=i.dependencia_id WHERE i.id=@carga AND i.poa_id=@id",source.Conexion,tx);
         cmd.Parameters.AddWithValue("carga",importacion);cmd.Parameters.AddWithValue("id",id);
         MatrizPoaExcel.Revision original; Guid? version; Guid area; string nombreArea;
@@ -51,7 +53,10 @@ internal static partial class PoaProgramacionEndpoints
             if(Name(f.Actividad) is not string act)return Err("actividad","Especifica la actividad, sin inventarla a partir del producto.");
             if(f.Meta is null||f.Meta.Length>17||!Quantity().IsMatch(f.Meta)||f.Meses is not {Length:12} meses||meses.Any(v=>v!=null&&(v.Length>17||!Quantity().IsMatch(v))))return Err("metas","Indica una meta válida y doce meses, usando vacío para ausencia.");
             var meta=decimal.Parse(f.Meta,CultureInfo.InvariantCulture);var montos=meses.Where(v=>v!=null).Select(v=>decimal.Parse(v!,CultureInfo.InvariantCulture)).ToArray();
-            if(f.Regla is not ("acumulativa" or "valor_final")||montos.Length==0||(f.Regla=="acumulativa"?montos.Sum():montos[^1])!=meta)return Err("programación","La meta anual debe coincidir con la suma de aportes o con el último valor según la regla revisada.");
+            if(!CumplimientoPoa.ReglaValida(f.Regla)||montos.Length==0 ||
+                (CumplimientoPoa.TieneFormulaValidada(f.Regla) &&
+                 (f.Regla=="acumulativa"?montos.Sum():montos[^1])!=meta))
+                return Err("programación","La meta debe coincidir con la suma o el valor final solo cuando la regla tiene fórmula validada.");
             if(f.Inicio is not DateOnly inicio||f.Fin is not DateOnly fin||inicio<plan.Inicio||fin>plan.Fin||fin<inicio)return Err("fechas","Indica un intervalo dentro del año del POA.");
             if (meses.Where((valor, i) => valor is not null && (i + 1 < inicio.Month || i + 1 > fin.Month)).Any())
                 return Err("meses", "Deja en blanco los meses fuera del intervalo de la actividad.");

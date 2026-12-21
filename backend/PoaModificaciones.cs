@@ -118,7 +118,7 @@ internal static partial class PoaProgramacionEndpoints
             if (!await reader.ReadAsync(ct)) return Conflict("Solo quien la presentó puede actualizar una solicitud en trámite.");
             product = reader.GetGuid(0); window = reader.GetFieldValue<DateOnly>(1);
         }
-        var (proposal, error) = await ValidateModificationAsync(plan, product, window, input.Actividades, false, source.Conexion, tx, ct);
+        var (proposal, error) = await ValidateModificationAsync(plan, product, window, input.Actividades, true, source.Conexion, tx, ct);
         if (error is not null) return error;
         command.CommandText = """
             UPDATE sisplan.poa_modificacion SET estado='presentada', version_base=@base, actividades=@actividades::jsonb,
@@ -294,8 +294,8 @@ internal static partial class PoaProgramacionEndpoints
         return Results.Ok(new { id = modificacion, estado = "aplicada", versionProducto = created, versionPoa = official });
     }
 
-    // Valida la propuesta contra la versión oficial vigente del producto y su ejecución (decisión del equipo:
-    // solo actividades y solo meses desde la ventana, sin tocar ejecución reconocida ni trimestres cerrados).
+    // Valida contra la versión oficial vigente y su ejecución.
+    // Una solicitud oportuna se aplica en una nueva versión sin reescribir los cierres originales.
     private static async Task<(Proposal?, IResult?)> ValidateModificationAsync(Plan plan, Guid product, DateOnly window,
         ModifiedActivity[]? activities, bool checkWindow, NpgsqlConnection connection, NpgsqlTransaction tx, CancellationToken ct)
     {
@@ -362,7 +362,7 @@ internal static partial class PoaProgramacionEndpoints
         }
         if (checkWindow && !open)
             return (null, Conflict("La ventana de solicitudes de ese trimestre no está abierta."));
-        if (closed)
+        if (checkWindow && closed)
             return (null, Conflict("El trimestre de la ventana ya está cerrado."));
         if (foreign.Count > 0)
             return (null, Conflict("Un identificador de actividad ya pertenece a otro producto."));
@@ -388,12 +388,13 @@ internal static partial class PoaProgramacionEndpoints
             var existing = current.GetValueOrDefault(activity.Id);
             if (existing is not null && rule != existing.Regla)
                 return (null, FieldError("regla", $"La regla de acumulación de «{name}» no cambia en una modificación."));
-            if (rule is not ("acumulativa" or "valor_final"))
-                return (null, FieldError("regla", "Elige la regla acumulativa o de valor final."));
+            if (!CumplimientoPoa.ReglaValida(rule))
+                return (null, FieldError("regla", "Elige una regla de cálculo disponible."));
             var programmed = values.OfType<decimal>().ToArray();
             var meta = decimal.Parse(activity.Meta, CultureInfo.InvariantCulture);
-            if (programmed.Length == 0 || (rule == "valor_final" ? values.Last(v => v is not null)!.Value : programmed.Sum()) != meta)
-                return (null, FieldError("meses", $"La meta de «{name}» debe coincidir con la suma de aportes o el último valor, según su regla."));
+            if (programmed.Length == 0 || (CumplimientoPoa.TieneFormulaValidada(rule) &&
+                (rule == "valor_final" ? values.Last(v => v is not null)!.Value : programmed.Sum()) != meta))
+                return (null, FieldError("meses", $"La meta de «{name}» debe coincidir con la regla validada."));
             for (var month = 1; month <= 12; month++)
             {
                 var before = existing?.Meses.ElementAtOrDefault(month - 1);

@@ -63,6 +63,8 @@ def comprobar(api):
               justificacion='Se reemplaza la encuesta por una base de conocimiento')
     b1_base, b2_base = base[b1][1], base[b2][1]
 
+    from ventanas import fuera_de_ventana
+    fuera_de_ventana(api, mods, m1, m1['ventana'])
     # RF-029: autoridad, ventana, meses pasados, ejecución reconocida, exclusión con ejecución y propuesta sin cambios.
     api('07', mods, 403, 'POST', m1)
     api('05', mods, 422, 'POST', dict(m1, justificacion=' '))
@@ -91,6 +93,10 @@ def comprobar(api):
     assert any(t['id'] == primera['id'] and t['accion'] == 'Corregir modificación observada' for t in api('05', '/bandeja', 200)[0])
     m1['justificacion'] = 'La base de conocimiento cubrirá las preguntas frecuentes de primer nivel'
     api('07', mods + '/' + primera['id'], 403, 'PUT', m1)
+    from ventanas import ventana_solicitudes
+    ventana_solicitudes(m1['ventana'], False)
+    api('05', mods + '/' + primera['id'], 409, 'PUT', m1)
+    ventana_solicitudes(m1['ventana'], True)
     api('05', mods + '/' + primera['id'], 200, 'PUT', m1)
     assert any(t['id'] == primera['id'] and t['accion'] == 'Revisar modificación de producto' for t in api('06', '/bandeja', 200)[0])
     api('05', decision, 403, 'POST', {'accion': 'remitir'})
@@ -104,7 +110,9 @@ def comprobar(api):
                                                     justificacion='Se suma un servicio a la migración de junio'))
     api('06', mods + '/' + segunda['id'] + '/decision', 200, 'POST', {'accion': 'remitir'})
     aplicada_a, _ = api('03', mods + '/' + segunda['id'] + '/decision', 200, 'POST', {'accion': 'aplicar', 'motivo': 'Conforme'})
+    ventana_solicitudes(m1['ventana'], False)
     aplicada_b, _ = api('03', decision, 200, 'POST', {'accion': 'aplicar'})
+    ventana_solicitudes(m1['ventana'], True)
     api('03', decision, 409, 'POST', {'accion': 'aplicar'})
     assert aplicada_a['versionPoa'] != aplicada_b['versionPoa']
 

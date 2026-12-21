@@ -116,7 +116,7 @@ python3 tests/f0_smoke.py --tokens "$tokens" --modo ambos
 sql sisplan < tests/directorio_acceso.sql
 python3 tests/acceso_aprobacion_srs.py "$tokens"
 python3 tests/instituciones_srs.py "$tokens"
-python3 tests/instituciones_interfaz.py
+python3 tests/instituciones_interfaz.py "$tokens"
 capturas="${RUNNER_TEMP:-$temporal}/sisplan-f0-capturas"
 python3 tests/f0_interfaz.py --modo ambos --capturas "$capturas"
 sql sisplan -c "UPDATE sisplan.institucion SET poa_habilitado=false WHERE id='00000000-0000-4000-8000-000000000001'"

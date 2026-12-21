@@ -12,6 +12,8 @@ export class PeiList {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly query = signal('');
+  readonly deleting = signal<string | null>(null);
+  readonly deleteError = signal('');
   readonly type = signal('todos');
   readonly state = signal<PeiState | 'todos'>('todos');
   readonly officialOnly = computed(() => this.state() === 'publicado');
@@ -52,6 +54,31 @@ export class PeiList {
   }
   load() {
     this.retry.update((value) => value + 1);
+  }
+  deleteDraft(pei: Pei) {
+    if (this.deleting() || !window.confirm(`¿Eliminar el borrador vacío «${pei.nombre}»? Esta acción no se puede deshacer.`)) return;
+    this.deleting.set(pei.id);
+    this.deleteError.set('');
+    this.api.get(pei.id).subscribe({
+      next: ({ etag }) => {
+        if (!etag) {
+          this.deleting.set(null);
+          this.deleteError.set('No se obtuvo la revisión vigente. Vuelve a consultar el listado.');
+          return;
+        }
+        this.api.deleteDraft(pei.id, etag).subscribe({
+          next: () => { this.deleting.set(null); this.load(); },
+          error: (error) => {
+            this.deleting.set(null);
+            this.deleteError.set(error.error?.title ?? 'No se pudo eliminar el borrador. Consulta el estado actual.');
+          },
+        });
+      },
+      error: () => {
+        this.deleting.set(null);
+        this.deleteError.set('No pudimos consultar la revisión actual del borrador.');
+      },
+    });
   }
   planRoute(pei: Pei) {
     const path = ['/peis', pei.id];

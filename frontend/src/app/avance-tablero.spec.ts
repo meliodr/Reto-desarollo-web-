@@ -16,7 +16,7 @@ it('no suma unidades: distingue meta cero, avance pendiente, verificado y valor 
     evidencias: [{ estado: 'validada' }],
   };
   const r = resumen(
-    [actividad, { ...actividad, id: 'b', meses: ['0'] }, { ...actividad, id: 'c' }],
+    [actividad, { ...actividad, id: 'b', meses: ['0'] }, { ...actividad, id: 'c' }, { ...actividad, id: 'd', regla: 'promedio', meses: ['20'] }],
     [
       avance,
       { ...avance, periodo: '2026-01-01', valor: 100 },

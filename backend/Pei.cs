@@ -39,6 +39,7 @@ internal sealed record PeiVersionDto(Guid VersionId, int Numero, long Revision, 
 
 internal enum PeiRevisionStatus { Saved, NotFound, Stale, NotPublished, OutsideTerm }
 internal sealed record PeiRevisionResult(PeiRevisionStatus Status, PeiSnapshot? Snapshot = null);
+internal enum PeiDeleteStatus { Deleted, NotFound, Stale, Conflict }
 
 internal sealed record PeiSnapshot(PeiDto Pei, long Revision)
 {

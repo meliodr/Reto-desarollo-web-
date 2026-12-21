@@ -41,6 +41,7 @@ internal static class PoaContinuidad
             WHERE p.id=@id AND p.anio=@anio AND p.anio<9999 AND v.producto_id=@producto
               AND ov.numero=(SELECT max(numero) FROM sisplan.poa_version_oficial WHERE poa_id=p.id)
               AND sisplan.ventana_abierta(@periodo,true)
+              AND NOT EXISTS(SELECT FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo=@periodo)
               AND EXISTS(SELECT FROM jsonb_array_elements(v.contenido->'actividades') a WHERE a->>'responsable_emisor'=current_setting('sisplan.emisor') AND a->>'responsable_sujeto'=current_setting('sisplan.sujeto'))
             ON CONFLICT DO NOTHING RETURNING id
             """);

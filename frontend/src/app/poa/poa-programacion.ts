@@ -304,6 +304,17 @@ export class PoaProgramacion {
       && detail.productos.length === 0 && !this.hasPendingChanges();
   }
 
+  eliminarElemento(tipo: 'productos' | 'actividades', id: string, nombre: string) {
+    if (this.busy() || !this.editable()) return;
+    if (this.hasPendingChanges()) {
+      this.error.set('Guarda o descarta los cambios antes de eliminar.');
+      return;
+    }
+    if (window.confirm(`¿Eliminar «${nombre}» del borrador?`)) {
+      this.write(this.http.delete(`${this.url()}/${tipo}/${id}`, this.headers()), 'Elemento eliminado.');
+    }
+  }
+
   eliminarBorrador() {
     if (this.busy() || !this.puedeEliminar() || !window.confirm('¿Eliminar este borrador del POA?')) return;
     this.busy.set(true);
@@ -533,7 +544,7 @@ export class PoaProgramacion {
   }
 
   private emptyActivity() {
-    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: 'acumulativa', inicio: '', fin: '', indicadorOperativo: null as string | null, medioVerificacion: null as string | null, tareas: null as string | null, meses: Array<string | null>(12).fill(null), responsableKey: '' };
+    return { id: '', productoId: '', nombre: '', meta: '', unidad: '', regla: '', inicio: '', fin: '', indicadorOperativo: null as string | null, medioVerificacion: null as string | null, tareas: null as string | null, meses: Array<string | null>(12).fill(null), responsableKey: '' };
   }
 
   private write(request: Observable<unknown>, message: string, done?: () => void, failed?: (e: HttpErrorResponse) => void) {

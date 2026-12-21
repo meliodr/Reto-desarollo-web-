@@ -34,14 +34,8 @@ internal static partial class PoaProgramacionEndpoints
                 """;
             return await cmd.ExecuteNonQueryAsync(ct)==versions.Length ? null : Conflict("La selección incluye una versión que no está disponible para la dependencia de esta composición.");
         }
-        if (action=="aprobar_area" || action is "devolver" or "rechazar") {
-            cmd.CommandText="UPDATE sisplan.poa_composicion_area SET estado=@estado, decision=@reason, revision=revision+1 WHERE poa_id=@id AND estado=@previo AND (@selectedArea IS NULL OR dependencia_id=@selectedArea)";
-            cmd.Parameters.AddWithValue("estado",action switch {"aprobar_area"=>"aprobada","rechazar"=>"rechazada",_=>"observada"});
-            cmd.Parameters.AddWithValue("previo",plan.Estado=="en_revision" ? "pendiente":"aprobada");
-            cmd.Parameters.AddWithValue("reason",NpgsqlDbType.Text,(object?)reason ?? DBNull.Value);
-            return await cmd.ExecuteNonQueryAsync(ct)>0 ? null : Conflict("No hay una composición vigente para esta decisión.");
-        }
-        if (action is "consolidar" or "aprobar" or "publicar") {
+        if (action is "aprobar_area" or "consolidar" or "aprobar" or "publicar") {
+            cmd.Parameters.AddWithValue("estadoRequerido", action == "aprobar_area" ? "pendiente" : "aprobada");
             cmd.CommandText = """
                 SELECT EXISTS(SELECT FROM sisplan.poa_composicion_area WHERE poa_id=@id AND estado='aprobada')
                        AND NOT EXISTS (SELECT FROM sisplan.poa_composicion_area WHERE poa_id=@id AND estado='pendiente'),
@@ -50,7 +44,7 @@ internal static partial class PoaProgramacionEndpoints
                          JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
                          JOIN sisplan.poa_producto_version v ON v.id=cp.version_id
                          LEFT JOIN sisplan.poa_producto_flujo f ON f.producto_id=v.producto_id AND f.poa_id=v.poa_id
-                         WHERE c.poa_id=@id AND c.estado='aprobada'
+                         WHERE c.poa_id=@id AND c.estado=@estadoRequerido AND (@selectedArea IS NULL OR c.dependencia_id=@selectedArea)
                            AND (f.estado IS DISTINCT FROM 'aprobado_tecnico' OR EXISTS (
                              SELECT FROM sisplan.poa_producto_version nueva
                              WHERE nueva.producto_id=v.producto_id AND nueva.numero > v.numero
@@ -59,8 +53,15 @@ internal static partial class PoaProgramacionEndpoints
                 """;
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             await reader.ReadAsync(ct);
-            if (!reader.GetBoolean(0)) return Conflict("Se requiere al menos un área aprobada y ninguna decisión pendiente.");
+            if (action != "aprobar_area" && !reader.GetBoolean(0)) return Conflict("Se requiere al menos un área aprobada y ninguna decisión pendiente.");
             if (reader.GetBoolean(1)) return Conflict("Cambió una versión seleccionada. Presenta la composición revisada a la Máxima Autoridad.");
+        }
+        if (action=="aprobar_area" || action is "devolver" or "rechazar") {
+            cmd.CommandText="UPDATE sisplan.poa_composicion_area SET estado=@estado, decision=@reason, revision=revision+1 WHERE poa_id=@id AND estado=@previo AND (@selectedArea IS NULL OR dependencia_id=@selectedArea)";
+            cmd.Parameters.AddWithValue("estado",action switch {"aprobar_area"=>"aprobada","rechazar"=>"rechazada",_=>"observada"});
+            cmd.Parameters.AddWithValue("previo",plan.Estado=="en_revision" ? "pendiente":"aprobada");
+            cmd.Parameters.AddWithValue("reason",NpgsqlDbType.Text,(object?)reason ?? DBNull.Value);
+            return await cmd.ExecuteNonQueryAsync(ct)>0 ? null : Conflict("No hay una composición vigente para esta decisión.");
         }
         if(action=="publicar") {
             cmd.CommandText="""

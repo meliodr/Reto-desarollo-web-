@@ -88,4 +88,9 @@ export class PeiApi {
       })
       .pipe(map((response) => ({ data: response.body!, etag: response.headers.get('ETag') })));
   }
+  deleteDraft(id: string, etag: string) {
+    return this.http.delete<void>(`/api/v1/peis/${encodeURIComponent(id)}`, {
+      headers: new HttpHeaders({ 'If-Match': etag }),
+    });
+  }
 }

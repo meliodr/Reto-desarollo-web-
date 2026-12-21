@@ -93,6 +93,9 @@ describe('Gestión institucional', () => {
       hasta: null,
     });
     peticion.flush({ id: 'b', revision: 1 });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Sede B');
+    expect(fixture.nativeElement.querySelector('[name=institucion]')).toBeNull();
     http.expectOne(registro).flush({ ...datos, disponibles: [] });
     http
       .expectOne('/api/v1/sesion')

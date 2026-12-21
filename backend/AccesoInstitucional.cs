@@ -54,6 +54,9 @@ internal sealed record AccesoInstitucional(string Url, string Realm, string Clie
             .AddPolicy("ConsultarSolicitudesAcceso", policy => Roles(policy, "AdministradorInstitucional", "SuperAdministrador"))
             .AddPolicy("AprobarAccesos", policy => Roles(policy, "SuperAdministrador"))
             .AddPolicy("EditarPei", policy => Roles(policy, "AnalistaPlanificacion", "Planificador"))
+            .AddPolicy("ProponerVentana", policy => Roles(policy, "AnalistaPlanificacion", "DirectorPlanificacion"))
+            .AddPolicy("ComentarVentana", policy => Roles(policy, "AdministradorInstitucional"))
+            .AddPolicy("AutorizarVentana", policy => Roles(policy, "DirectorPlanificacion"))
             .AddPolicy("FormularPoa", policy => Roles(policy, "AnalistaPlanificacion", "Planificador", "DirectorPlanificacion", "ResponsableArea"))
             .AddPolicy("TransitarPoa", policy => Roles(policy, "AnalistaPlanificacion", "Planificador", "DirectorPlanificacion",
                 "ResponsableArea", "DirectorArea", "MaximaAutoridad"))

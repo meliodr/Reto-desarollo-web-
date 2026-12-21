@@ -30,6 +30,8 @@ def comprobar(api, ctx):
     api('05', descartes, 409, 'POST', dict(solicitud, ventana=f'{ANIO}-07-01'))
     api('05', descartes, 404, 'POST', dict(solicitud, productoId=str(uuid4())))
 
+    from ventanas import fuera_de_ventana
+    fuera_de_ventana(api, descartes, solicitud, solicitud['ventana'])
     # RF-032: no coexiste con otra solicitud de cambio del mismo producto.
     mods = path + '/modificaciones'
     vigente_b1 = next(a for a in api('05', mods, 200)[0] if a['estado'] == 'aplicada' and a['productoId'] == B)['actividades'][0]

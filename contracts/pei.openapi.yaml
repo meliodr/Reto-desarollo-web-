@@ -84,6 +84,58 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/EventoAuditoria' }
+  /ventanas-formulacion:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar ventanas de formulación por institución
+      responses:
+        '200': { description: Propuestas y períodos autorizados }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+    post:
+      summary: Proponer una ventana anual o plurianual de POA o PEI
+      description: Solo Analista o Director de Planificación pueden proponer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, anioInicio, anioFin]
+              properties:
+                tipo: { enum: [poa, pei] }
+                anioInicio: { type: integer, minimum: 1, maximum: 9999 }
+                anioFin: { type: integer, minimum: 1, maximum: 9999 }
+      responses:
+        '201': { description: Propuesta registrada }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /ventanas-formulacion/{id}/comentario:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Registrar comentario consultivo del Administrador Institucional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [comentario], properties: { comentario: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        '200': { description: Comentario registrado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: Propuesta inexistente o ya autorizada }
+  /ventanas-formulacion/{id}/autorizar:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Autorizar una propuesta como Director de Planificación
+      responses:
+        '200': { description: Período autorizado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: La propuesta se resolvió o se solapa con ventana autorizada }
   /peis:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -110,6 +162,7 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '201': { $ref: '#/components/responses/PeiCreado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '409': { description: Vigencia no autorizada o con expediente existente }
         '415': { description: Se requiere application/json }
         '422': { $ref: '#/components/responses/Validacion' }
   /peis/{id}:
@@ -127,6 +180,19 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '200': { $ref: '#/components/responses/Pei' }
         '404': { description: PEI no encontrado }
+    delete:
+      summary: Eliminar el borrador inicial vacío y sin dependencias (RF-028)
+      description: Requiere el ETag vigente de la versión inicial. Solo Planificador o Analista de Planificación; las referencias existentes impiden el borrado.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Borrador eliminado }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: PEI fuera del ámbito o inexistente }
+        '409': { description: 'Borrador revisado, distinto del inicial o con dependencias asociadas' }
+        '412': { $ref: '#/components/responses/VersionObsoleta' }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
   /peis/{peiId}/versiones:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -822,6 +888,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/PoaV2' } }
     post:
       summary: Crear un POA anual con vínculo opcional a un PEI publicado
+      description: Requiere una ventana POA autorizada que cubra el año; las ventanas se consultan y tramitan en /ventanas-formulacion.
       requestBody:
         required: true
         content:
@@ -846,7 +913,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PoaV2' }
-        '409': { description: 'POA duplicado o PEI vinculado indisponible o fuera del período' }
+        '409': { description: 'Ventana POA ausente/no autorizada, POA duplicado o PEI vinculado indisponible o fuera del período' }
         '422': { $ref: '#/components/responses/Validacion' }
   /peis/{peiId}/catalogo-digemaps:
     parameters:
@@ -1000,6 +1067,21 @@ paths:
       - $ref: '#/components/parameters/InstitucionActiva'
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Eliminar un producto en borrador sin dependencias
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Elemento eliminado
+          headers:
+            ETag: { schema: { type: string }, description: Nueva revisión del POA }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Elemento inexistente o fuera del ámbito }
+        '409': { description: 'Elemento tramitado, con dependencias o POA no editable' }
+        '412': { description: Revisión desactualizada }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
     put:
       summary: Editar la ficha de un producto en borrador u observado
       parameters:
@@ -1069,6 +1151,21 @@ paths:
       - $ref: '#/components/parameters/InstitucionActiva'
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Eliminar una actividad en borrador sin dependencias
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Elemento eliminado
+          headers:
+            ETag: { schema: { type: string }, description: Nueva revisión del POA }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Elemento inexistente o fuera del ámbito }
+        '409': { description: 'Elemento tramitado, con dependencias o POA no editable' }
+        '412': { description: Revisión desactualizada }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
     put:
       summary: Crear o corregir una actividad con su meta, unidad, responsable y fechas
       parameters:
@@ -1398,6 +1495,7 @@ paths:
         '404': { description: Expediente fuera del ámbito }
     post:
       summary: Previsualizar la matriz institucional sin incorporar ni aprobar productos
+      description: Requiere una ventana POA autorizada para el año del expediente.
       parameters:
         - { name: If-Match, in: header, required: true, schema: { type: string } }
       requestBody:
@@ -1458,7 +1556,7 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Expediente o revisión fuera del ámbito }
-        '409': { description: 'Matriz ya incorporada, POA fuera de formulación o versión estratégica por revisar' }
+        '409': { description: 'Matriz ya incorporada, ventana POA ausente/no autorizada, POA fuera de formulación o versión estratégica por revisar' }
         '412': { description: Revisión del expediente obsoleta }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta If-Match }
@@ -2147,24 +2245,22 @@ paths:
       summary: Consultar los pasos de corrección de una evidencia
       responses:
         '200':
-          description: Operación completada
+          description: Historial con autor y campo/valor congelados en cada paso
           content:
             application/json: {schema: {type: array, items: {$ref: '#/components/schemas/CorreccionPoa'}}}
         '400': {$ref: '#/components/responses/SolicitudInvalida'}
         '401': {$ref: '#/components/responses/SinSesion'}
         '403': {$ref: '#/components/responses/SinPermiso'}
-        '404':
-          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '404': {description: El registro no está disponible en este ámbito}
     post:
-      summary: Registrar un paso de la corrección de evidencia
-      description: La solicitud abre un expediente en la ventana habilitada. Cada paso posterior identifica el expediente y exige el rol y el paso
-        anterior correspondientes.
+      summary: Registrar un paso de corrección de evidencia
+      description: Toda nueva solicitud fija la referencia o el tipo (pdf, excel, imagen, acta, contrato, url) y su valor exacto. Los expedientes anteriores conservan su historial. Tipo solo se autoriza si la evidencia no tiene archivo. No se acepta JSON con propiedades desconocidas.
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/OperacionCorreccionPoa'}}}
       responses:
         '201':
-          description: Registro creado
+          description: Paso registrado; la solicitud incluye el campo/valor y los pasos siguientes lo heredan
           content:
             application/json:
               schema:
@@ -2177,12 +2273,8 @@ paths:
         '400': {$ref: '#/components/responses/SolicitudInvalida'}
         '401': {$ref: '#/components/responses/SinSesion'}
         '403': {$ref: '#/components/responses/SinPermiso'}
-        '404':
-          description: El registro no está disponible en este ámbito o no reúne las condiciones
-        '409':
-          description: La ventana, el estado o la versión impiden la operación
-        '422':
-          description: Datos inválidos o incompletos
+        '409': {description: 'La ventana, el estado o el valor autorizado impiden la operación'}
+        '422': {description: Campo/valor no autorizado o inválido}
   /poas/{id}/ejecucion/cierre-anual:
     parameters:
       - {$ref: '#/components/parameters/InstitucionActiva'}
@@ -2459,6 +2551,7 @@ paths:
         '204': { description: Sin matriz previa }
     post:
       summary: Revisar un libro XLSX de hasta 3 000 000 bytes
+      description: Requiere una ventana PEI autorizada que cubra toda la vigencia del plan.
       requestBody:
         required: true
         content:
@@ -2471,7 +2564,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RevisionExcelPei' }
         '400': { description: Libro inválido }
-        '409': { description: PEI fuera de formulación }
+        '409': { description: Ventana PEI ausente/no autorizada o PEI fuera de formulación }
         '413': { description: Libro demasiado grande }
         '415': { description: Se requiere XLSX }
   /peis/{peiId}/excel/{importacion}/confirmar:
@@ -2828,7 +2921,7 @@ components:
             sujeto: { type: string, minLength: 1, maxLength: 255 }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
-        regla: { enum: [acumulativa, valor_final] }
+        regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         ejeId: { type: [string, 'null'], format: uuid, description: Obligatorio en modo integrado }
         objetivoId: { type: [string, 'null'], format: uuid }
         motivoAlineacion: { type: [string, 'null'], maxLength: 1000 }
@@ -2912,19 +3005,20 @@ components:
       required: [unidad, regla, actividades, distribucion, totales, resultados]
       properties:
         unidad: { type: string }
-        regla: { enum: [acumulativa, valor_final] }
+        regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         actividades: { type: integer, minimum: 0 }
         distribucion:
           type: object
-          required: [verde, amarillo, rojo, noAplica]
+          required: [verde, amarillo, rojo, noAplica, sinReglaValidada]
           properties:
             verde: { type: integer, minimum: 0 }
             amarillo: { type: integer, minimum: 0 }
             rojo: { type: integer, minimum: 0 }
             noAplica: { type: integer, minimum: 0 }
+            sinReglaValidada: { type: integer, minimum: 0 }
         totales:
           type: [object, 'null']
-          description: Nulo para valor_final. Si falta una magnitud en todas las filas, su total es nulo.
+          description: Nulo para reglas no acumulativas. Si falta una magnitud en todas las filas, su total es nulo.
           properties:
             programado: { type: [number, 'null'] }
             declarado: { type: [number, 'null'] }
@@ -2936,7 +3030,7 @@ components:
           items: { $ref: '#/components/schemas/ResultadoInformePoa' }
     ResultadoInformePoa:
       type: object
-      required: [poaId, productoId, producto, actividadId, actividad, responsable, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion]
+      required: [poaId, productoId, producto, actividadId, actividad, responsable, regla, programado, declarado, verificado, cumplimiento, semaforo, sinProgramacion, metaCero, sinDeclaracion, sinReglaValidada, detalleMensual]
       properties:
         estado: { $ref: '#/components/schemas/EstadoResultadoPoa' }
         poaId: { type: string, format: uuid }
@@ -2945,16 +3039,29 @@ components:
         actividadId: { type: string, format: uuid }
         actividad: { type: string }
         responsable: { type: string }
+        regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         ejeId: { type: [string, 'null'], format: uuid }
         eje: { type: [string, 'null'] }
         programado: { type: [number, 'null'] }
         declarado: { type: [number, 'null'] }
         verificado: { type: [number, 'null'] }
         cumplimiento: { type: [number, 'null'] }
-        semaforo: { enum: [verde, amarillo, rojo, no_aplica] }
+        semaforo: { type: [string, 'null'], enum: [verde, amarillo, rojo, no_aplica, null] }
         sinProgramacion: { type: boolean }
         metaCero: { type: boolean }
         sinDeclaracion: { type: boolean }
+        sinReglaValidada: { type: boolean }
+        detalleMensual:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [periodo, programado, declarado, verificado, estado]
+            properties:
+              periodo: { type: string, format: date }
+              programado: { type: [number, 'null'] }
+              declarado: { type: [number, 'null'] }
+              verificado: { type: [number, 'null'] }
+              estado: { $ref: '#/components/schemas/EstadoResultadoPoa' }
     FichaProductoPoa:
       type: object
       required: [nombre]
@@ -2968,7 +3075,7 @@ components:
             - { type: 'null' }
     ActividadPoaEntrada:
       type: object
-      required: [productoId, nombre, meta, unidad, responsable, inicio, fin]
+      required: [productoId, nombre, meta, unidad, responsable, inicio, fin, meses, regla]
       properties:
         indicadorOperativo: { type: [string, 'null'], maxLength: 250 }
         medioVerificacion: { type: [string, 'null'], maxLength: 500 }
@@ -2980,6 +3087,8 @@ components:
         responsable: { $ref: '#/components/schemas/ResponsablePoa' }
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
+        meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] }, description: 'Doce meses en la unidad de la meta; vacío no equivale a cero' }
+        regla: { enum: [acumulativa, valor_final, reduccion, maximo, promedio], description: 'Cobertura y tasa requieren elección expresa; solo acumulativa y valor_final se evalúan' }
     PropuestaParticipacionEntrada:
       type: object
       required: [actividadId, emisor, sujeto, responsabilidad, avanzar, evidenciar, unidadOrigenId]
@@ -3106,7 +3215,7 @@ components:
         inicio: { type: string, format: date }
         fin: { type: string, format: date }
         meses: { type: array, minItems: 12, maxItems: 12, items: { type: [string, 'null'] } }
-        regla: { enum: [acumulativa, valor_final], description: No cambia para una actividad vigente }
+        regla: { enum: [acumulativa, valor_final, reduccion, maximo, promedio], description: 'Solo acumulativa y valor_final tienen fórmula de cumplimiento validada' }
         nueva: { type: boolean, readOnly: true }
     ModificacionEntrada:
       type: object
@@ -3636,15 +3745,17 @@ components:
         observacion: {type: [string, 'null'], maxLength: 1000}
     EvidenciaPoa:
       type: object
-      required: [id, version, tipo, referencia, autorSujeto, autorEmisor, estado, observacion, registradaEn, tieneArchivo, revisiones]
+      required: [id, version, tipo, referencia, tipoOriginal, referenciaOriginal, autorSujeto, autorEmisor, estado, observacion, registradaEn, tieneArchivo, revisiones]
       properties:
         id: {type: string, format: uuid}
         version: {type: integer}
         tipo: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
         referencia: {type: string}
+        tipoOriginal: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
+        referenciaOriginal: {type: string}
         autorSujeto: {type: string}
         autorEmisor: {type: string}
-        estado: {type: string, enum: [presentada, observada, validada]}
+        estado: {type: string, enum: [presentada, observada, correccion_pendiente, validada]}
         observacion: {type: [string, 'null']}
         registradaEn: {type: string, format: date-time}
         tieneArchivo: {type: boolean}
@@ -3684,6 +3795,7 @@ components:
         metaAlDeclarar: {type: [number, 'null']}
     OperacionCorreccionPoa:
       type: object
+      additionalProperties: false
       required: [accion, detalle]
       properties:
         accion:
@@ -3691,18 +3803,28 @@ components:
           enum: [solicitar, remitir, autorizar, denegar, corregir, validar, observar]
         detalle: {type: string, minLength: 1, maxLength: 2048}
         expediente: {type: [string, 'null'], format: uuid}
-      if:
-        properties: {accion: {const: solicitar}}
-      then:
-        properties: {expediente: {type: 'null'}}
-      else:
-        required: [expediente]
-        properties: {expediente: {type: string, format: uuid}}
+        campo: {type: string, enum: [referencia, tipo]}
+        valor: {type: string, minLength: 1, maxLength: 2048}
+      allOf:
+        - if:
+            properties: {campo: {const: tipo}}
+          then:
+            properties: {valor: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}}
+        - if:
+            properties: {accion: {const: solicitar}}
+          then:
+            required: [campo, valor]
+            properties: {expediente: {type: 'null'}}
+          else:
+            required: [expediente]
+            properties: {expediente: {type: string, format: uuid}}
     CorreccionPoa:
       type: object
       required: [expediente, paso, fecha, emisor, sujeto, accion, detalle]
       properties:
         expediente: {type: string, format: uuid}
+        campo: {type: [string, 'null'], enum: [referencia, tipo, null]}
+        valor: {type: [string, 'null'], maxLength: 2048}
         paso: {type: integer, minimum: 1, maximum: 5}
         fecha: {type: string, format: date-time}
         emisor: {type: string}
@@ -3747,11 +3869,12 @@ components:
         verificadoRegularizado: {type: number}
     ActividadCierrePoa:
       type: object
-      required: [actividadId, unidad, programado, declarado, verificado, pendientes]
+      required: [actividadId, unidad, regla, sinReglaValidada, programado, declarado, verificado, pendientes]
       properties:
         actividadId: {type: string, format: uuid}
         unidad: {type: string}
-        regla: {type: [string, 'null']}
+        regla: {type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null]}
+        sinReglaValidada: {type: boolean}
         programado: {type: [number, 'null']}
         declarado: {type: [number, 'null']}
         verificado: {type: [number, 'null']}
@@ -3774,7 +3897,7 @@ components:
               evidencias: {type: [array, 'null'], items: {type: string, format: uuid}}
         poaVersionId: {type: string, format: uuid}
         productoVersionId: {type: string, format: uuid}
-        semaforo: {type: string, enum: [verde, amarillo, rojo, no_aplica]}
+        semaforo: {type: [string, 'null'], enum: [verde, amarillo, rojo, no_aplica, null]}
         sinReporte: {type: boolean}
     ResultadoTrimestralPoa:
       type: object

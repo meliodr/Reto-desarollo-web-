@@ -41,13 +41,13 @@ export function revisarFilasExcel(filas: FilaParaRevision[]): IncidenciaFila[] {
     const meses = fila.meses.map(valor => valor?.trim() ? cantidad(valor) : undefined);
     if (meses.length !== 12 || meses.some(valor => valor === null)) {
       incidencias.push({fila: fila.filaExcel, campo: 'meses', causa: 'Revisa las cantidades mensuales; deja vacío lo no programado.'});
-    } else if (fila.regla !== 'acumulativa' && fila.regla !== 'valor_final') {
+    } else if (!['acumulativa', 'valor_final', 'reduccion', 'maximo', 'promedio'].includes(fila.regla)) {
       incidencias.push({fila: fila.filaExcel, campo: 'regla', causa: 'Selecciona cómo se calcula la meta anual.'});
     } else {
       const programados = meses.filter((valor): valor is bigint => valor !== undefined && valor !== null);
       if (!programados.length) {
         incidencias.push({fila: fila.filaExcel, campo: 'meses', causa: 'Indica al menos un mes programado.'});
-      } else if (meta !== null) {
+      } else if (meta !== null && (fila.regla === 'acumulativa' || fila.regla === 'valor_final')) {
         const total = fila.regla === 'acumulativa' ? programados.reduce((a, b) => a + b, 0n) : programados[programados.length - 1];
         if (total !== meta) incidencias.push({fila: fila.filaExcel, campo: 'programación', causa: 'La meta anual no coincide con los meses según la regla elegida.'});
       }

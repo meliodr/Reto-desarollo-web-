@@ -187,7 +187,7 @@ internal static class InformePoa
             var detalle = months.Select(m => (object)new
             {
                 periodo = m.Periodo, programado = m.Programado, declarado = m.Declarado,
-                verificado = m.Declarado is null ? null : m.Verificado, estado = m.Estado ?? "sin_declaracion",
+                verificado = m.Verificado, estado = m.Estado ?? "sin_declaracion",
             }).ToList();
             var unsupportedState = months.Any(m => m.Estado == "rechazada") ? "rechazada"
                 : months.Any(m => m.Estado == "sin_evidencia") ? "sin_evidencia"

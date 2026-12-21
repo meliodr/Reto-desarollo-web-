@@ -1,5 +1,13 @@
 # SISPLAN · entrega al equipo
 
+## Continuación · cambio estratégico en el recorrido habitual
+
+La [revisión RF-015/016](auditoria/RF-015.md) incorpora a la CI habitual el
+escenario completo de solicitud, ventana, rechazo, nueva propuesta y publicación.
+Se compara el mapa histórico antes y después y se conservan los vínculos del POA.
+El escenario usaba una condición exclusiva de la aceptación aislada; su resultado
+nuevo se registra en los controles del PR.
+
 ## Continuación · ficha vigente del indicador
 
 La [revisión de RF-012](auditoria/RF-012.md) contrasta los campos de la ficha,

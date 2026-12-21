@@ -58,7 +58,7 @@ def run(base, tokens, comprobar_poa=False):
     if comprobar_poa:
         assert session["instituciones"][0]["modulos"] == {"pei": True, "poa": True}
         destinos = comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_post, base, tokens['04'])
-        if os.environ.get("SISPLAN_CI_INTERNA") == "1":
+        if os.environ.get("SISPLAN_CI_DESECHABLE") == "1":
             from cambio_estrategico_srs import comprobar as comprobar_cambio
             comprobar_cambio(api)
         return destinos

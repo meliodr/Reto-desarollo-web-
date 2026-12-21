@@ -304,6 +304,17 @@ export class PoaProgramacion {
       && detail.productos.length === 0 && !this.hasPendingChanges();
   }
 
+  eliminarElemento(tipo: 'productos' | 'actividades', id: string, nombre: string) {
+    if (this.busy() || !this.editable()) return;
+    if (this.hasPendingChanges()) {
+      this.error.set('Guarda o descarta los cambios antes de eliminar.');
+      return;
+    }
+    if (window.confirm(`¿Eliminar «${nombre}» del borrador?`)) {
+      this.write(this.http.delete(`${this.url()}/${tipo}/${id}`, this.headers()), 'Elemento eliminado.');
+    }
+  }
+
   eliminarBorrador() {
     if (this.busy() || !this.puedeEliminar() || !window.confirm('¿Eliminar este borrador del POA?')) return;
     this.busy.set(true);

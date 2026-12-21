@@ -32,6 +32,8 @@ def comprobar(api):
     api('04', ruta + '/areas/' + AREA_2, 412, 'PUT', {}, '"anterior"')
     _, inscrita = api('04', ruta + '/areas/' + AREA_2, 201, 'PUT', {}, etag)
     api('04', ruta + '/areas/' + AREA_2, 409, 'PUT', {}, inscrita['ETag'])
+    for actor in ('04','05','12'):
+        api(actor, ruta, 409, 'DELETE', etag=inscrita['ETag'])
     api('12', '/poas', 409, 'POST', {'anio': anio})
     assert [p['id'] for p in api('12', '/poas', 200)[0] if p['anio'] == anio] == [plan['id']]
     api('10', ruta + '/programacion', 404, institution=B)
@@ -51,6 +53,17 @@ def comprobar(api):
 
     primero, aid1, actividad1 = crear('05', AREA_1)
     segundo, aid2, actividad2 = crear('12', AREA_2)
+    _, h = api('12', ruta + '/programacion', 200)
+    desechable, alta = api('12', ruta + '/productos', 201, 'POST', {'nombre':'Temporal'}, h['ETag'])
+    item = ruta + '/productos/' + desechable['id']
+    tarea = ruta + '/actividades/' + str(uuid4())
+    _, rev = api('12', tarea, 200, 'PUT', dict(actividad2, productoId=desechable['id']), alta['ETag'])
+    api('12', item, 409, 'DELETE', etag=rev['ETag'])
+    api('12', tarea, 412, 'DELETE', etag=alta['ETag'])
+    api('07', tarea, 403, 'DELETE', etag=rev['ETag'])
+    for recurso in (tarea, item):
+        api('05', recurso, 404, 'DELETE', etag=rev['ETag'])
+        _, rev = api('12', recurso, 204, 'DELETE', etag=rev['ETag'])
     vista1, h1 = api('05', ruta + '/programacion', 200)
     vista2, _ = api('12', ruta + '/programacion', 200)
     assert {p['id'] for p in vista1['productos']} == {primero['id']}
@@ -83,6 +96,7 @@ def comprobar(api):
         _, h = api(actor, ruta + '/transiciones', estado, 'POST', dict(accion=accion, **args), tag)
         if estado==200:
             tag=h['ETag']
+    api('05', ruta + '/actividades/' + aid1, 409, 'DELETE', etag=tag)
     paso('03','enviar',409,dependenciaId=AREA_2,versiones=[version])
     paso('03','enviar',dependenciaId=AREA_1,versiones=[version])
     paso('03','enviar',409,dependenciaId=AREA_1,versiones=[version])

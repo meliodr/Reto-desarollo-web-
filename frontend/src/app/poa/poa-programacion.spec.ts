@@ -111,6 +111,9 @@ it('solo ofrece editar y programar actividades en productos en borrador u observ
   expect(view.textContent).toContain('Actividad aprobada');
   expect(view.querySelector('[aria-label="Editar actividad Actividad aprobada"]')).toBeNull();
   expect(view.querySelector('[aria-label="Editar actividad Actividad borrador"]')).not.toBeNull();
+  expect(view.querySelector('[aria-label="Eliminar actividad Actividad aprobada"]')).toBeNull();
+  expect(view.querySelector('[aria-label="Eliminar actividad Actividad borrador"]')).not.toBeNull();
+  expect(view.querySelector('[aria-label="Eliminar producto Borrador"]')).toBeNull();
   const options = Array.from(view.querySelectorAll<HTMLOptionElement>('#act-producto option')).map(o => o.value);
   expect(options).toEqual(['', 'Borrador']);
   fixture.componentInstance.activity.productoId = 'Aprobado';

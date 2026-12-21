@@ -93,6 +93,10 @@
             <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editProduct(product)">
               Editar ficha del producto
             </button>
+            @if (product.estado === 'borrador' && !actividadesDe(product.id).length) {
+              <button type="button" class="button button-secondary" [disabled]="busy()" (click)="eliminarElemento('productos', product.id, product.nombre)"
+                [attr.aria-label]="'Eliminar producto ' + product.nombre">Eliminar producto</button>
+            }
           }
           <p>Presupuesto: Por definir</p>
           @if (product.estado === 'aprobado_tecnico') {
@@ -144,6 +148,10 @@
               @if (editable() && ['borrador','observado'].includes(product.estado)) {
                 <button type="button" class="button button-secondary" [disabled]="busy()" (click)="editActivity(activity)"
                   [attr.aria-label]="'Editar actividad ' + activity.nombre">Editar</button>
+                @if (product.estado === 'borrador') {
+                  <button type="button" class="button button-secondary" [disabled]="busy()" (click)="eliminarElemento('actividades', activity.id, activity.nombre)"
+                    [attr.aria-label]="'Eliminar actividad ' + activity.nombre">Eliminar actividad</button>
+                }
               }
             }
           }

@@ -5,77 +5,29 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
 
 @Component({
   imports: [RouterLink],
-  styles: `
-    fieldset {
-      border: 0;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      gap: 0.75rem;
-    }
-    legend {
-      font-size: 1.25rem;
-      font-weight: 600;
-      color: var(--ink);
-      margin-bottom: 0.25rem;
-    }
-    .opciones {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-      gap: 0.75rem;
-    }
-    .opcion {
-      display: flex;
-      gap: 0.75rem;
-      align-items: center;
-      cursor: pointer;
-    }
-    .opcion:has(input:checked) {
-      border-color: var(--blue);
-      background: var(--soft);
-    }
-    .opcion input {
-      width: 1.25rem;
-      height: 1.25rem;
-      flex: none;
-    }
-    .opcion span {
-      display: grid;
-    }
-    .opcion small {
-      color: var(--muted);
-    }
-    .muestra-1 {
-      font-size: 1rem;
-    }
-    .muestra-2 {
-      font-size: 1.12rem;
-    }
-    .muestra-3 {
-      font-size: 1.24rem;
-    }
-  `,
+  styleUrl: './configuracion.css',
   template: `
     <section class="vista" aria-labelledby="config-titulo">
       <header class="vista-encabezado">
         <div>
           <h1 id="config-titulo">Configuración</h1>
           <p>
-            Ajusta cómo se ve SISPLAN en este navegador. Los cambios se aplican al instante y no
-            afectan a otras personas.
+            Ajusta la lectura y la visualización de SISPLAN en este navegador.
           </p>
         </div>
-        <button type="button" class="button button-secondary" (click)="prefs.restablecer()">
-          Restablecer
-        </button>
       </header>
 
-      <div class="glass seccion">
+      <div class="config-layout">
+        <section class="panel seccion preferencias" aria-labelledby="preferencias-titulo">
+        <div class="preferencias-intro">
+          <h2 id="preferencias-titulo">Preferencias de visualización</h2>
+          <p>Los cambios se aplican al instante y se guardan en este navegador.</p>
+        </div>
         <fieldset>
           <legend>Tamaño de la letra</legend>
           <div class="opciones">
             @for (o of tamanos; track o.valor) {
-              <label class="tarjeta-enlace opcion">
+              <label class="opcion opcion-tamano">
                 <input
                   type="radio"
                   name="letra"
@@ -91,13 +43,10 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
             }
           </div>
         </fieldset>
-      </div>
-
-      <div class="glass seccion">
-        <fieldset>
+        <fieldset class="preferencias-accesibilidad">
           <legend>Lectura y accesibilidad</legend>
           <div class="opciones">
-            <label class="tarjeta-enlace opcion">
+            <label class="opcion opcion-accesibilidad">
               <input
                 type="checkbox"
                 [checked]="prefs.valor().contraste"
@@ -105,10 +54,10 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
               />
               <span
                 ><strong>Alto contraste</strong
-                ><small>Textos secundarios y bordes más claros.</small></span
+                ><small>Aumenta el contraste de los textos secundarios y los bordes.</small></span
               >
             </label>
-            <label class="tarjeta-enlace opcion">
+            <label class="opcion opcion-accesibilidad">
               <input
                 type="checkbox"
                 [checked]="prefs.valor().sinTransparencia"
@@ -116,10 +65,10 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
               />
               <span
                 ><strong>Fondos sólidos</strong
-                ><small>Quita el efecto vidrio; útil en equipos lentos.</small></span
+                ><small>Elimina la transparencia de los paneles.</small></span
               >
             </label>
-            <label class="tarjeta-enlace opcion">
+            <label class="opcion opcion-accesibilidad">
               <input
                 type="checkbox"
                 [checked]="prefs.valor().menosMovimiento"
@@ -132,10 +81,15 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
             </label>
           </div>
         </fieldset>
-      </div>
+        <div class="preferencias-acciones">
+          <button type="button" class="button button-secondary" (click)="prefs.restablecer()">
+            Restablecer preferencias
+          </button>
+        </div>
+      </section>
 
       @if (session.active(); as activa) {
-        <section class="glass seccion" aria-labelledby="config-institucion">
+        <section class="panel seccion config-institucion" aria-labelledby="config-institucion">
           <div class="seccion-titulo">
             <h2 id="config-institucion">Institución activa</h2>
             <span>Solo lectura</span>
@@ -163,6 +117,7 @@ import { PreferenciasService, TamanoLetra } from './preferencias';
           </p>
         </section>
       }
+      </div>
     </section>
   `,
 })

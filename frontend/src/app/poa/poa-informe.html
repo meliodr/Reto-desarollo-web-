@@ -22,6 +22,15 @@
       <option value="">Todos los estados</option>
       @for (opcion of opcionesEstado; track opcion[0]) { <option [value]="opcion[0]">{{ opcion[1] }}</option> }
     </select></div>
+  <div class="field"><label for="informe-agrupar">Agrupar resultados por</label>
+    <select id="informe-agrupar" name="agruparPor" [(ngModel)]="agruparPor">
+      <option value="">Unidad y regla</option>
+      @if (ejes().length || agruparPor === 'eje') { <option value="eje">Eje estratégico</option> }
+      <option value="producto">Producto</option>
+      <option value="responsable">Responsable de seguimiento</option>
+      <option value="estado">Estado de verificación</option>
+      <option value="semaforo">Nivel de cumplimiento</option>
+    </select></div>
   <details class="otros-filtros"><summary>Más filtros de área, producto, responsable y cumplimiento</summary>
   <div class="filtros-avanzados">
   <div class="field"><label for="informe-area">Área</label>
@@ -75,11 +84,11 @@
   @for (area of informe.areas; track area.dependenciaId) {
     <section class="area-informe" [attr.aria-labelledby]="'area-' + area.dependenciaId">
       <h2 [id]="'area-' + area.dependenciaId">{{ area.area }}</h2>
-      @for (grupo of area.grupos; track grupo.unidad + grupo.regla) {
+      @for (grupo of area.grupos; track grupo) {
         <section class="grupo-informe">
-          <div class="cabecera-grupo"><h3>{{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</h3>
+          <div class="cabecera-grupo"><h3>@if (nombreGrupo(grupo); as nombre) { {{ nombre }} · } {{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</h3>
             <p>{{ grupo.actividades }} {{ grupo.actividades === 1 ? 'actividad' : 'actividades' }} · {{ grupo.distribucion.verde }} verdes · {{ grupo.distribucion.amarillo }} amarillas · {{ grupo.distribucion.rojo }} rojas · {{ grupo.distribucion.noAplica }} no aplican · {{ grupo.distribucion.sinReglaValidada }} sin regla validada</p></div>
-          <table><caption class="sr-only">Resultados de {{ area.area }} en {{ grupo.unidad }}</caption>
+          <table><caption class="sr-only">Resultados de {{ area.area }} en {{ grupo.unidad }} {{ nombreGrupo(grupo) }}</caption>
             <thead><tr><th scope="col">Actividad y producto</th><th scope="col">Programado</th><th scope="col">Declarado</th><th scope="col">Verificado</th><th scope="col">Cumplimiento oficial</th><th scope="col">Resultado</th></tr></thead>
             <tbody>
               @for (r of grupo.resultados ?? []; track r.actividadId) {
@@ -107,8 +116,8 @@
   }
   @if (filas().length) {
     <section class="resumen-institucional"><h2>Consolidado de tu ámbito institucional</h2><p>Los totales corresponden a los mismos filtros y permisos del detalle.</p>
-      @for (grupo of informe.institucion.grupos; track grupo.unidad + grupo.regla) {
-        <div class="linea-institucional"><strong>{{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</strong>
+      @for (grupo of informe.institucion.grupos; track grupo) {
+        <div class="linea-institucional"><strong>@if (nombreGrupo(grupo); as nombre) { {{ nombre }} · } {{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</strong>
           @if (grupo.totales; as total) { <span>{{ total.programado === null ? 'Sin programación' : (total.programado | number:'1.0-4') + ' programado' }} · {{ total.declarado === null ? 'Sin declaración' : (total.declarado | number:'1.0-4') + ' declarado' }} · {{ total.verificado === null ? 'Sin verificación' : (total.verificado | number:'1.0-4') + ' verificado' }}</span> }
           @else { <span>{{ grupo.regla === 'valor_final' ? grupo.actividades + ' valores finales · Sin suma consolidada' : grupo.actividades + ' actividades · Sin agregación ni fórmula de cumplimiento validada' }}</span> }
         </div>

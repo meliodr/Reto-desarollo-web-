@@ -849,7 +849,9 @@ paths:
         de una meta explícita cero. Acumula solo aportes comparables en la misma unidad; las
         metas de valor final usan el último corte programado del período y no se suman entre sí.
         El consolidado se calcula después de filtrar, sin promedio global ni tope al sobrecumplimiento.
-        El eje es el vínculo estratégico vigente, si el módulo PEI está habilitado. No sustituye
+        Con PEI habilitado se usa el eje vigente o el registrado al publicar la versión elegida.
+        La agrupación opcional subdivide el detalle y el consolidado por el mismo criterio,
+        manteniendo separadas unidades y reglas. Las actividades sin eje se conservan. No sustituye
         los cierres históricos originales y sus regularizaciones, consultables en el expediente.
       parameters:
         - { name: anio, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 9999 } }
@@ -860,6 +862,7 @@ paths:
         - { name: ejeId, in: query, schema: { type: string, format: uuid } }
         - { name: semaforo, in: query, schema: { enum: [verde, amarillo, rojo, no_aplica] } }
         - { name: version, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: agruparPor, in: query, schema: { enum: [eje, producto, responsable, estado, semaforo] } }
         - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoResultadoPoa' } }
       responses:
         '200':
@@ -3004,6 +3007,13 @@ components:
       type: object
       required: [unidad, regla, actividades, distribucion, totales, resultados]
       properties:
+        dimension:
+          type: [object, 'null']
+          description: Agrupación seleccionada. La clave es nula para actividades sin eje o sin semáforo aplicable.
+          required: [clave, nombre]
+          properties:
+            clave: { type: [string, 'null'] }
+            nombre: { type: string }
         unidad: { type: string }
         regla: { type: [string, 'null'], enum: [acumulativa, valor_final, reduccion, maximo, promedio, null] }
         actividades: { type: integer, minimum: 0 }

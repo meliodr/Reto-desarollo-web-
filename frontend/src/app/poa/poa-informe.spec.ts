@@ -118,3 +118,31 @@ it('descarta la versión del año anterior al cambiar de expediente', () => {
   expect(component.opciones()?.versiones).toEqual([]);
   http.verify();
 });
+
+it('separa dos ejes con la misma unidad en el detalle histórico y el consolidado', () => {
+  const {fixture, component, http} = preparar();
+  const datos = informe([fila({ejeId: 'a', eje: 'Atención'}), fila({actividadId: 'b', ejeId: 'b', eje: 'Tecnología'})]);
+  http.expectOne(r => r.url === '/api/v1/poas/informe').flush(datos);
+  fixture.detectChanges();
+  const view: HTMLElement = fixture.nativeElement;
+  expect(view.querySelector('#informe-agrupar option[value="eje"]')).not.toBeNull();
+  component.version = '1';
+  component.agruparPor = 'eje';
+  component.consultar();
+  const grupo = datos.areas[0].grupos[0];
+  const grupos = grupo.resultados!.map(r => ({...grupo, actividades: 1, resultados: [r],
+    dimension: {clave: r.ejeId, nombre: r.eje!}}));
+  http.expectOne(r => r.params.get('version') === '1' && r.params.get('agruparPor') === 'eje')
+    .flush({...datos, version: 1, areas: [{...datos.areas[0], grupos}],
+      institucion: {grupos: grupos.map(g => ({...g, resultados: null}))}});
+  fixture.detectChanges();
+  for (const selector of ['.cabecera-grupo h3', '.linea-institucional strong']) {
+    const nombres = Array.from(view.querySelectorAll(selector), e => e.textContent!.trim());
+    expect(nombres).toHaveLength(2);
+    expect(nombres[0]).toContain('Atención');
+    expect(nombres[1]).toContain('Tecnología');
+  }
+  component.restablecer();
+  http.expectOne(r => !r.params.has('agruparPor') && !r.params.has('version')).flush(datos);
+  http.verify();
+});

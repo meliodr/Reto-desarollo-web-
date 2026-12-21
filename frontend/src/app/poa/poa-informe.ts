@@ -17,6 +17,7 @@ export interface ResultadoInforme {
 }
 interface Totales { programado: number | null; declarado: number | null; verificado: number | null; cumplimiento: number | null; }
 interface GrupoInforme {
+  dimension?: { clave: string | null; nombre: string } | null;
   regla: string | null; unidad: string; actividades: number;
   distribucion: { verde: number; amarillo: number; rojo: number; noAplica: number; sinReglaValidada: number };
   totales: Totales | null; resultados: ResultadoInforme[] | null;
@@ -51,6 +52,18 @@ export class PoaInforme {
     verificada: 'Verificada', rechazada: 'Rechazada',
   };
   readonly opcionesEstado = Object.entries(this.estados);
+  agruparPor = '';
+  readonly agrupacionConsultada = signal('');
+  nombreGrupo(grupo: GrupoInforme) {
+    const dimension = grupo.dimension;
+    if (!dimension) return '';
+    const clave = dimension.clave ?? '';
+    switch (this.agrupacionConsultada()) {
+      case 'estado': return this.estados[clave] ?? dimension.nombre;
+      case 'semaforo': return this.labels[clave] ?? dimension.nombre;
+      default: return dimension.nombre;
+    }
+  }
   readonly versionConsultada = signal('');
   anio: number | null = new Date().getFullYear();
   trimestre = '';
@@ -94,12 +107,13 @@ export class PoaInforme {
     }
     if (this.anio !== this.opciones()?.anio) this.version = '';
     const version = this.version;
+    const agruparPor = this.agruparPor;
     const periodo = JSON.stringify([this.anio, this.trimestre, version]);
     const nuevasOpciones = periodo !== this.periodoOpciones;
     if (nuevasOpciones) this.limpiarFiltros();
     const sinFiltros = !this.area && !this.producto && !this.responsable && !this.eje && !this.semaforo && !this.estado;
     let params = new HttpParams().set('anio', this.anio);
-    for (const [key, value] of Object.entries({ trimestre: this.trimestre, version, estado: this.estado,
+    for (const [key, value] of Object.entries({ trimestre: this.trimestre, version, agruparPor, estado: this.estado,
       dependenciaId: this.area, productoId: this.producto,
       responsable: this.responsable, ejeId: this.eje, semaforo: this.semaforo })) {
       if (value) params = params.set(key, value);
@@ -108,6 +122,7 @@ export class PoaInforme {
     this.request = this.http.get<InformePoa>('/api/v1/poas/informe', { params })
       .pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
         next: informe => {
+          this.agrupacionConsultada.set(agruparPor);
           this.versionConsultada.set(version);
           this.data.set(informe); this.loading.set(false);
           if (nuevasOpciones || sinFiltros) { this.opciones.set(informe); this.periodoOpciones = periodo; }
@@ -120,10 +135,11 @@ export class PoaInforme {
       });
   }
 
-  restablecer() { this.version = ''; this.estado = ''; this.limpiarFiltros(); this.consultar(); }
+  restablecer() { this.agruparPor = ''; this.version = ''; this.estado = ''; this.limpiarFiltros(); this.consultar(); }
   private limpiarFiltros() { this.area = ''; this.producto = ''; this.responsable = ''; this.eje = ''; this.semaforo = ''; }
   private limpiarContexto() {
     this.request?.unsubscribe(); this.contexto = ''; this.periodoOpciones = '';
+    this.agruparPor = ''; this.agrupacionConsultada.set('');
     this.version = ''; this.estado = ''; this.versionConsultada.set('');
     this.limpiarFiltros(); this.data.set(null); this.opciones.set(null); this.loading.set(false); this.error.set('');
   }

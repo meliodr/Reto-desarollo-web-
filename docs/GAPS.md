@@ -1,12 +1,12 @@
 # Cobertura funcional del SRS v1.0
 
-**20-dic-2026 · rama `feat/administracion-institucional` · código `ac5363e` · 62 RF · 56 hechos · 6 parciales.**
+**21-dic-2026 · 62 RF · 57 hechos · 5 parciales.**
 
 La [matriz anterior](AUDITORIA-ACEPTACION-2026-12-15.md) es histórica. Los doce criterios prioritarios se cotejaron con `SRS-v1.0.pdf`, Lasso · Especificación de requisitos de software v1.0 (SHA-256 `c30f599154d394378a2183f605beed35587bf42116e3e16347d17a214fc54e8a`). No se certifican todas las combinaciones posibles de los 62 RF.
 
 ## Cambios comprobados
 
-La aceptación local `bash infra/ci/aceptacion-srs.sh` terminó con código 0 sobre la instantánea `25a564ae8e23ef844aefc3af01642bc67a3a6ec2354cdf634496fd84cb23a6b3`: 136/136 pruebas Angular, build de producción, .NET 10, 97 rutas y 130 operaciones OpenAPI, migraciones, PostgreSQL, Keycloak y Chromium. `node tests/revision_filas_excel.mjs` pasó por separado. La instalación de npm informó de 3 vulnerabilidades moderadas y 2 críticas; no se modificaron dependencias. Esta evidencia es local, no de GitHub Actions.
+En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` terminó con código 0 sobre la instantánea `25a564ae8e23ef844aefc3af01642bc67a3a6ec2354cdf634496fd84cb23a6b3`: 136/136 pruebas Angular, build de producción, .NET 10, 97 rutas y 130 operaciones OpenAPI, migraciones, PostgreSQL, Keycloak y Chromium. `node tests/revision_filas_excel.mjs` pasó por separado. La instalación de npm informó de 3 vulnerabilidades moderadas y 2 críticas; no se modificaron dependencias. Esta evidencia es local, no de GitHub Actions.
 
 | Requisitos | Evidencia decisiva |
 |---|---|
@@ -24,7 +24,7 @@ La aceptación local `bash infra/ci/aceptacion-srs.sh` terminó con código 0 so
 
 | Primer paso | Cantidad | Requisitos |
 |---|---:|---|
-| Completar la verificación de bandeja, trazabilidad e informes | 3 | RF-051, RF-052, RF-058 |
+| Completar la verificación de bandeja y trazabilidad | 2 | RF-051, RF-052 |
 | Verificar recuperación y contrastar las importaciones con los originales | 3 | RF-059, RF-061, RF-062 |
 
 ## Matriz RF
@@ -88,7 +88,7 @@ La aceptación local `bash infra/ci/aceptacion-srs.sh` terminó con código 0 so
 | RF-055 Resultado con revisión pendiente | Hecho | `tests/formulacion_multi_area_srs.py`, `tests/f2_f3_interfaz.py`, `frontend/src/app/poa/poa-ejecucion.spec.ts` | Una actividad con tres declaraciones y varios soportes muestra dos declaraciones pendientes y un solo pendiente de actividad. Se verifican 100 % declarado y 50 % verificado por HTTP y la cobertura de nueve sobre diez en Angular. |
 | RF-056 Evidencias pendientes | Hecho | `backend/PoaPendientesCierre.cs`, `backend/Bandeja.cs`, `tests/producto_individual.py` | Dos soportes siguieron pendientes después del cierre anual. La consulta identifica el expediente y el aportante observado. Cada decisión retira su pendiente. |
 | RF-057 Regularización histórica | Hecho | `tests/producto_individual.py`, `poa-ejecucion.spec.ts` | — |
-| RF-058 Consultas e informes | Parcial | `backend/InformePoa.cs`, `frontend/src/app/poa/poa-informe.ts`, `tests/informe_poa_srs.py`, `tests/historial_informe_srs.py` | Filtros por versión oficial y estado, con agrupación por unidad y regla y control de ámbito. Verificar las agrupaciones estratégicas de varios ejes en versiones históricas. |
+| RF-058 Consultas e informes | Hecho | `backend/InformePoa.cs`, `frontend/src/app/poa/poa-informe.ts`, `tests/informe_poa_srs.py`, `tests/historial_informe_srs.py` | Agrupación opcional por eje, producto, responsable, estado o semáforo dentro de cada unidad y regla. El recorrido HTTP contrasta dos ejes en tres publicaciones, el descarte posterior, los filtros, el consolidado y el acceso de otra área. |
 | RF-059 Recuperación tras desconexión | Parcial | `tests/f1_interfaz.py`, `frontend/src/app/poa/poa-programacion.spec.ts`, `frontend/src/app/poa/poa-descartes.spec.ts` | Se recupera la visión PEI, la ficha y el texto del descarte sin envío automático, incluso con ventana de descarte vencida. Revisar modificaciones y reprogramaciones, cambios de versión y recuperación de adjuntos. |
 | RF-060 PEI sucesor | Hecho | `backend/PeiSucesion.cs`, `tests/f1_publicacion.py` | — |
 | RF-061 Carga desde Excel | Parcial | `backend/PoaExcelEndpoints.cs`, `backend/PoaExcelConfirmar.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Pasaron la carga PEI, el POA integrado y la revisión y confirmación por área. Verificar el alta coordinada con los libros originales. |

@@ -1,5 +1,15 @@
 # SISPLAN · entrega al equipo
 
+## Continuación · POA en móvil y escritorio sin matrices privadas
+
+El [recorrido de cierres, continuidad y adjuntos](auditoria/POA-MOVIL-CIERRES.md)
+se incorpora a las pruebas habituales con datos de ensayo. Incluye consultas a
+390 y 1280 px, descarga íntegra y presentación de un adjunto desde móvil. Los
+nombres accesibles de descarga distinguen versión y referencia. Los libros
+originales siguen siendo opcionales para este escenario; no se confunde su
+contenido sintético con una importación Excel. El resultado está en los controles
+del PR.
+
 ## Continuación · cambio estratégico en el recorrido habitual
 
 La [revisión RF-015/016](auditoria/RF-015.md) incorpora a la CI habitual el

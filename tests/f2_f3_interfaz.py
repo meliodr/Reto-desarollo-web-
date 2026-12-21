@@ -9,6 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from f0_interfaz import A, WEB, captura, entrar_como, entrar_como_multi, etapa_chromium
 from f0_smoke import AREA_1
+from evidencia_archivo_srs import contenido_prueba
 
 
 def comprobar_ancho(page):
@@ -86,7 +87,7 @@ def programar(page, directory):
     expect(page.get_by_text(re.compile(r"Formar al equipo · 3\.2500"))).to_be_visible()
     comprobar_ancho(page)
     captura(page, directory, "f2-programacion-390.png")
-    if os.environ.get('SISPLAN_CI_INTERNA')=='1':
+    if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
         page.goto(WEB+'/poas')
         with etapa_chromium('contrastar declaraciones y actividades pendientes en el cierre de 2001'):
             page.get_by_role('link',name='2001',exact=True).click()
@@ -98,6 +99,7 @@ def programar(page, directory):
             expect(page.get_by_text('Pendiente: 0.25 unidad',exact=False)).to_have_count(2)
             expect(page.get_by_text('Verificado: 0.5 unidad (50 %)',exact=True)).to_be_visible()
             page.goto(WEB+'/poas')
+        print('RF055 Chromium PASS: declaraciones pendientes y actividad pendiente diferenciadas en el cierre.')
         with etapa_chromium('abrir la programación histórica de 2002'):
             page.get_by_role('link',name='2002',exact=True).click()
         with etapa_chromium('abrir la ejecución desde la programación histórica'):
@@ -149,31 +151,42 @@ def programar(page, directory):
                 expect(page.get_by_role('link',name='Origen: POA 2002')).to_be_visible()
                 expect(page.get_by_text('Metas pendientes: 0.45 unidades')).to_be_visible()
                 comprobar_ancho(page)
-        print('RF054: continuidad visible desde el sucesor a 390 y 1280 px con meta y origen.')
+        print('RF054 Chromium PASS: continuidad visible desde el sucesor a 390 y 1280 px con meta y origen.')
         page.goto(WEB+'/poas');page.get_by_role('link',name='2313',exact=True).click()
         page.get_by_role('link',name='Consultar avances, evidencias y cierres').click()
         expect(page.get_by_role('heading',name='Avances y evidencias')).to_be_visible()
+        matriz = Path(os.environ['SISPLAN_MATRIZ_POA']) if os.environ.get('SISPLAN_MATRIZ_POA') else None
+        contenido = contenido_prueba(matriz)
         for ancho in (390,1280):
             page.set_viewport_size({'width':ancho,'height':844});page.reload()
             with etapa_chromium(f'descargar el adjunto del avance a {ancho} px'):
                 with page.expect_download() as descarga, page.expect_response(lambda r:r.url.endswith('/archivo')) as archivo:
                     page.get_by_role('button',name='Descargar archivo de evidencia').click()
                 assert archivo.value.status==200
-                assert descarga.value.path().read_bytes()==Path(os.environ['SISPLAN_MATRIZ_POA']).read_bytes()
+                assert descarga.value.path().read_bytes()==contenido
                 comprobar_ancho(page)
-        print('RF038: archivo original recuperado desde Chromium a 390 y 1280 px.')
+        print('RF038 Chromium PASS: adjunto recuperado byte por byte a 390 y 1280 px.')
         with etapa_chromium('presentar otro adjunto como responsable en móvil'):
             contexto=page.context.browser.new_context(viewport={'width':390,'height':844})
             responsable=contexto.new_page();entrar_como(responsable,os.environ['SISPLAN_F0_PASSWORD'],os.environ['SISPLAN_F0_TOTP_SEED'],'responsable','ResponsableArea')
             responsable.goto(page.url)
             form=responsable.get_by_role('listitem').filter(has=responsable.get_by_text('Un caso atendido',exact=True)).get_by_role('form',name='Presentar evidencia')
-            form.get_by_label('Tipo de evidencia').select_option('excel');form.get_by_label('Referencia del soporte').fill('Adjunto móvil')
-            form.get_by_label('Archivo opcional',exact=False).set_input_files(os.environ['SISPLAN_MATRIZ_POA'])
+            form.get_by_label('Tipo de evidencia').select_option('excel' if matriz else 'acta')
+            form.get_by_label('Referencia del soporte').fill('Adjunto móvil')
+            archivo_movil = str(matriz) if matriz else {'name':'constancia-ci.txt','mimeType':'text/plain','buffer':b'Constancia de ensayo enviada desde movil.'}
+            form.get_by_label('Archivo opcional',exact=False).set_input_files(archivo_movil)
             with responsable.expect_response(lambda r:r.url.endswith('/evidencias') and r.request.method=='POST') as guardado:
                 form.get_by_role('button',name='Presentar evidencia').click()
             assert guardado.value.status==201
-            responsable.reload();expect(responsable.get_by_text('Adjunto móvil',exact=False)).to_be_visible();contexto.close()
-        print('RF043/055: desde el POA oficial se consultaron el acta corregida y el pendiente original a 390 y 1280 px.')
+            responsable.reload()
+            expect(responsable.get_by_text('Adjunto móvil',exact=False)).to_be_visible()
+            with responsable.expect_download() as descargado:
+                responsable.get_by_role('button',name='Descargar archivo de evidencia v2: Adjunto móvil',exact=True).click()
+            assert descargado.value.path().read_bytes() == (contenido if matriz else archivo_movil['buffer'])
+            comprobar_ancho(responsable)
+            contexto.close()
+        print('RF038 móvil PASS: adjunto presentado, releído y descargado sin alterar sus bytes.')
+        print('RF043/055 Chromium PASS: acta corregida y pendiente original consultados a 390 y 1280 px.')
 
 
 def medir(page, directory):

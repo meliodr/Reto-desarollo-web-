@@ -1,55 +1,53 @@
+.plans-panel {
+  container-type: inline-size;
+}
 .pei-tarjetas {
   list-style: none;
+  padding: 0;
   margin: 0;
-  padding: 1.25rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
 }
-/* Toda la tarjeta es seleccionable: el enlace del nombre se extiende sobre ella. */
 .pei-tarjeta {
   position: relative;
   display: grid;
-  gap: 0.75rem;
-  align-content: start;
-  padding: 1.25rem 1.35rem;
-  border-radius: 22px;
-  border: 1px solid var(--glass-border);
-  background: var(--surface-2);
-  transition:
-    border-color 0.15s,
-    background 0.15s,
-    box-shadow 0.2s,
-    transform 0.15s;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'estado datos acciones'
+    'nombre datos acciones';
+  gap: 8px 1.5rem;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  transition: background 0.15s;
 }
-.pei-tarjeta.publicado {
-  background:
-    radial-gradient(120% 120% at 100% 0%, var(--soft), transparent 60%),
-    var(--surface-2);
+.pei-tarjeta + .pei-tarjeta {
+  border-top: 1px solid var(--line);
 }
 .pei-tarjeta:hover,
 .pei-tarjeta:focus-within {
-  border-color: var(--blue);
-  box-shadow: var(--glow);
-  transform: translateY(-2px);
+  background: var(--bg);
 }
 .pei-cabecera {
+  grid-area: estado;
+  align-self: end;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 6px 12px;
 }
 .pei-periodo {
-  font-size: 1.6rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+.pei-tarjeta .chip {
+  font-size: 0.8rem;
 }
 .pei-tarjeta h3 {
-  font-size: 1.15rem;
+  grid-area: nombre;
+  align-self: start;
+  font-size: 1.07rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .pei-enlace {
   color: var(--ink);
@@ -59,39 +57,98 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
 }
 .pei-enlace:focus-visible {
   outline: none;
 }
-.pei-tarjeta:has(.pei-enlace:focus-visible) {
+.pei-enlace:focus-visible::after {
   outline: 3px solid var(--focus);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 .pei-datos {
+  grid-area: datos;
   margin: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem 1rem;
+  grid-template-columns: 1.4fr 1fr;
+  font-size: 0.9rem;
+  gap: 1rem;
 }
 .pei-datos dt {
-  color: var(--muted);
-  font-size: 0.9375rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  color: var(--muted);
 }
 .pei-datos dd {
-  margin: 0;
+  margin: 2px 0 0;
+}
+.pei-acciones {
+  grid-area: acciones;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 8.7rem;
 }
 .pei-abrir {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--blue);
+  font-size: 0.9rem;
   font-weight: 700;
+  min-height: 44px;
 }
 .pei-delete {
   position: relative;
-  z-index: 1;
-  justify-self: start;
+  font-size: 0.84rem;
+  padding-inline: 0.65rem;
+  color: var(--bad);
+  background: var(--paper);
+  border-color: var(--line);
+}
+.pei-delete:hover {
+  color: var(--bad);
+  border-color: currentColor;
+  background: #fff3f4;
+}
+@container (max-width: 48rem) {
+  .pei-tarjeta {
+    grid-template-areas: 'estado acciones' 'nombre acciones' 'datos acciones';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+@container (max-width: 34rem) {
+  .pei-tarjeta {
+    grid-template-areas: 'estado' 'nombre' 'datos' 'acciones';
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem;
+    gap: 14px;
+  }
+  .pei-acciones {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .pei-cabecera {
+    justify-content: space-between;
+  }
 }
 @media (max-width: 760px) {
+  .section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .section-heading h2 {
+    font-size: 1.15rem;
+  }
+  .page-heading .button {
+    width: 100%;
+  }
+  .search-field svg {
+    top: 50%;
+    transform: translateY(-50%);
+  }
   .list-toolbar select {
     min-width: 0;
   }
@@ -104,10 +161,29 @@
   .filter-field > span {
     display: block;
   }
-  .pei-tarjetas {
-    padding: 1rem;
+}
+
+@container (max-width: 28rem) {
+  .list-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
   }
-  .pei-periodo {
-    font-size: 1.3rem;
+  .filter-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .filter-field select {
+    font-size: 0.9rem;
+    width: 100%;
+    padding-inline: 10px;
+  }
+}
+@container (max-width: 20rem) {
+  .filter-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
   }
 }

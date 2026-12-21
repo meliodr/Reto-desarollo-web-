@@ -4,7 +4,19 @@
   </div>
   @if (session.canPlan()) {
     <a class="button button-primary" routerLink="/peis/nuevo">
-      <span class="button-plus" aria-hidden="true">+</span> Crear nuevo PEI
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <path d="M5 12h14m-7-7v14" />
+      </svg>
+      Crear nuevo PEI
     </a>
   }
 </section>
@@ -111,17 +123,42 @@
                 <dd>{{ vigencia(pei) }}</dd>
               </div>
             </dl>
-            <span class="pei-abrir" aria-hidden="true">Abrir plan →</span>
-            @if (session.canPlan() && pei.estado === 'borrador' && !pei.versionOrigenId) {
-              <button class="button button-secondary pei-delete" type="button" [disabled]="deleting() !== null"
-                (click)="deleteDraft(pei)">Eliminar borrador</button>
-            }
+            <div class="pei-acciones">
+              <span class="pei-abrir" aria-hidden="true"
+                >Abrir plan
+                <svg
+                  viewBox="0 0 24 24"
+                  width="17"
+                  height="17"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M4 12h16m-6-6 6 6-6 6" />
+                </svg>
+              </span>
+              @if (session.canPlan() && pei.estado === 'borrador' && !pei.versionOrigenId) {
+                <button
+                  class="button button-secondary pei-delete"
+                  type="button"
+                  [disabled]="deleting() !== null"
+                  (click)="deleteDraft(pei)"
+                >
+                  Eliminar borrador
+                </button>
+              }
+            </div>
           </li>
         }
       </ul>
-      @if (deleteError()) { <p role="alert">{{ deleteError() }}</p> }
+      @if (deleteError()) {
+        <p role="alert">{{ deleteError() }}</p>
+      }
       <div class="list-bottom" role="status">
-        Mostrando {{ filtered().length }} de {{ peis().length }} planes
+        Mostrando {{ filtered().length }} de {{ peis().length }}
+        {{ peis().length === 1 ? 'plan' : 'planes' }}
       </div>
     }
   </div>

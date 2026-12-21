@@ -190,7 +190,7 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: PEI fuera del ámbito o inexistente }
-        '409': { description: Borrador revisado, distinto del inicial o con dependencias asociadas }
+        '409': { description: 'Borrador revisado, distinto del inicial o con dependencias asociadas' }
         '412': { $ref: '#/components/responses/VersionObsoleta' }
         '428': { $ref: '#/components/responses/IfMatchAusente' }
   /peis/{peiId}/versiones:
@@ -2273,7 +2273,7 @@ paths:
         '400': {$ref: '#/components/responses/SolicitudInvalida'}
         '401': {$ref: '#/components/responses/SinSesion'}
         '403': {$ref: '#/components/responses/SinPermiso'}
-        '409': {description: La ventana, el estado o el valor autorizado impiden la operación}
+        '409': {description: 'La ventana, el estado o el valor autorizado impiden la operación'}
         '422': {description: Campo/valor no autorizado o inválido}
   /poas/{id}/ejecucion/cierre-anual:
     parameters:

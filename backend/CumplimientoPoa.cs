@@ -4,7 +4,7 @@ namespace Sisplan.Api;
 internal static class CumplimientoPoa
 {
     public static bool TieneFormulaValidada(string? regla) => regla is "acumulativa" or "valor_final";
-    public static bool ReglaValida(string? regla) => TieneFormulaValidada(regla) || regla is "reduccion" or "maximo" or "promedio";
+    public static bool ReglaValida([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? regla) => TieneFormulaValidada(regla) || regla is "reduccion" or "maximo" or "promedio";
 
     public static decimal? Porcentaje(decimal? verificado, decimal? meta) =>
         meta is > 0 ? (verificado ?? 0m) * 100m / meta.Value : null;

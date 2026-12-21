@@ -27,11 +27,18 @@ interface PeiSeguimiento {
 @Component({
   imports: [RouterLink],
   styles: `
+    :host { display: block; container-type: inline-size; }
     .plan {
+      display: grid;
+      padding: 1rem 0;
+      border-block-start: 1px solid var(--line);
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
       gap: 0.6rem 1rem;
     }
+    .plan-nombre { display: grid; gap: .2rem; overflow-wrap: anywhere; }
+    .plan-nombre span, .plan-nota { color: var(--muted); font-size: .875rem; }
+    .plan-nota { margin: 0; grid-column: 1 / -1; }
     .plan .acciones {
       display: flex;
       flex-wrap: wrap;
@@ -49,7 +56,7 @@ interface PeiSeguimiento {
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
       gap: 0.75rem;
     }
-    @media (max-width: 640px) {
+    @container (max-width: 670px) {
       .plan {
         grid-template-columns: 1fr;
       }
@@ -64,7 +71,7 @@ interface PeiSeguimiento {
         <div>
           <h1 id="seg-titulo">Seguimiento</h1>
           <p>
-            Avance de los planes vigentes: mediciones del PEI y ejecución del POA, con sus accesos.
+            Consulta las mediciones del PEI, los avances del POA y las revisiones de tu rol.
           </p>
         </div>
       </header>
@@ -81,21 +88,21 @@ interface PeiSeguimiento {
           <div class="glass kpi kpi-destacado">
             <span class="kpi-etiqueta">Mediciones PEI que cumplen</span>
             <span class="kpi-valor"
-              >{{ totales().cumplen === null ? '—' : totales().cumplen }}<small>%</small></span
+              >{{ medicionesDisponibles() ? (totales().cumplen ?? '—') : '—' }}<small>{{ medicionesDisponibles() && totales().cumplen !== null ? '%' : '' }}</small></span
             >
-            <span class="kpi-nota">{{ totales().validadas }} mediciones validadas</span>
+            <span class="kpi-nota">{{ peiError() ? 'Consulta incompleta' : peis() === null ? 'Consultando…' : totales().validadas + ' mediciones validadas' }}</span>
           </div>
           <div class="glass kpi">
             <span class="kpi-etiqueta">Mediciones por revisar</span>
-            <span class="kpi-valor">{{ totales().pendientes }}</span>
-            <span class="kpi-nota">{{ totales().observadas }} observadas</span>
+            <span class="kpi-valor">{{ medicionesDisponibles() ? totales().pendientes : '—' }}</span>
+            <span class="kpi-nota">{{ peiError() ? 'Consulta incompleta' : peis() === null ? 'Consultando…' : totales().observadas + (totales().observadas === 1 ? ' observada' : ' observadas') }}</span>
           </div>
         }
         @if (session.poa()) {
           <div class="glass kpi">
             <span class="kpi-etiqueta">POA en curso</span>
-            <span class="kpi-valor">{{ poasActivos().length }}</span>
-            <span class="kpi-nota">de {{ (poas() ?? []).length }} registrados</span>
+            <span class="kpi-valor">{{ poas() === null || poaError() ? '—' : poasActivos().length }}</span>
+            <span class="kpi-nota">{{ poaError() ? 'Consulta no disponible' : poas() === null ? 'Consultando…' : 'de ' + poas()?.length + ' registrados' }}</span>
           </div>
         }
       </div>
@@ -109,8 +116,8 @@ interface PeiSeguimiento {
           @if (peis(); as lista) {
             <ul class="lista-tarjetas">
               @for (item of lista; track item.pei.id) {
-                <li class="tarjeta-enlace plan">
-                  <div>
+                <li class="plan">
+                  <div class="plan-nombre">
                     <strong>{{ item.pei.nombre }}</strong>
                     <span>
                       {{ item.pei.fechaInicio.slice(0, 4) }}–{{ item.pei.fechaFin.slice(0, 4) }} ·
@@ -135,14 +142,16 @@ interface PeiSeguimiento {
                   </div>
                   @if (item.mediciones; as m) {
                     <div class="metricas">
-                      <span class="chip chip-ok">{{ contar(m, 'validada') }} validadas</span>
-                      <span class="chip chip-warn">{{ contar(m, 'pendiente') }} pendientes</span>
-                      <span class="chip chip-bad">{{ contar(m, 'observada') }} observadas</span>
+                      <span class="chip chip-ok">Validadas · {{ contar(m, 'validada') }}</span>
+                      <span class="chip chip-warn">Pendientes · {{ contar(m, 'pendiente') }}</span>
+                      <span class="chip chip-bad">Observadas · {{ contar(m, 'observada') }}</span>
                     </div>
+                  } @else {
+                    <p class="plan-nota">No se pudieron consultar las mediciones de este plan.</p>
                   }
                 </li>
               } @empty {
-                <li class="vacio">No hay planes estratégicos publicados para dar seguimiento.</li>
+                <li class="vacio">{{ peiError() ? 'Consulta de PEI no disponible.' : 'No hay planes estratégicos publicados para dar seguimiento.' }}</li>
               }
             </ul>
           } @else {
@@ -160,8 +169,8 @@ interface PeiSeguimiento {
           @if (poas(); as lista) {
             <ul class="lista-tarjetas">
               @for (p of lista; track p.id) {
-                <li class="tarjeta-enlace plan">
-                  <div>
+                <li class="plan">
+                  <div class="plan-nombre">
                     <strong>POA {{ p.anio }}</strong>
                     <span
                       >{{ estadoPoa(p.estado) }}
@@ -180,7 +189,7 @@ interface PeiSeguimiento {
                   </div>
                 </li>
               } @empty {
-                <li class="vacio">No hay planes operativos registrados.</li>
+                <li class="vacio">{{ poaError() ? 'Consulta de POA no disponible.' : 'No hay planes operativos registrados.' }}</li>
               }
             </ul>
           } @else {
@@ -212,7 +221,10 @@ export class Seguimiento {
   private readonly revision = signal(0);
   readonly peis = signal<PeiSeguimiento[] | null>(null);
   readonly poas = signal<PoaFila[] | null>(null);
-  readonly error = signal(false);
+  readonly peiError = signal(false);
+  readonly poaError = signal(false);
+  readonly error = computed(() => this.peiError() || this.poaError());
+  readonly medicionesDisponibles = computed(() => this.peis() !== null && !this.peiError());
 
   readonly poasActivos = computed(() =>
     (this.poas() ?? []).filter((p) => ['publicado', 'en_ejecucion', 'aprobado'].includes(p.estado)),
@@ -265,7 +277,8 @@ export class Seguimiento {
       this.revision();
       this.peis.set(null);
       this.poas.set(null);
-      this.error.set(false);
+      this.peiError.set(false);
+      this.poaError.set(false);
       if (!activa) return;
       const subs: Subscription[] = [];
       if (this.session.pei()) {
@@ -275,7 +288,7 @@ export class Seguimiento {
             .pipe(
               map((rows) => rows.filter((p) => p.estado === 'publicado')),
               catchError(() => {
-                this.error.set(true);
+                this.peiError.set(true);
                 return of([] as Pei[]);
               }),
             )
@@ -289,7 +302,12 @@ export class Seguimiento {
                     catchError(() => of({ pei, mediciones: null })),
                   ),
               );
-              subs.push(forkJoin(consultas).subscribe((r) => this.peis.set(r)));
+              subs.push(
+                forkJoin(consultas).subscribe((r) => {
+                  this.peiError.set(r.some((item) => item.mediciones === null));
+                  this.peis.set(r);
+                }),
+              );
             }),
         );
       }
@@ -298,7 +316,7 @@ export class Seguimiento {
           this.http.get<PoaFila[]>('/api/v1/poas').subscribe({
             next: (rows) => this.poas.set([...rows].sort((a, b) => b.anio - a.anio)),
             error: () => {
-              this.error.set(true);
+              this.poaError.set(true);
               this.poas.set([]);
             },
           }),

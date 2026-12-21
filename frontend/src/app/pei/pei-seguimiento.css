@@ -1,9 +1,11 @@
+:host { display: block; container-type: inline-size; }
+.back-link { text-decoration: underline; text-underline-offset: .2em; }
 .seg-layout {
   display: grid;
   gap: 1.5rem;
   margin-top: 1.5rem;
 }
-@media (min-width: 1280px) {
+@container (min-width: 70rem) {
   .seg-layout.con-registro {
     grid-template-columns: minmax(0, 1fr) 22rem;
     align-items: start;
@@ -11,8 +13,6 @@
   .seg-layout.con-registro .seg-registro {
     grid-column: 2;
     grid-row: 1;
-    position: sticky;
-    top: 1rem;
   }
   .seg-layout.con-registro .seg-mediciones {
     grid-column: 1;
@@ -55,10 +55,9 @@
   gap: 0.55rem;
   align-content: start;
   padding: 1.15rem 1.25rem;
-  border-radius: 22px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--glass-border);
-  border-top: 4px solid var(--luz);
-  background: var(--surface-2);
+  background: var(--surface-solid);
 }
 .seg-tarjeta[data-semaforo='verde'] {
   --luz: var(--ok);
@@ -75,12 +74,15 @@
 .seg-cabecera {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 0.6rem;
 }
-.seg-cabecera h3 {
+.seg-cabecera h4 {
   font-size: 1.1rem;
   line-height: 1.35;
   margin: 0 auto 0 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
 }
 .seg-luz {
   flex: none;
@@ -89,7 +91,6 @@
   margin-top: 0.35rem;
   border-radius: 50%;
   background: var(--luz);
-  box-shadow: 0 0 12px var(--luz);
 }
 .seg-objetivo,
 .seg-registro-fecha {
@@ -135,8 +136,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
   margin-bottom: 0.75rem;
+  gap: .75rem;
 }
 .seg-filtros .field {
+  margin: 0;
   min-width: 0;
 }
 .seg-filtros input,

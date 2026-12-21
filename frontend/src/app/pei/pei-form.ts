@@ -49,6 +49,7 @@ import { PeiSucesion } from './pei-sucesion';
     PeiEstructura,
   ],
   templateUrl: './pei-form.html',
+  styleUrl: './pei-form.css',
 })
 export class PeiForm implements OnInit {
   private readonly fb = inject(NonNullableFormBuilder);

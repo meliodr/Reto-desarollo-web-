@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -123,6 +123,23 @@ export class PoaList {
       });
   }
 
+  private readonly injector = inject(Injector);
+  private readonly createPoa = viewChild<ElementRef<HTMLButtonElement>>('createPoa');
+  private readonly yearInput = viewChild<ElementRef<HTMLInputElement>>('yearInput');
+  private readonly programPoa = viewChild<ElementRef<HTMLAnchorElement>>('programPoa');
+
+  abrirFormulario() {
+    this.showForm.set(true);
+    this.notice.set('');
+    this.createdPoaId.set(null);
+    afterNextRender(() => this.yearInput()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  cancelarFormulario() {
+    this.cerrarFormulario();
+    afterNextRender(() => this.createPoa()?.nativeElement.focus(), { injector: this.injector });
+  }
+
   cerrarFormulario() {
     this.estadoLocal.set('');
     try { if (this.claveInicial) sessionStorage.removeItem(this.claveInicial); }
@@ -239,6 +256,7 @@ export class PoaList {
           this.notice.set(`POA ${poa.anio} creado.`);
           this.createdPoaId.set(poa.id);
           this.cerrarFormulario();
+          afterNextRender(() => this.programPoa()?.nativeElement.focus(), { injector: this.injector });
         },
         error: (error: HttpErrorResponse) =>
           this.error.set(

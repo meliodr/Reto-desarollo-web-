@@ -9,7 +9,8 @@
     <button
       class="button button-primary"
       type="button"
-      (click)="showForm.set(true); notice.set(''); createdPoaId.set(null)"
+      #createPoa
+      (click)="abrirFormulario()"
     >
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14m-7-7v14" /></svg>
       Crear POA
@@ -20,17 +21,20 @@
   <div class="notice notice-success poa-created">
     <span role="status">{{ notice() }}</span>
     @if (createdPoaId(); as id) {
-      <a class="button button-primary" [routerLink]="['/poas', id]">Programar este POA</a>
+      <a #programPoa class="button button-primary" [routerLink]="['/poas', id]">Programar este POA</a>
     }
   </div>
 }
 @if (errorVinculo(); as mensaje) { <p role="alert" class="notice notice-error">{{ mensaje }}</p> }
 @if (showForm()) {
   @if (estadoLocal() && !saving()) { <p role="status">{{estadoLocal()}}</p> }
-  <form class="panel form-section-body poa-form" #form="ngForm" (ngSubmit)="save()">
+  <form class="panel poa-form" aria-labelledby="poa-form-title" #form="ngForm" (ngSubmit)="save()">
+    <header class="form-section-heading"><h2 id="poa-form-title">Crear POA</h2></header>
+    <div class="form-section-body poa-form-fields">
     <div class="field">
       <label for="poa-year">Año del POA</label>
       <input
+        #yearInput
         id="poa-year"
         name="year"
         type="number"
@@ -104,13 +108,15 @@
       </div>
     }
     @if (error()) {
-      <p role="alert" class="notice notice-error">{{ error() }}</p>
+      <p role="alert" class="notice notice-error poa-form-error">{{ error() }}</p>
     }
+    </div>
+    <div class="poa-form-actions">
     <button
       class="button button-secondary"
       type="button"
       [disabled]="saving()"
-      (click)="cerrarFormulario()"
+      (click)="cancelarFormulario()"
     >
       Cancelar
     </button>
@@ -121,6 +127,7 @@
     >
       {{ saving() ? 'Guardando…' : 'Guardar POA' }}
     </button>
+    </div>
   </form>
 }
 @if (loading()) {

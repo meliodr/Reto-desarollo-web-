@@ -1,6 +1,6 @@
 <a class="back-link" routerLink="/poas">← Planes operativos</a>
 @if (error()) {
-  <p role="alert">{{ error() }}</p>
+  <p class="notice notice-error" role="alert">{{ error() }}</p>
   <button type="button" class="button button-secondary" (click)="reload()">Volver a consultar</button>
 }
 @if (message()) { <p role="status">{{ message() }}</p> }
@@ -162,7 +162,8 @@
         @if (!editable()) { <p>Ficha local: {{ productName }} · {{ productDescription }}. La etapa actual no permite enviarla.</p> }
       }
       @if (editable()) {
-        <form #producto="ngForm" class="detail-fields poa-form-producto" [attr.inert]="busy() ? '' : null" (input)="rememberProduct()" (change)="rememberProduct()" (ngSubmit)="saveProduct()">
+        <form #producto="ngForm" class="detail-fields poa-form-producto" aria-labelledby="producto-ficha-titulo" [attr.inert]="busy() ? '' : null" (input)="rememberProduct()" (change)="rememberProduct()" (ngSubmit)="saveProduct()">
+          <h3 id="producto-ficha-titulo" class="poa-texto-amplio">{{ productEditingId ? 'Editar ficha del producto' : 'Agregar producto' }}</h3>
           <div class="field"><label for="producto-nombre">Nombre del producto</label>
             <input id="producto-nombre" name="nombre" [(ngModel)]="productName" maxlength="250" required />
           </div>
@@ -186,7 +187,7 @@
             <textarea id="producto-descripcion" name="descripcion" maxlength="2000" [(ngModel)]="productDescription"></textarea>
           </div>
           <div class="detail-actions">
-          <button type="submit" class="button button-secondary" [disabled]="busy() || producto.invalid">
+          <button type="submit" class="button button-primary" [disabled]="busy() || producto.invalid">
             {{ productEditingId ? 'Guardar ficha del producto' : 'Agregar producto' }}
           </button>
           @if (productEditingId) {

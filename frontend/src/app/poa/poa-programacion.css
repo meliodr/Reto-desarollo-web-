@@ -11,6 +11,13 @@
 .poa-texto-amplio,
 :is(.poa-form-producto, .poa-form-actividad) .detail-actions,
 .poa-meses { grid-column: 1 / -1; }
+.poa-form-producto {
+  padding: 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+.poa-form-producto h3 { margin: 0; font-size: 1rem; }
 .poa-texto-amplio textarea { min-height: 6rem; }
 .poa-meses {
   min-width: 0;

@@ -157,9 +157,19 @@ internal static class PoaEjecucionEndpoints
 
     private static async Task<IResult> CloseAsync(Guid id, DateOnly? periodo, Dictionary<Guid,string?>? acciones, SesionInstitucional session, CancellationToken ct)
     {
-        if(periodo is null || periodo.Value.Day!=1 || periodo.Value.Month is not (1 or 4 or 7 or 10))return Invalid("El cierre debe identificar el primer día de un trimestre natural.");
+        if(periodo is null || periodo.Value is { Year: 9999, Month: 10 } || periodo.Value.Day!=1 || periodo.Value.Month is not (1 or 4 or 7 or 10))return Invalid("El cierre debe identificar el primer día de un trimestre natural.");
         var start=periodo.Value; var end=start.AddMonths(3);
-        if(end>DateOnly.FromDateTime(DateTime.UtcNow))return Invalid("No se puede cerrar un trimestre que todavía no terminó.");
+        await using (var plazo = session.CreateCommand("""
+            SELECT statement_timestamp() >= (@fin::timestamp AT TIME ZONE coalesce((
+                SELECT c.zona FROM sisplan.calendario_aprobado a JOIN sisplan.calendario_trimestral c ON c.id=a.calendario_id
+                WHERE a.periodo=@inicio), 'UTC'))
+            """))
+        {
+            plazo.Parameters.AddWithValue("inicio", start);
+            plazo.Parameters.AddWithValue("fin", end);
+            if (await plazo.ExecuteScalarAsync(ct) is not true)
+                return Invalid("No se puede cerrar un trimestre que todavía no terminó.");
+        }
         await using var tx=await session.Conexion.BeginTransactionAsync(ct);
         await using(var existente=new NpgsqlCommand("SELECT 1 FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo=@periodo",session.Conexion,tx)){
             existente.Parameters.AddWithValue("id",id); existente.Parameters.AddWithValue("periodo",start);

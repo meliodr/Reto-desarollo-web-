@@ -73,6 +73,35 @@ assert set(error['errors']) == {f'fila {n}: {campo}' for n, campo in hallazgos}
 assert not call(path, 200)[0]['confirmada']
 assert call(f"/peis/{pei['id']}/mapa", 200)[0]['ejes'] == []
 
+if os.environ.get('SISPLAN_CI_INTERNA') == '1':
+    from playwright.sync_api import expect, sync_playwright
+    from f0_interfaz import WEB, entrar_como_multi, etapa_chromium
+
+    with sync_playwright() as pw, pw.chromium.launch() as browser, etapa_chromium('recuperar correcciones del Excel PEI'):
+        page = browser.new_page()
+        entrar_como_multi(page, os.environ['SISPLAN_F0_PASSWORD'], os.environ['SISPLAN_F0_TOTP_SEED'])
+        page.goto(WEB + '/peis/' + pei['id'])
+        panel = page.locator('app-pei-excel')
+        fila = panel.locator('details').filter(has_text='Fila 6 ·')
+        fila.locator('summary').click()
+        eje = fila.get_by_label('Eje', exact=True)
+        eje.fill('Nuevo eje local')
+        envios = []
+
+        def desconectar(route):
+            envios.append(route.request.method)
+            route.abort('internetdisconnected')
+
+        page.route('**/excel/*/confirmar', desconectar)
+        panel.get_by_role('button', name='Confirmar todas las filas').click()
+        expect(panel.get_by_role('alert')).to_be_visible()
+        page.reload()
+        fila.locator('summary').click()
+        expect(eje).to_have_value('Nuevo eje local')
+        expect(panel.get_by_role('status')).to_contain_text('sin confirmación')
+        assert envios == ['POST'], envios
+    print('RF-059/062: Chromium recuperó la corrección Excel del PEI sin repetir el envío.')
+
 stage = preparar(blob)
 items=stage['revision']['objetivos'];assert len(items)==20 and len({x['eje'] for x in items})==6 and not stage['revision']['incidencias']
 call(path,200);confirm=path+'/'+stage['id']+'/confirmar';call(confirm,400,'POST',{'objetivos':items[:-1]})

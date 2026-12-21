@@ -129,3 +129,45 @@ it('separa la revisión del área adicional y exige resolver referencias antes d
   http.expectOne('/api/poas/multi/excel?dependenciaId=a').flush(null, {status:204, statusText:'No Content'});
   http.verify();
 });
+it('recupera el Excel del POA sin reenviar y coteja las cuentas con el directorio vigente', async () => {
+  sessionStorage.clear();
+  TestBed.configureTestingModule({imports:[RevisionExcelPoa], providers:[provideHttpClient(), provideHttpClientTesting()]});
+  const session = TestBed.inject(Session);
+  session.active.set({id:'inst', nombre:'Institución', rol:'AnalistaPlanificacion', dependenciaId:null, modulos:{pei:true,poa:true}});
+  vi.spyOn(session, 'draftScope').mockReturnValue(['realm','ana','inst']);
+  const http = TestBed.inject(HttpTestingController);
+  const cuenta = {emisor:'local', sujeto:'ana', responsable:true, dependenciaId:'a'};
+  async function abrir(cuentas: typeof cuenta[]) {
+    const f = TestBed.createComponent(RevisionExcelPoa);
+    f.componentRef.setInput('url', '/poa'); f.componentRef.setInput('etag', '"v1"');
+    f.componentRef.setInput('responsables', []); f.detectChanges();
+    http.expectOne('/poa/excel').flush({id:'matriz', confirmada:false, cuentas, revision:{
+      incidencias:[], filas:[{filaExcel:12, codigo:'1', producto:'Producto', actividad:'Atender', meta:'1',
+        unidad:'unidad', responsable:'Cargo', meses:['1', ...Array(11).fill(null)]}],
+    }});
+    f.detectChanges(); await f.whenStable();
+    return f;
+  }
+  const a = await abrir([cuenta]);
+  const codigo = a.nativeElement.querySelector('fieldset input');
+  codigo.value = '17'; codigo.dispatchEvent(new Event('input', {bubbles:true}));
+  a.destroy();
+  const b = await abrir([cuenta]);
+  const c = b.componentInstance;
+  expect(c.propuestas[0].codigo).toBe('17');
+  c.propuestas[0].cuenta = c.responsablesArea()[0];
+  c.confirmar(c.datos()!);
+  http.expectOne('/poa/excel/matriz/confirmar').error(new ProgressEvent('error'));
+  b.destroy();
+  const otra = await abrir([{...cuenta}]);
+  expect(otra.componentInstance.propuestas[0].cuenta).toBe(otra.componentInstance.responsablesArea()[0]);
+  otra.destroy();
+  const final = (await abrir([])).componentInstance;
+  expect(final.propuestas[0].cuenta).toBeNull();
+  expect(final.propuestas[0].codigo).toBe('17');
+  http.expectNone(r => r.method === 'POST');
+  final.confirmar(final.datos()!);
+  http.expectOne('/poa/excel/matriz/confirmar').flush({});
+  expect(sessionStorage.length).toBe(0);
+  http.verify();
+});

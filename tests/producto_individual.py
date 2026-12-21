@@ -49,7 +49,8 @@ SELECT set_config('sisplan.emisor',responsable_emisor,true),set_config('sisplan.
 INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2002-01-01','UTC','{}','2002-03-01','2002-03-22','2002-03-31',now()-interval '1 day',now()+interval '1 day');
 INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id FROM sisplan.calendario_trimestral WHERE periodo='2002-01-01';
 INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado) VALUES (:'ejec',:'plan',:'actividad','2002-03-01',2,'Dos casos');
-INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUES (:'a',:'ejec',1,'acta','Primera'),(:'b',:'ejec',2,'acta','Segunda');COMMIT;""",text=True,env={**os.environ,'PGPASSWORD':os.environ['SISPLAN_DB_PASSWORD']},check=True)
+INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUES (:'a',:'ejec',1,'acta','Primera'),(:'b',:'ejec',2,'acta','Segunda');
+INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',decode('01','hex'));COMMIT;""",text=True,env={**os.environ,'PGPASSWORD':os.environ['SISPLAN_DB_PASSWORD']},check=True)
     if historico:
         from continuidad_srs import comprobar_continuidad
         comprobar_continuidad(api,path,principal,omitido,body)
@@ -65,10 +66,15 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUE
         from reprogramacion_srs import solicitar
         saldo=solicitar(api,path,actividad.rsplit('/',1)[1])
         ruta=path+'/ejecucion/evidencias/'+ev1+'/correcciones'
-        def paso(actor,accion,detalle,estado=201,exp=None,r=ruta):
-            return api(actor,r,estado,'POST',dict(accion=accion,detalle=detalle,expediente=exp))[0]
-        api('06',ruta.removesuffix('/correcciones')+'/revision',200,'POST',{'estado':'observada','observacion':'Firma ilegible'})
-        exp=paso('05','solicitar','Sustituir referencia ilegible por el acta firmada')['expediente']
+        def paso(actor,accion,detalle,estado=201,exp=None,r=ruta,**extra):
+            return api(actor,r,estado,'POST',dict(accion=accion,detalle=detalle,expediente=exp,**extra))[0]
+        api('05',ruta,422,'POST',dict(accion='solicitar',detalle='Tipo no permitido',campo='tipo',valor='video'))
+        api('05',ruta,409,'POST',dict(accion='solicitar',detalle='No sustituir soporte binario',campo='tipo',valor='contrato'))
+        api('05',ruta,400,'POST',dict(accion='solicitar',detalle='JSON desconocido',campo='referencia',valor='x',campoNoAutorizado='archivo'))
+        exp=paso('05','solicitar','Sustituir referencia ilegible por el acta firmada',campo='referencia',valor='Acta firmada 17')['expediente']
+        tipo_ruta=ruta.replace(ev1,ev2)
+        tipo_exp=paso('05','solicitar','Corregir tipo de soporte sin adjunto',r=tipo_ruta,campo='tipo',valor='contrato')['expediente']
+        paso('06','denegar','Se conserva el tipo de soporte original',exp=tipo_exp,r=tipo_ruta)
         assert tareas('06')==['Revisar solicitud de corrección'] and tareas('03')==[]
         paso('03','autorizar','Sin remisión',409,exp)
         paso('06','remitir','Comprobada la incidencia',201,exp)
@@ -105,11 +111,13 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia) VALUE
         paso('04','autorizar','Solo sustituir la referencia del acta',201,exp)
         assert tareas('05')==['Corregir evidencia'] and tareas('04')==[]
         paso('05','corregir','Acta ajena',409,exp,ruta.replace(ev1,ev2))
-        paso('05','corregir','Acta firmada 17',201,exp)
+        paso('05','corregir','Acta firmada 17',201,exp,campo='referencia',valor='Acta firmada 17')
         paso('05','corregir','Segundo intento',409,exp)
         paso('06','validar','Firma cotejada',201,exp)
         eventos,_=api('04',ruta,200)
         assert [e['accion'] for e in eventos]==['solicitar','remitir','autorizar','corregir','validar'] and eventos[3]['detalle']=='Acta firmada 17'
+        assert all((e['campo'],e['valor'])==('referencia','Acta firmada 17') for e in eventos)
+        actual=api('04',path+'/ejecucion',200)[0]['avances']; assert next(e for a in actual['avances'] for e in a['evidencias'] if e['id']==ev1)['referencia']=='Acta firmada 17'
         print('RF043/044: expediente oportuno sobrevivió al cierre anual, solo el original admitió la corrección, con historia de cinco actos.')
         reg=path+'/ejecucion/regularizaciones'; decision=dict(cierreId=cierre['id'],evidenciaId=ev1,periodoResolucion='2003-01-01',decision='validada',motivo='Acta cotejada')
         bandeja='/poas/pendientes-de-cierre'

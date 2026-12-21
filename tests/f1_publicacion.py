@@ -119,6 +119,10 @@ def run(base, tokens, comprobar_poa=False):
         return api('04', propuesta, status, 'POST', dict(versionOrigenId=candidatos['versionOrigenId'], elemento=x['id'], tipo=x['tipo'], accion=accion, **valores))[0]
     elegir(objetivo,'conservar',409)
     ej = elegir(eje,'ajustar',nombre='Continuidad acordada')['nuevo']
+    from auditoria_versiones_srs import ultimo_cambio
+    sucesion = ultimo_cambio(api, 'pei_sucesion')
+    assert sucesion['version_origen']['nuevo'] == historico['versionId']
+    assert sucesion['version_destino']['nuevo'] == nuevo['versionId']
     elegir(eje,'incorporar',409)
     ob = elegir(objetivo,'conservar')['nuevo']
     ind = elegir(indicador,'incorporar',metaNueva=42)['nuevo']

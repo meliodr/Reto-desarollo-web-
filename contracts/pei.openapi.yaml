@@ -51,7 +51,12 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Evento no visible en la institución activa }
         '200':
-          description: Solo valores modificados, sin adjuntos ni expedientes completos
+          description: >-
+            Campos modificados del evento y referencias de las versiones afectadas.
+            Al aplicar una modificación o reprogramación, version_producto compara la base con
+            el resultado y version_poa identifica la nueva publicación. Al descartar, el producto
+            sale de la composición y su versión posterior es nula. Las decisiones solo muestran
+            el motivo pertinente. Se excluyen adjuntos y expedientes completos.
           content:
             application/json:
               schema:

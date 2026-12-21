@@ -91,4 +91,11 @@ def comprobar(api, ctx):
     assert resultado['versionPoa'] == next(d for d in api('07', descartes, 200)[0] if d['id'] == aplicado['id'])['versionPoa']
     eventos = {e['referencia'] for e in api('07', '/auditoria', 200)[0] if e['entidad'] == 'poa_descarte'}
     assert {rechazado['id'], retirado['id'], aplicado['id']} <= eventos
+    from auditoria_versiones_srs import ultimo_cambio
+    traza = ultimo_cambio(api, 'poa_descarte', aplicado['id'])
+    assert traza['version_producto'] == {'anterior': item['versionBase']['id'], 'nuevo': None}
+    assert traza['version_poa']['nuevo'] == resultado['versionPoa']
+    assert traza['motivo_decision']['nuevo'] == 'Respaldo verificado'
+    rechazo = ultimo_cambio(api, 'poa_descarte', rechazado['id'])
+    assert 'version_producto' not in rechazo and 'version_poa' not in rechazo
     print('RF033: descarte con evidencia y resumen de ejecución, rechazo, retirada, aplicación sin Máxima Autoridad e historia recuperable.')

@@ -34,6 +34,10 @@ interface EventoAuditoria {
     td .button {
       white-space: nowrap;
     }
+    .aud-cambio {
+      min-width: 15rem;
+      overflow-wrap: anywhere;
+    }
     .aud-ref {
       font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
       font-size: 0.875rem;
@@ -88,7 +92,7 @@ interface EventoAuditoria {
                       <p role="alert">No se pudo consultar el cambio.</p>
                     } @else if (changes(); as rows) {
                       @for (row of rows; track row.campo) {
-                        <p>
+                        <p class="aud-cambio">
                           <strong>{{ row.campo }}</strong>: {{ row.antes }} → {{ row.despues }}
                         </p>
                       } @empty {
@@ -123,6 +127,12 @@ interface EventoAuditoria {
 })
 export class Auditoria {
   private readonly entidades: Record<string, string> = {
+    pei_cambio: 'Cambio estratégico del PEI',
+    pei_sucesion: 'Sucesión del PEI',
+    poa_modificacion: 'Modificación de producto',
+    poa_descarte: 'Descarte de producto',
+    poa_reprogramacion: 'Reprogramación',
+    poa_continuidad: 'Continuidad de producto',
     pei_version: 'Versión del PEI',
     pei_transicion: 'Cambio de estado del PEI',
     pei_medicion_oficial: 'Medición del PEI',
@@ -140,6 +150,22 @@ export class Auditoria {
     calendario_trimestral: 'Calendario trimestral',
     calendario_aprobado: 'Aprobación de calendario',
     membresia: 'Membresía',
+  };
+  private readonly campos: Record<string, string> = {
+    version_origen: 'Versión de origen del PEI',
+    version_destino: 'Versión de destino del PEI',
+    version_origen_id: 'Versión de origen del PEI',
+    version_vigente: 'Versión vigente del PEI',
+    version_propuesta: 'Versión propuesta del PEI',
+    version_base: 'Versión base del producto',
+    version_producto: 'Versión del producto en el POA',
+    version_poa: 'Publicación resultante del POA',
+    motivo_decision: 'Motivo de la decisión',
+    poa_id: 'POA',
+    producto_id: 'Producto',
+    anio_destino: 'Año de destino',
+    poa_destino: 'POA de destino',
+    producto_destino: 'Producto de destino',
   };
   entidadNombre(entidad: string) {
     return this.entidades[entidad] ?? entidad.replaceAll('_', ' ');
@@ -175,7 +201,7 @@ export class Auditoria {
         next: (data) =>
           this.changes.set(
             Object.entries(data).map(([campo, v]) => ({
-              campo,
+              campo: this.campos[campo] ?? campo,
               antes: mostrar(v.anterior),
               despues: mostrar(v.nuevo),
             })),

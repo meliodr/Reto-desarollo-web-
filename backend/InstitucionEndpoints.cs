@@ -81,18 +81,35 @@ internal static class InstitucionEndpoints
         // No devolver documentos, adjuntos, credenciales ni instantáneas completas al cliente.
         await using var cmd = sesion.CreateCommand("""
             SELECT (SELECT coalesce(jsonb_object_agg(campo, jsonb_build_object(
-                'anterior',a.anterior->campo,'nuevo',a.nuevo->campo)), '{}'::jsonb)
-              FROM unnest(ARRAY['nombre','codigo','accion','estado','estado_anterior','estado_nuevo',
+                'anterior',previo,'nuevo',posterior)), '{}'::jsonb)
+              FROM (
+                SELECT campo, a.anterior->campo AS previo, a.nuevo->campo AS posterior
+                FROM unnest(ARRAY['nombre','codigo','accion','estado','estado_anterior','estado_nuevo',
                 'suscripcion_desde','suscripcion_hasta','suscripcion_suspendida','zona','pei_habilitado','poa_habilitado',
                 'consulta','consultada_en','consulta_sujeto','decision_sujeto','decidida_en','revision_base',
                 'motivo','motivo_revision','justificacion','decision','observacion','revision','numero',
                 'version','version_origen_id','version_base','pei_version_id','producto_version_id',
+                'version_origen','version_destino','version_vigente','version_propuesta',
+                'poa_id','producto_id','poa_destino','producto_destino','anio_destino',
                 'poa_version_id','solicitud_id','expediente','fecha_inicio','fecha_fin','periodo','anio',
                 'unidad','meta','valor','cantidad','regla','meses','activo','activa','rol','dependencia_id',
                 'avanzar','evidenciar','actividad_id','version_id','operacion','responsabilidad',
                 'permiso_pei','permiso_poa','solo_lectura','solicitante_sujeto','objetivo_sujeto',
                 'solicitante_emisor','objetivo_emisor','decision_emisor']) AS campos(campo)
-              WHERE a.anterior->campo IS DISTINCT FROM a.nuevo->campo)::text
+                UNION ALL
+                -- Las decisiones solo aportan campos explícitos del evento, nunca el expediente completo.
+                SELECT 'motivo_decision', a.anterior #> '{decisiones,-1,motivo}', a.nuevo #> '{decisiones,-1,motivo}'
+                WHERE a.entidad IN ('poa_modificacion','poa_descarte','poa_reprogramacion','poa_continuidad')
+                UNION ALL
+                SELECT 'version_poa', NULL::jsonb, coalesce(a.nuevo->'version_poa', a.nuevo #> '{decisiones,-1,versionPoa}')
+                WHERE a.entidad IN ('poa_modificacion','poa_descarte','poa_reprogramacion')
+                  AND a.nuevo->>'estado'='aplicada' AND a.anterior->>'estado' IS DISTINCT FROM 'aplicada'
+                UNION ALL
+                SELECT 'version_producto', a.anterior->'version_base',
+                       coalesce(a.nuevo->'version_producto', a.nuevo #> '{decisiones,-1,versionProducto}')
+                WHERE a.entidad IN ('poa_modificacion','poa_descarte','poa_reprogramacion')
+                  AND a.nuevo->>'estado'='aplicada' AND a.anterior->>'estado' IS DISTINCT FROM 'aplicada'
+              ) cambios WHERE previo IS DISTINCT FROM posterior)::text
             FROM sisplan.auditoria a WHERE a.institucion_id=@institucion AND a.id=@id
             """);
         cmd.Parameters.AddWithValue("id",id);

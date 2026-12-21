@@ -165,7 +165,7 @@ def comprobar(api):
     rep, _ = api('05', reprogramaciones, 201, 'POST', dict(actividadId=b1, origen=f'{ANIO}-06-01', destino=f'{ANIO}-07-01',
                                                             cantidad=1, motivo='La atención de junio pasa a julio'))
     for actor, accion in [('03', 'remitir'), ('08', 'aprobar'), ('03', 'aplicar')]:
-        api(actor, reprogramaciones + '/' + rep['id'] + '/decision', 200, 'POST', {'accion': accion, 'motivo': accion})
+        decision_rep, _ = api(actor, reprogramaciones + '/' + rep['id'] + '/decision', 200, 'POST', {'accion': accion, 'motivo': accion})
     assert involucrado() == {b1}
     api('03', mods + '/' + tercera['id'] + '/decision', 409, 'POST', {'accion': 'aplicar'})
     vigente = next(a for a in api('05', path + '/programacion', 200)[0]['actividades'] if a['id'] == b1)
@@ -187,6 +187,17 @@ def comprobar(api):
     assert [d['estado'] for d in historial] == ['observada', 'presentada', 'remitida', 'aplicada']
     eventos = {e['referencia'] for e in api('07', '/auditoria', 200)[0] if e['entidad'] == 'poa_modificacion'}
     assert {primera['id'], segunda['id'], tercera['id'], retirada['id'], rechazada['id']} <= eventos
+    from auditoria_versiones_srs import ultimo_cambio
+    expedientes = {m['id']: m for m in api('07', mods, 200)[0]}
+    cambio = ultimo_cambio(api, 'poa_modificacion', primera['id'])
+    assert cambio['version_producto'] == {'anterior': expedientes[primera['id']]['versionBase']['id'],
+                                         'nuevo': aplicada_b['versionProducto']}
+    assert cambio['version_poa']['nuevo'] == aplicada_b['versionPoa']
+    traslado = ultimo_cambio(api, 'poa_reprogramacion', rep['id'])
+    assert traslado['version_producto'] == {'anterior': aplicada_b['versionProducto'],
+                                           'nuevo': expedientes[tercera['id']]['versionBase']['id']}
+    assert traslado['version_poa']['nuevo'] == decision_rep['version']
+    print('RF052: versiones de producto y POA verificadas tras modificación y reprogramación.')
     print('RF029-032: solicitud en ventana, revisión de Área, aplicación por Planificación, versiones A1/B2, '
           'retirada, rechazo, base obsoleta actualizada e involucrados conservados.')
     return dict(path=path, ejes=ejes, poa=poa['id'], A=A['id'], B=B['id'], a1=a1, b1=b1, b3=b3, b3_mod=dict(b3_new, nombre='Base de conocimiento interna'),

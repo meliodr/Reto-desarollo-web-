@@ -33,4 +33,8 @@ def comprobar_continuidad(api, path, producto, omitido, base):
     historial=api('05',ruta,200)[0][0]
     assert historial['producto_destino']==prod['id'] and len(historial['decisiones'])==2
     assert api('05',siguiente+'/programacion',200)[0]['productos'][0]['estado']=='borrador'
+    from auditoria_versiones_srs import ultimo_cambio
+    traza = ultimo_cambio(api, 'poa_continuidad', sol['id'])
+    assert traza['poa_destino']['nuevo'] == destino['id']
+    assert traza['producto_destino']['nuevo'] == prod['id']
     print('RF054: origen oficial, ventana, autorización de Planificación, meta explícita y borrador sucesor sin aprobar.')

@@ -63,6 +63,10 @@ def comprobar(api):
     etiqueta = api('04', f'/pei-versiones/{v2}', 200)[1]['ETag']
     cambio, = api('07', cambios, 200)[0]
     assert (cambio['versionVigente']['id'], cambio['versionPropuesta']['id'], cambio['versionPropuesta']['estado']) == (v1, v2, 'borrador')
+    from auditoria_versiones_srs import ultimo_cambio
+    traza = ultimo_cambio(api, 'pei_cambio', cambio['id'])
+    assert traza['version_vigente']['nuevo'] == v1 and traza['version_propuesta']['nuevo'] == v2
+    assert traza['justificacion']['nuevo'] == solicitud['motivo']
     assert (cambio['ventana'], cambio['ventanaAbierta'], cambio['justificacion']) == (SEGUNDO, False, solicitud['motivo'])
     diferencias = {(d['elemento'], d['clave'], d['cambio']) for d in cambio['diferencias']}
     assert ('eje', '1', 'desactivado') in diferencias and ('eje', '3', 'renombrado') in diferencias, diferencias

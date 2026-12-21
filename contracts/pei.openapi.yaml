@@ -2245,24 +2245,22 @@ paths:
       summary: Consultar los pasos de corrección de una evidencia
       responses:
         '200':
-          description: Operación completada
+          description: Historial con autor y campo/valor congelados en cada paso
           content:
             application/json: {schema: {type: array, items: {$ref: '#/components/schemas/CorreccionPoa'}}}
         '400': {$ref: '#/components/responses/SolicitudInvalida'}
         '401': {$ref: '#/components/responses/SinSesion'}
         '403': {$ref: '#/components/responses/SinPermiso'}
-        '404':
-          description: El registro no está disponible en este ámbito o no reúne las condiciones
+        '404': {description: El registro no está disponible en este ámbito}
     post:
-      summary: Registrar un paso de la corrección de evidencia
-      description: La solicitud abre un expediente en la ventana habilitada. Cada paso posterior identifica el expediente y exige el rol y el paso
-        anterior correspondientes.
+      summary: Registrar un paso de corrección de evidencia
+      description: Las solicitudes pueden congelar referencia o tipo (pdf, excel, imagen, acta, contrato, url). Sin campo/valor se acepta el contrato histórico de detalle. Tipo solo se autoriza si la evidencia no tiene archivo. No se acepta JSON con propiedades desconocidas.
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/OperacionCorreccionPoa'}}}
       responses:
         '201':
-          description: Registro creado
+          description: Paso registrado; la solicitud incluye el campo/valor y los pasos siguientes lo heredan
           content:
             application/json:
               schema:
@@ -2275,12 +2273,8 @@ paths:
         '400': {$ref: '#/components/responses/SolicitudInvalida'}
         '401': {$ref: '#/components/responses/SinSesion'}
         '403': {$ref: '#/components/responses/SinPermiso'}
-        '404':
-          description: El registro no está disponible en este ámbito o no reúne las condiciones
-        '409':
-          description: La ventana, el estado o la versión impiden la operación
-        '422':
-          description: Datos inválidos o incompletos
+        '409': {description: La ventana, el estado o el valor autorizado impiden la operación}
+        '422': {description: Campo/valor no autorizado o inválido}
   /poas/{id}/ejecucion/cierre-anual:
     parameters:
       - {$ref: '#/components/parameters/InstitucionActiva'}
@@ -3783,6 +3777,7 @@ components:
         metaAlDeclarar: {type: [number, 'null']}
     OperacionCorreccionPoa:
       type: object
+      additionalProperties: false
       required: [accion, detalle]
       properties:
         accion:
@@ -3790,18 +3785,27 @@ components:
           enum: [solicitar, remitir, autorizar, denegar, corregir, validar, observar]
         detalle: {type: string, minLength: 1, maxLength: 2048}
         expediente: {type: [string, 'null'], format: uuid}
-      if:
-        properties: {accion: {const: solicitar}}
-      then:
-        properties: {expediente: {type: 'null'}}
-      else:
-        required: [expediente]
-        properties: {expediente: {type: string, format: uuid}}
+        campo: {type: string, enum: [referencia, tipo]}
+        valor: {type: string, minLength: 1, maxLength: 2048}
+      allOf:
+        - if:
+            properties: {campo: {const: tipo}}
+          then:
+            properties: {valor: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}}
+        - if:
+            properties: {accion: {const: solicitar}}
+          then:
+            properties: {expediente: {type: 'null'}}
+          else:
+            required: [expediente]
+            properties: {expediente: {type: string, format: uuid}}
     CorreccionPoa:
       type: object
       required: [expediente, paso, fecha, emisor, sujeto, accion, detalle]
       properties:
         expediente: {type: string, format: uuid}
+        campo: {type: [string, 'null'], enum: [referencia, tipo, null]}
+        valor: {type: [string, 'null'], maxLength: 2048}
         paso: {type: integer, minimum: 1, maximum: 5}
         fecha: {type: string, format: date-time}
         emisor: {type: string}

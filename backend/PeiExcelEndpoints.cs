@@ -55,20 +55,47 @@ internal static class PeiExcelEndpoints
         var headers = new[] { V(3,"A"), V(3,"B"), V(3,"C"), V(3,"D"), V(3,"E") };
         if (!headers[0].Contains("Eje", StringComparison.OrdinalIgnoreCase) || !headers[1].Contains("Objetiv", StringComparison.OrdinalIgnoreCase) || !headers[2].Contains("Resultado", StringComparison.OrdinalIgnoreCase) || !headers[3].Contains("Indicador", StringComparison.OrdinalIgnoreCase) || !headers[4].Contains("Acción", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Encabezados incompatibles.");
-        var merged = merges.Where(m => System.Text.RegularExpressions.Regex.IsMatch(m, @"^A\d+:A\d+$"))
-            .Select(m => { var p=m[1..].Split(":A"); return (Start:int.Parse(p[0]), End:int.Parse(p[1])); }).ToArray();
-        var items = new List<Objetivo>(); var errors = new List<Incidencia>(); var eje = "";
+        var ejes = MatrizPoaExcel.EjesCombinados(merges, "A", 4, V);
+        var items = new List<Objetivo>();
         foreach (var n in rows.Keys.Where(n => n >= 4)) {
-            if (V(n,"A").Length > 0) eje = V(n,"A");
-            else if (!merged.Any(m => n >= m.Start && n <= m.End)) eje = "";
+            var eje = ejes.GetValueOrDefault(n, V(n, "A"));
             var o = new Objetivo(n,eje,V(n,"B").Split('.',2)[0].Trim(),V(n,"B"),V(n,"C"),V(n,"D"),V(n,"E"));
             items.Add(o);
-            if (o.Eje.Length == 0) errors.Add(new(n,"eje","No se pudo identificar el eje de esta fila."));
-            if (new[]{o.Nombre,o.Resultado,o.Indicador,o.Linea}.Any(string.IsNullOrWhiteSpace)) errors.Add(new(n,"contenido","Objetivo, resultado, indicador y línea de acción son obligatorios."));
         }
-        if (items.Count == 0) throw new InvalidDataException("No hay objetivos para revisar.");
-        foreach (var group in items.Where(x=>x.Codigo.Length>0).GroupBy(x=>x.Eje+"/"+x.Codigo).Where(x=>x.Count()>1)) foreach(var o in group) errors.Add(new(o.Fila,"código","Numeración duplicada en las filas "+string.Join(", ",group.Select(x=>x.Fila))));
+        if (items.Count is 0 or > 1000) throw new InvalidDataException("Se requieren entre 1 y 1000 objetivos.");
+        var errors = Validar(items);
         return new(items,errors);
+    }
+
+    private static List<Incidencia> Validar(List<Objetivo> items)
+    {
+        var errores = new List<Incidencia>();
+        foreach (var o in items)
+        {
+            void Campo(string campo, string? valor, int maximo, int minimo = 1)
+            {
+                if (string.IsNullOrWhiteSpace(valor))
+                    errores.Add(new(o.Fila, campo, campo == "eje"
+                        ? "No se pudo identificar el eje de esta fila. Selecciónalo expresamente."
+                        : "Falta un dato obligatorio."));
+                else if (valor.Trim().Length < minimo || valor.Length > maximo || valor.Contains('\0'))
+                    errores.Add(new(o.Fila, campo, $"Usa entre {minimo} y {maximo} caracteres válidos."));
+            }
+            Campo("eje", o.Eje, 200);
+            Campo("código", o.Codigo, 50);
+            Campo("objetivo", o.Nombre, 4000, 3);
+            Campo("resultado", o.Resultado, 4000);
+            Campo("indicador", o.Indicador, 200, 3);
+            Campo("línea de acción", o.Linea, 4000);
+        }
+        var grupos = items.Where(o => !string.IsNullOrWhiteSpace(o.Eje) && !string.IsNullOrWhiteSpace(o.Codigo))
+            .GroupBy(o => (o.Eje.Trim().ToUpperInvariant(), o.Codigo.Trim().ToUpperInvariant()));
+        foreach (var grupo in grupos.Where(g => g.Count() > 1))
+        {
+            var causa = "Numeración duplicada en las filas " + string.Join(", ", grupo.Select(o => o.Fila));
+            foreach (var o in grupo) errores.Add(new(o.Fila, "código", causa));
+        }
+        return errores;
     }
 
     private static async Task<IResult> Consultar(Guid id, SesionInstitucional source, CancellationToken ct)
@@ -88,12 +115,22 @@ internal static class PeiExcelEndpoints
         await using var cmd=new NpgsqlCommand("SELECT revision_excel::text,confirmada_en IS NOT NULL FROM sisplan.pei_importacion WHERE id=@c AND pei_id=@p",source.Conexion,tx);
         cmd.Parameters.AddWithValue("c",importacion);cmd.Parameters.AddWithValue("p",id);
         Revision original; await using(var r=await cmd.ExecuteReaderAsync(ct)){if(!await r.ReadAsync(ct))return Results.NotFound();if(r.GetBoolean(1))return Results.Conflict("Esta matriz ya fue incorporada.");original=JsonSerializer.Deserialize<Revision>(r.GetString(0),Json)!;}
-        if(input.Objetivos is not {Count:>0 and <=1000} items || !items.Select(x=>x.Fila).Order().SequenceEqual(original.Objetivos.Select(x=>x.Fila).Order()))return Results.ValidationProblem(new Dictionary<string,string[]>{{"objetivos",["Deben revisarse todas las filas de origen, sin omitir ni duplicar."]}});
-        var codes=new HashSet<(string,string)>(); var axes=new Dictionary<string,Guid>(StringComparer.OrdinalIgnoreCase); var clean=new List<Objetivo>();
-        foreach(var o in items){
+        if (input.Objetivos is not { Count: > 0 and <= 1000 } items || items.Any(o => o is null)
+            || !items.Select(o => o.Fila).Order().SequenceEqual(original.Objetivos.Select(o => o.Fila).Order()))
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+                { ["objetivos"] = ["Deben revisarse todas las filas de origen, sin omitir ni duplicar."] });
+        var errores = Validar(items);
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores.GroupBy(e => $"fila {e.Fila}: {e.Campo}")
+                .ToDictionary(g => g.Key, g => g.Select(e => e.Causa).ToArray()));
 
-            if(string.IsNullOrWhiteSpace(o.Eje)||o.Eje.Length>200||string.IsNullOrWhiteSpace(o.Nombre)||o.Nombre.Trim().Length<3||o.Nombre.Length>4000||string.IsNullOrWhiteSpace(o.Resultado)||o.Resultado.Length>4000||string.IsNullOrWhiteSpace(o.Indicador)||o.Indicador.Trim().Length<3||o.Indicador.Length>200||string.IsNullOrWhiteSpace(o.Linea)||o.Linea.Length>4000||string.IsNullOrWhiteSpace(o.Codigo)||o.Codigo.Length>50)return Results.ValidationProblem(new Dictionary<string,string[]>{[$"fila {o.Fila}"]=["Completa eje, objetivo, código, resultado, indicador y línea de acción dentro de los límites."]});
-            var item=o with{Eje=o.Eje.Trim(),Codigo=o.Codigo.Trim(),Nombre=o.Nombre.Trim(),Resultado=o.Resultado.Trim(),Indicador=o.Indicador.Trim(),Linea=o.Linea.Trim()};if(!codes.Add((item.Eje.ToUpperInvariant(),item.Codigo.ToUpperInvariant())))return Results.ValidationProblem(new Dictionary<string,string[]>{[$"fila {item.Fila}: código"]=["Código duplicado en el mismo eje."]});clean.Add(item);
+        var axes = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var clean = new List<Objetivo>();
+        foreach (var o in items.OrderBy(o => o.Fila))
+        {
+            var item = o with { Eje = o.Eje.Trim(), Codigo = o.Codigo.Trim(), Nombre = o.Nombre.Trim(),
+                Resultado = o.Resultado.Trim(), Indicador = o.Indicador.Trim(), Linea = o.Linea.Trim() };
+            clean.Add(item);
             if(!axes.ContainsKey(item.Eje)){var eid=Guid.NewGuid();axes.Add(item.Eje,eid);cmd.Parameters.Clear();cmd.Parameters.AddWithValue("e",eid);cmd.Parameters.AddWithValue("v",parent.Value.Id);cmd.Parameters.AddWithValue("n",item.Eje);cmd.CommandText="INSERT INTO sisplan.eje(id,pei_version_id) VALUES(@e,@v); INSERT INTO sisplan.eje_version(eje_id,revision,nombre,activo) VALUES(@e,1,@n,true)";await cmd.ExecuteNonQueryAsync(ct);}
             var oid=Guid.NewGuid();cmd.Parameters.Clear();cmd.Parameters.AddWithValue("o",oid);cmd.Parameters.AddWithValue("e",axes[item.Eje]);cmd.Parameters.AddWithValue("c",item.Codigo);cmd.Parameters.AddWithValue("n",item.Nombre.Length<=200?item.Nombre:item.Nombre[..199]+"…");cmd.Parameters.AddWithValue("d",item.Nombre);cmd.Parameters.AddWithValue("r",item.Resultado);cmd.Parameters.AddWithValue("l",item.Linea);cmd.Parameters.AddWithValue("i",Guid.NewGuid());cmd.Parameters.AddWithValue("iv",item.Indicador);
             cmd.CommandText="INSERT INTO sisplan.objetivo(id,eje_id,eje_revision,codigo,nombre,descripcion,resultado_esperado,linea_accion) VALUES(@o,@e,1,@c,@n,@d,@r,@l); INSERT INTO sisplan.indicador(id,objetivo_id,nombre,origen_digemaps) VALUES(@i,@o,@iv,true)"; await cmd.ExecuteNonQueryAsync(ct);

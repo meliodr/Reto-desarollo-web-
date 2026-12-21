@@ -41,24 +41,35 @@ internal static class MatrizPoaExcel
         }
         return (rows,hoja.Descendants(S+"mergeCell").Select(c=>(string?)c.Attribute("ref")??"").ToArray());
     }
+    // Solo se hereda el valor de la primera celda del propio bloque vertical.
+    internal static Dictionary<int, string> EjesCombinados(string[] rangos, string columna,
+        int primeraFila, Func<int, string, string> valor)
+    {
+        var ejes = new Dictionary<int, string>();
+        var patron = new Regex($@"^{columna}([0-9]+):{columna}([0-9]+)$");
+        foreach (var rango in rangos)
+        {
+            var m = patron.Match(rango);
+            if (!m.Success) continue;
+            if (!int.TryParse(m.Groups[1].Value, out var inicio) || !int.TryParse(m.Groups[2].Value, out var fin)
+                || fin > 10000 || inicio < 1 || inicio > fin)
+                throw new InvalidDataException("Eje combinado inválido.");
+            if (inicio < primeraFila) continue;
+            var eje = valor(inicio, columna);
+            for (var n = inicio; n <= fin; n++)
+                if ((n != inicio && valor(n, columna).Length != 0) || !ejes.TryAdd(n, eje))
+                    throw new InvalidDataException("Los bloques de eje se solapan.");
+        }
+        return ejes;
+    }
+
     public static Revision Leer(Stream stream)
     {
         var (rows,combinaciones)=LeerHoja(stream,"Matriz POA");
         string V(int n,string col)=>rows.TryGetValue(n,out var cells)?cells.GetValueOrDefault(col,""):"";
         if(!V(9,"C").Contains("Producto",StringComparison.OrdinalIgnoreCase)||!V(9,"D").Contains("Activ",StringComparison.OrdinalIgnoreCase)||!V(9,"I").Contains("Mensual",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Los encabezados no corresponden a la matriz institucional de POA.");
         var filas=new List<Fila>();var incidencias=new List<Incidencia>();
-        // Solo las combinaciones verticales reales de la columna del eje se propagan.
-        var ejes = new Dictionary<int, string>();
-        foreach (var rango in combinaciones) {
-            var m = Regex.Match(rango, @"^B(\d+):B(\d+)$");
-            if (!m.Success) continue;
-            if (!int.TryParse(m.Groups[1].Value, out var inicio) || !int.TryParse(m.Groups[2].Value, out var fin)
-                || fin > 10000 || inicio < 1 || inicio > fin) throw new InvalidDataException("Eje combinado inválido.");
-            if (inicio < 12) continue;
-            for (var n = inicio + 1; n <= fin; n++)
-                if (V(n,"B").Length != 0 || !ejes.TryAdd(n, V(inicio,"B")))
-                    throw new InvalidDataException("Los bloques de eje se solapan.");
-        }
+        var ejes = EjesCombinados(combinaciones, "B", 12, V);
         foreach(var n in rows.Keys.Where(n=>n>=12)){
             var producto=V(n,"C");var codigo=Regex.Match(producto,@"^Producto\s+(\d+)\b",RegexOptions.IgnoreCase).Groups[1].Value;
             var meses=Enumerable.Range('I',12).Select(c=>V(n,((char)c).ToString()) is {Length:>0} v?v:null).ToArray();

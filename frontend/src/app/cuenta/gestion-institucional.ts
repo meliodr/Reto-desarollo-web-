@@ -86,6 +86,7 @@ export class GestionInstitucional {
 
   actualizar() {
     this.error.set('');
+    this.mensaje.set('');
     this.editar();
     this.leerCatalogos();
     if (this.rol === 'SuperAdministrador') this.leerRegistro();
@@ -121,13 +122,17 @@ export class GestionInstitucional {
 
   guardar(config: Configuracion) {
     const alta = config.revision === 0;
+    const nombre = this.registro()?.disponibles.find((i) => i.id === config.id)?.nombre;
+    if (alta && !nombre) return;
     const body = { ...config, desde: config.desde || null, hasta: config.hasta || null };
     this.enviar(this.http.request(alta ? 'POST' : 'PUT', instituciones, { body }), () => {
       this.mensaje.set(
         alta
-          ? 'Institución registrada. Puedes seleccionarla en el menú de instituciones.'
+          ? `Alta registrada: ${nombre}. Selecciónala en Institución activa para revisar la suscripción.`
           : 'Se guardaron la suscripción y los módulos.',
       );
+      this.registro.set(null);
+      this.configuracion = undefined;
       this.leerRegistro();
       // La lista de membresías y sus permisos los determina el servidor.
       this.http.get<{ instituciones: Institucion[] }>('/api/v1/sesion').subscribe({

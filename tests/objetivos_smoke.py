@@ -14,14 +14,14 @@ def main():
     draft = {
         "nombre": f"PEI de objetivos {uuid4().hex[:8]}",
         "tipo": "ordinario",
-        "fechaInicio": "2026-01-01",
-        "fechaFin": "2029-12-31",
+        "fechaInicio": "2031-01-01",
+        "fechaFin": "2034-12-31",
         "mision": "Misión de prueba.",
         "vision": "Visión de prueba.",
         "valores": "Transparencia y responsabilidad.",
     }
     pei, _ = request(base, "/peis", 201, "POST", draft)
-    other, _ = request(base, "/peis", 201, "POST", draft)
+    other, _ = request(base, "/peis", 201, "POST", dict(draft, fechaInicio="2045-01-01", fechaFin="2048-12-31"))
     ejes = f"/peis/{pei['id']}/ejes"
     eje, headers = request(base, ejes, 201, "POST", {"nombre": "Servicios digitales"})
     tag = headers["ETag"]

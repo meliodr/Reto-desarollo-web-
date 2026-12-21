@@ -44,7 +44,7 @@ def check_roles(api, year, draft):
         # RF-050: la función administrativa (01 y 02) no concede consulta de expedientes.
         api(who, "/peis", 403 if i in (1, 2) else 200)
         api(who, "/poas", 403 if i in (1, 2) else 200)
-        api(who, "/peis", 201 if i == 4 else 403, "POST", draft)
+        api(who, "/peis", 201 if i == 4 else 403, "POST", dict(draft, fechaInicio=f"{year+6}-01-01", fechaFin=f"{year+9}-12-31"))
         api(who, "/poas", 201 if i in (3, 4, 5) else 403, "POST", {"anio": year + i})
         api(who, "/auditoria", 200 if i in (2, 7) else 403)
     area_plan, _ = api("05", "/poas", 201, "POST", {"anio": year + 12, "dependenciaId": AREA_1})
@@ -55,7 +55,7 @@ def check_roles(api, year, draft):
     second = api("12", "/poas", 200)[0]
     assert area_plan["id"] in ids(first) and area_plan["id"] not in ids(second)
     assert other["id"] in ids(second) and other["id"] not in ids(first)
-    api("14", "/peis", 201, "POST", draft)
+    api("14", "/peis", 201, "POST", dict(draft, fechaInicio=f"{year+1}-01-01", fechaFin=f"{year+4}-12-31"))
     api("14", "/peis", 403, "POST", draft, institution=B)
     print("F0-02: nueve roles, consulta de auditoría y dos dependencias activas comprobados.")
 
@@ -272,15 +272,18 @@ def main():
             assert all(row[field] is None for field in ("peiId", "peiVersionId", "peiNombre"))
     if not poas:
         api("04", "/poas", 403, "POST", {"anio": args.year + 15})
-        api("04", "/peis", 201, "POST", draft)
+        api("04", "/peis", 201, "POST", dict(draft, fechaInicio=f"{args.year+7}-01-01", fechaFin=f"{args.year+10}-12-31"))
     print(f"F0-07: modo {args.modo} comprobado.")
     if peis and poas:
         from calendario_srs import comprobar
         comprobar(api, B)
         check_session(api)
         check_roles(api, args.year, draft)
-        check_structure(api, draft)
-        check_isolation(api, args.year, draft)
+        def periodo(offset):
+            inicio = args.year + offset
+            return dict(draft, fechaInicio=f"{inicio}-01-01", fechaFin=f"{inicio+3}-12-31")
+        check_structure(api, periodo(2))
+        check_isolation(api, args.year, periodo(3))
         check_workflow(api, draft)
         from ventanas_formulacion_srs import comprobar as comprobar_ventanas
         comprobar_ventanas(api)

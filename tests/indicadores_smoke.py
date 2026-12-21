@@ -21,7 +21,7 @@ def main():
         "valores": "Transparencia y responsabilidad.",
     }
     pei, _ = request(base, "/peis", 201, "POST", draft)
-    other_pei, _ = request(base, "/peis", 201, "POST", draft)
+    other_pei, _ = request(base, "/peis", 201, "POST", dict(draft, fechaInicio="2049-01-01", fechaFin="2052-12-31"))
     ejes = f"/peis/{pei['id']}/ejes"
     eje, eje_headers = request(base, ejes, 201, "POST", {"nombre": "Servicios digitales"})
     other_eje, _ = request(base, ejes, 201, "POST", {"nombre": "Gestión de procesos"})

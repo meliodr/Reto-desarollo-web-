@@ -116,6 +116,10 @@ app.Use(async (context, next) =>
     {
         await Results.Problem(statusCode: 403, title: "La operación excede los permisos del ámbito activo.").ExecuteAsync(context);
     }
+    catch (PostgresException error) when (error.ConstraintName == "pei_expediente_unico" && !context.Response.HasStarted)
+    {
+        await Results.Problem(statusCode: 409, detail: "Ya existe un PEI para esta vigencia. Continúa desde la lista de planes.").ExecuteAsync(context);
+    }
     catch (PostgresException error) when (error.ConstraintName == "unidad_vigente" && !context.Response.HasStarted)
     {
         await Results.Problem(statusCode: 422, title: "La unidad se desactivó. Selecciona una unidad vigente.").ExecuteAsync(context);
@@ -194,7 +198,7 @@ pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepos
         return error;
 
     if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "pei", fields!.FechaInicio.Year, fields.FechaFin.Year, cancellationToken))
-        return Results.Conflict("No hay una ventana de formulación PEI autorizada que cubra toda la vigencia.");
+        return Results.Problem(statusCode: 409, detail: "No hay una ventana de formulación PEI autorizada que cubra toda la vigencia.");
 
     var snapshot = await repository.CreateAsync(fields!, cancellationToken);
     response.Headers.ETag = snapshot.ETag;

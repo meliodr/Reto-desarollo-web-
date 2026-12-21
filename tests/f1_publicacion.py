@@ -370,8 +370,8 @@ def run(base, tokens, comprobar_poa=False):
     assert api("07", path, 200)[0]["estado"] == "aprobado"
 
     concurrent = []
-    for _ in range(2):
-        candidate, tag = create("2174-01-01", "2177-12-31")
+    for inicio in ("2174-01-01", "2175-01-01"):
+        candidate, tag = create(inicio, f"{int(inicio[:4])+3}-12-31")
         load(candidate)
         concurrent.append(approve(candidate, tag))
     with ThreadPoolExecutor(max_workers=2) as pool:

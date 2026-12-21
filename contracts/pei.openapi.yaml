@@ -162,7 +162,7 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '201': { $ref: '#/components/responses/PeiCreado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
-        '409': { description: No hay una ventana de formulación PEI autorizada que cubra toda la vigencia }
+        '409': { description: Vigencia no autorizada o con expediente existente }
         '415': { description: Se requiere application/json }
         '422': { $ref: '#/components/responses/Validacion' }
   /peis/{id}:

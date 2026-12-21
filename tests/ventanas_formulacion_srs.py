@@ -31,7 +31,9 @@ def comprobar(api):
     created_pei, headers = api('04', '/peis', 201, 'POST', pei)
     api('04', '/pei-versiones/' + created_pei['versionId'], 409, 'PATCH',
         dict(pei, fechaInicio='2501-01-01', fechaFin='2504-12-31'), headers['ETag'])
-    created_poa, _ = api('04', '/poas', 201, 'POST', poa)
+    api('14', '/peis', 409, 'POST', dict(pei, nombre='Mismo proceso con otro nombre'))
+    assert [p['id'] for p in api('04', '/peis', 200)[0] if p['fechaInicio'] == pei['fechaInicio']] == [created_pei['id']]
+    created_poa, _ = api('05', '/poas', 201, 'POST', poa)
     assert created_pei['fechaInicio'] == pei['fechaInicio'] and created_poa['anio'] == year
 
     # La solicitud solapada queda en propuesta y la segunda autorización devuelve 409.

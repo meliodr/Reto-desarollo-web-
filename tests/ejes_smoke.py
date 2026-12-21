@@ -30,14 +30,14 @@ def main():
     draft = {
         "nombre": f"PEI de ejes {uuid4().hex[:8]}",
         "tipo": "ordinario",
-        "fechaInicio": "2026-01-01",
-        "fechaFin": "2029-12-31",
+        "fechaInicio": "2027-01-01",
+        "fechaFin": "2030-12-31",
         "mision": "Misión de prueba.",
         "vision": "Visión de prueba.",
         "valores": "Transparencia y responsabilidad.",
     }
     pei, _ = request(base, "/peis", 201, "POST", draft)
-    other_pei, _ = request(base, "/peis", 201, "POST", draft)
+    other_pei, _ = request(base, "/peis", 201, "POST", dict(draft, fechaInicio="2041-01-01", fechaFin="2044-12-31"))
     collection = f"/peis/{pei['id']}/ejes"
     listed, _ = request(base, collection, 200)
     assert listed == []

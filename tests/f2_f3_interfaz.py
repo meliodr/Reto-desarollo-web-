@@ -116,7 +116,9 @@ def programar(page, directory):
                 paneles=page.locator('app-poa-correcciones summary')
                 expect(paneles).to_have_count(2)
                 for panel in paneles.all(): panel.click()
-                expect(page.locator('app-poa-correcciones li').filter(has_text='Acta firmada 17')).to_be_visible()
+                actos = page.locator('app-poa-correcciones li').filter(has_text='referencia = Acta firmada 17')
+                expect(actos).to_have_count(5)
+                expect(actos.last).to_be_visible()
             with etapa_chromium(f'leer el corte original a {ancho} px'):
                 corte=page.locator('details').filter(has=page.locator('summary').filter(has_text='resultado al cierre')).first
                 corte.locator('summary').click()

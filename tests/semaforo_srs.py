@@ -47,7 +47,10 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,regist
     cierre=api('03',corte,201,'POST',acciones)[0]; filas={a['actividadId']:a for a in cierre['resultado']['actividades']}
     informe=api('07','/poas/informe?anio=2004&trimestre=1',200)[0]
     resultados={r['actividadId']:r for area in informe['areas'] for grupo in area['grupos'] for r in grupo['resultados']}
-    totales=informe['institucion']['grupos'][0]['totales']
+    grupos={g['regla']:g for g in informe['institucion']['grupos']}
+    for regla in sin_regla.values():
+        assert grupos[regla]['distribucion'] == dict(verde=0, amarillo=0, rojo=0, noAplica=0, sinReglaValidada=1)
+    totales=grupos['acumulativa']['totales']
     assert totales['declarado']==totales['verificado']==444.992 and totales['programado']==740,totales
     for aid,(meta,valor,porcentaje,color) in zip(ids,casos):
         assert (resultados[aid]['cumplimiento'],resultados[aid]['semaforo'])==(porcentaje,color),resultados[aid]

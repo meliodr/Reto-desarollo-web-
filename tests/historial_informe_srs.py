@@ -154,12 +154,12 @@ def comprobar_informe(api):
     talleres = grupos[('unidad', 'acumulativa')]
     totales = {k: num(v) for k, v in talleres['totales'].items()}
     assert totales == {'programado': 7, 'declarado': 4, 'verificado': 3, 'cumplimiento': Decimal('42.86')}, totales
-    assert talleres['distribucion'] == {'verde': 0, 'amarillo': 0, 'rojo': 2, 'noAplica': 0}
+    assert talleres['distribucion'] == {'verde': 0, 'amarillo': 0, 'rojo': 2, 'noAplica': 0, 'sinReglaValidada': 0}
     personas = grupos[('expediente', 'acumulativa')]
     assert num(personas['totales']['verificado']) == 10 and personas['distribucion']['verde'] == 1
     # Valor final: rige la medición del corte (marzo), sin sumar enero ni otras metas, y no hay total del grupo.
     finales = grupos[('porcentaje', 'valor_final')]
-    assert finales['totales'] is None and finales['distribucion'] == {'verde': 0, 'amarillo': 1, 'rojo': 1, 'noAplica': 0}
+    assert finales['totales'] is None and finales['distribucion'] == {'verde': 0, 'amarillo': 1, 'rojo': 1, 'noAplica': 0, 'sinReglaValidada': 0}
     cobertura = next(r for r in finales['resultados'] if r['actividadId'] == ids['c1'])
     assert (num(cobertura['programado']), num(cobertura['declarado']), num(cobertura['verificado']),
             num(cobertura['cumplimiento']), cobertura['semaforo']) == (80, 70, 70, Decimal('87.5'), 'amarillo'), cobertura

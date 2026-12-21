@@ -126,6 +126,7 @@ export class PoaList {
   private readonly injector = inject(Injector);
   private readonly createPoa = viewChild<ElementRef<HTMLButtonElement>>('createPoa');
   private readonly yearInput = viewChild<ElementRef<HTMLInputElement>>('yearInput');
+  private readonly programPoa = viewChild<ElementRef<HTMLAnchorElement>>('programPoa');
 
   abrirFormulario() {
     this.showForm.set(true);
@@ -255,6 +256,7 @@ export class PoaList {
           this.notice.set(`POA ${poa.anio} creado.`);
           this.createdPoaId.set(poa.id);
           this.cerrarFormulario();
+          afterNextRender(() => this.programPoa()?.nativeElement.focus(), { injector: this.injector });
         },
         error: (error: HttpErrorResponse) =>
           this.error.set(

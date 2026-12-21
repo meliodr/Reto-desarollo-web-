@@ -75,7 +75,7 @@
 @if (data(); as informe) {
   <div class="contexto-informe" role="status"><strong>POA {{ informe.anio }} · {{ informe.trimestre ? 'Trimestre ' + informe.trimestre : 'Año completo' }}
     @if (informe.version) { · Versión {{ informe.version }} }</strong>
-    <span>{{ filas().length }} {{ filas().length === 1 ? 'actividad publicada' : 'actividades publicadas' }} en el resultado de la consulta</span></div>
+    <span>{{ filas().length }} {{ filas().length === 1 ? 'actividad publicada' : 'actividades publicadas' }}</span></div>
   <p class="nota-informe">
     @if (versionConsultada()) {
       Solo se incluyen declaraciones vinculadas a la versión {{ versionConsultada() }} del POA y del producto correspondiente.

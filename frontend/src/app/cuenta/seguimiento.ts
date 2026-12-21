@@ -95,7 +95,7 @@ interface PeiSeguimiento {
           <div class="glass kpi">
             <span class="kpi-etiqueta">Mediciones por revisar</span>
             <span class="kpi-valor">{{ medicionesDisponibles() ? totales().pendientes : '—' }}</span>
-            <span class="kpi-nota">{{ peiError() ? 'Consulta incompleta' : peis() === null ? 'Consultando…' : totales().observadas + ' observadas' }}</span>
+            <span class="kpi-nota">{{ peiError() ? 'Consulta incompleta' : peis() === null ? 'Consultando…' : totales().observadas + (totales().observadas === 1 ? ' observada' : ' observadas') }}</span>
           </div>
         }
         @if (session.poa()) {
@@ -142,9 +142,9 @@ interface PeiSeguimiento {
                   </div>
                   @if (item.mediciones; as m) {
                     <div class="metricas">
-                      <span class="chip chip-ok">{{ contar(m, 'validada') }} validadas</span>
-                      <span class="chip chip-warn">{{ contar(m, 'pendiente') }} pendientes</span>
-                      <span class="chip chip-bad">{{ contar(m, 'observada') }} observadas</span>
+                      <span class="chip chip-ok">Validadas · {{ contar(m, 'validada') }}</span>
+                      <span class="chip chip-warn">Pendientes · {{ contar(m, 'pendiente') }}</span>
+                      <span class="chip chip-bad">Observadas · {{ contar(m, 'observada') }}</span>
                     </div>
                   } @else {
                     <p class="plan-nota">No se pudieron consultar las mediciones de este plan.</p>

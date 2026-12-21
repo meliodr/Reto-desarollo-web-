@@ -9,7 +9,7 @@ legend { padding: 0; margin-block-end: .6rem; font-size: 1rem; font-weight: 650;
 .opciones { display: grid; }
 .preferencias fieldset:first-of-type .opciones {
   gap: .55rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .opcion { display: flex; gap: .75rem; align-items: center; min-height: 44px; cursor: pointer; }
 .opcion input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--blue); }
@@ -30,6 +30,9 @@ legend { padding: 0; margin-block-end: .6rem; font-size: 1rem; font-weight: 650;
 .muestra-2 { font-size: 1.12rem; }
 .muestra-3 { font-size: 1.24rem; }
 
+@container (max-width: 32rem) {
+  .preferencias fieldset:first-of-type .opciones { grid-template-columns: minmax(0, 1fr); }
+}
 @container (min-width: 53rem) {
   .config-layout { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); }
 }

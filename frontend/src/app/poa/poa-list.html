@@ -21,7 +21,7 @@
   <div class="notice notice-success poa-created">
     <span role="status">{{ notice() }}</span>
     @if (createdPoaId(); as id) {
-      <a class="button button-primary" [routerLink]="['/poas', id]">Programar este POA</a>
+      <a #programPoa class="button button-primary" [routerLink]="['/poas', id]">Programar este POA</a>
     }
   </div>
 }

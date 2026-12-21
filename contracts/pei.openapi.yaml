@@ -746,6 +746,10 @@ paths:
       - $ref: '#/components/parameters/InstitucionActiva'
     get:
       summary: Consultar tareas y decisiones de la identidad activa en todos los años
+      description: >-
+        Incluye pendientes trasladados y continuidad entre años. Los vencimientos de entrega
+        y de solicitudes de los próximos 30 días se muestran por separado en la zona del calendario aprobado.
+        Los vencimientos de actividad corresponden a la composición publicada vigente.
       responses:
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/SinSesion' }
@@ -764,7 +768,7 @@ paths:
                     fecha: { type: string, format: date }
                     accion: { type: string }
                     detalle: { type: string }
-                    ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
+                    ruta: { type: string, pattern: '^/(peis|poas|calendario|accesos|gestion-institucional)(/|$)' }
   /calendario/eventos:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

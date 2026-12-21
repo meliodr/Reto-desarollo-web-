@@ -69,7 +69,19 @@ def resolver_tras_cierre(api, path, actividad):
     plazo(-2,1)
     evidencia = api('05', evidencias, 201, 'POST', soporte)[0]
     plazo(-2,-1)
-    api('06', evidencias+'/'+evidencia['id']+'/revision', 200, 'POST', dict(estado='validada'))
+    origen = evidencias+'/'+evidencia['id']
+    api('06', origen+'/revision', 200, 'POST', dict(estado='observada', observacion='Es un contrato'))
+    cambios = origen+'/correcciones'
+    propuesta = dict(campo='tipo', valor='contrato')
+    exp = api('05', cambios, 201, 'POST', dict(accion='solicitar', detalle='Reclasificar el acta', **propuesta))[0]['expediente']
+    for actor, accion in [('06','remitir'), ('03','autorizar'), ('05','corregir'), ('06','validar')]:
+        datos = dict(accion=accion, expediente=exp, detalle='Comprobación de contrato')
+        if accion == 'corregir':
+            api(actor, cambios, 409, 'POST', dict(datos, campo='referencia', valor='Otro documento'))
+            datos.update(propuesta)
+        api(actor, cambios, 201, 'POST', datos)
+    revisada = api('07', path+'/ejecucion', 200)[0]['avances'][0]['evidencias'][0]
+    assert (revisada['tipo'], revisada['referencia']) == ('contrato', 'Informe de enero')
     api('03', cierres+'07-01', 201, 'POST', {})
     api('05', ruta, 409, 'POST', dict(solicitud, destino='2006-09-01'))
     expediente = api('05', ruta, 201, 'POST', solicitud)[0]['id']

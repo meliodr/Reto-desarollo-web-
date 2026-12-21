@@ -2254,7 +2254,7 @@ paths:
         '404': {description: El registro no está disponible en este ámbito}
     post:
       summary: Registrar un paso de corrección de evidencia
-      description: Las solicitudes pueden congelar referencia o tipo (pdf, excel, imagen, acta, contrato, url). Sin campo/valor se acepta el contrato histórico de detalle. Tipo solo se autoriza si la evidencia no tiene archivo. No se acepta JSON con propiedades desconocidas.
+      description: Toda nueva solicitud fija la referencia o el tipo (pdf, excel, imagen, acta, contrato, url) y su valor exacto. Los expedientes anteriores conservan su historial. Tipo solo se autoriza si la evidencia no tiene archivo. No se acepta JSON con propiedades desconocidas.
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/OperacionCorreccionPoa'}}}
@@ -3811,6 +3811,7 @@ components:
         - if:
             properties: {accion: {const: solicitar}}
           then:
+            required: [campo, valor]
             properties: {expediente: {type: 'null'}}
           else:
             required: [expediente]

@@ -68,6 +68,7 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         ruta=path+'/ejecucion/evidencias/'+ev1+'/correcciones'
         def paso(actor,accion,detalle,estado=201,exp=None,r=ruta,**extra):
             return api(actor,r,estado,'POST',dict(accion=accion,detalle=detalle,expediente=exp,**extra))[0]
+        api('05',ruta,422,'POST',dict(accion='solicitar',detalle='Cambio sin delimitar'))
         api('05',ruta,422,'POST',dict(accion='solicitar',detalle='Tipo no permitido',campo='tipo',valor='video'))
         api('05',ruta,409,'POST',dict(accion='solicitar',detalle='No sustituir soporte binario',campo='tipo',valor='contrato'))
         api('05',ruta,400,'POST',dict(accion='solicitar',detalle='JSON desconocido',campo='referencia',valor='x',campoNoAutorizado='archivo'))
@@ -105,8 +106,8 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
     if historico:
         # Sin expediente previo, el segundo soporte sigue pendiente: ni el cierre ni una
         # autorización para el primer soporte habilitan al aportante para corregirlo.
-        paso('05','solicitar','Corregir segundo soporte tras el cierre',409,None,ruta.replace(ev1,ev2))
-        paso('05','solicitar','Solicitud tardía',409)
+        paso('05','solicitar','Corregir segundo soporte tras el cierre',409,None,ruta.replace(ev1,ev2),campo='tipo',valor='contrato')
+        paso('05','solicitar','Solicitud tardía',409,campo='referencia',valor='Otra acta')
         assert tareas('04')==['Decidir corrección'] and tareas('03',ev2)==['Regularizar evidencia']
         paso('04','autorizar','Solo sustituir la referencia del acta',201,exp)
         assert tareas('05')==['Corregir evidencia'] and tareas('04')==[]
@@ -118,7 +119,8 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         eventos,_=api('04',ruta,200)
         assert [e['accion'] for e in eventos]==['solicitar','remitir','autorizar','corregir','validar'] and eventos[3]['detalle']=='Acta firmada 17'
         assert all((e['campo'],e['valor'])==('referencia','Acta firmada 17') and e['emisor'] and e['sujeto'] for e in eventos)
-        actual=api('04',path+'/ejecucion',200)[0]['avances']; assert next(e for a in actual['avances'] for e in a['evidencias'] if e['id']==ev1)['referencia']=='Acta firmada 17'
+        actual=api('04',path+'/ejecucion',200)[0]['avances']
+        assert next(e for a in actual for e in a['evidencias'] if e['id']==ev1)['referencia']=='Acta firmada 17'
         print('RF043/044: expediente oportuno sobrevivió al cierre anual, solo el original admitió la corrección, con historia de cinco actos.')
         reg=path+'/ejecucion/regularizaciones'; decision=dict(cierreId=cierre['id'],evidenciaId=ev1,periodoResolucion='2003-01-01',decision='validada',motivo='Acta cotejada')
         bandeja='/poas/pendientes-de-cierre'

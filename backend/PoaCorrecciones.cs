@@ -26,10 +26,10 @@ internal static class PoaCorrecciones
     private static async Task<IResult> Registrar(Guid id, Guid evidencia, Cambio cambio, SesionInstitucional s, CancellationToken ct)
     {
         var structured = cambio.Campo is not null || cambio.Valor is not null;
+        if (cambio.Accion == "solicitar" && !structured)
+            return Results.UnprocessableEntity(new { title = "Indica el campo y el valor que solicitas corregir." });
         if (structured && (cambio.Accion is not ("solicitar" or "corregir") || cambio.Campo is not ("referencia" or "tipo") || string.IsNullOrWhiteSpace(cambio.Valor) || cambio.Valor.Length > 2048 || cambio.Valor.Contains('\0') || cambio.Campo == "tipo" && !Tipos.Contains(cambio.Valor)))
             return Results.UnprocessableEntity(new { title = "Solo se corrigen referencia o tipo, con un valor válido." });
-        if (cambio.Accion == "corregir" && cambio.Campo is not null && (cambio.Valor is null || cambio.Valor.Length > 2048 || cambio.Valor.Contains('\0') || cambio.Campo == "tipo" && !Tipos.Contains(cambio.Valor)))
-            return Results.UnprocessableEntity(new { title = "La corrección debe repetir un valor válido del campo autorizado." });
         var rol = s.Activa!.Rol;
         var paso = cambio.Accion switch { "solicitar" => 1, "remitir" => 2, "autorizar" => 3, "denegar" when rol == "DirectorArea" => 2, "denegar" => 3, "corregir" => 4, "validar" or "observar" => 5, _ => 0 };
         if (paso == 0 || (paso == 1) != (cambio.Expediente is null) || string.IsNullOrWhiteSpace(cambio.Detalle) || cambio.Detalle.Length > 2048 || cambio.Detalle.Contains('\0')) return Results.UnprocessableEntity();

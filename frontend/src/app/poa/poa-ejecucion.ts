@@ -66,7 +66,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
       <p>Original: {{item.tipoOriginal}} · {{item.referenciaOriginal}}</p>
     }
     <p>Presentada por {{item.autorSujeto}} · {{item.registradaEn | date:'dd/MM/yyyy, HH:mm'}}</p>
-    @if(item.tieneArchivo){<button type="button" (click)="descargar(item.id)">Descargar archivo de evidencia</button>}
+    @if(item.tieneArchivo){<button type="button" [attr.aria-label]="'Descargar archivo de evidencia v' + item.version + ': ' + item.referencia" (click)="descargar(item.id)">Descargar archivo de evidencia</button>}
     <app-poa-correcciones (cambioGuardado)="load()" [url]="url+'/evidencias/'+item.id+'/correcciones'" [cerrado]="cerrado(row.periodo)"/>
     @if(item.revisiones?.length){<details><summary>Historial de revisión</summary>@for(h of item.revisiones;track $index){<p>{{h.registradaEn | date:'dd/MM/yyyy, HH:mm'}} · {{h.sujeto}} · {{h.estado}} {{h.observacion}}</p>}</details>}
     @if(puedeRevisar() && !cerrado(row.periodo)){<form aria-label="Revisar evidencia" (submit)="accion($event,'/evidencias/'+item.id+'/revision')"><label>Decisión<select name="estado" #decision (change)="0"><option value="observada">Observar</option><option value="validada">Validar</option></select></label><label>Motivo de la observación<textarea name="observacion" maxlength="1000" [required]="decision.value==='observada'"></textarea></label><button [disabled]="busy()">Guardar revisión</button></form>}

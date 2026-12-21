@@ -47,9 +47,18 @@ def aplicar(api,path,actividad):
 SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';SET LOCAL sisplan.emisor='fixture';SET LOCAL sisplan.sujeto='fixture';
 INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2313-01-01','UTC','{}',current_date-1,current_date,now()+interval '1 day',now()-interval '1 day',now()+interval '1 day');
 INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id FROM sisplan.calendario_trimestral WHERE periodo='2313-01-01'; COMMIT;""",text=True,env={**os.environ,'PGPASSWORD':os.environ['SISPLAN_DB_PASSWORD']},check=True)
+    from participacion_srs import sql
+    from ventanas import ventana_solicitudes
     ruta=path+'/reprogramaciones';saldo=path+'/ejecucion/saldo?actividadId='+actividad+'&periodo=2313-'
     original=api('05',saldo+'03-01',200)[0];assert original['programado']==2.45
     solicitud=dict(actividadId=actividad,origen='2313-03-01',destino='2313-06-01',cantidad=0.45,motivo='El proveedor atenderá en junio')
+    # RF-044: al cerrar la ventana no se aceptan nuevas solicitudes.
+    ventana_solicitudes('2313-01-01',False)
+    api('05',ruta,409,'POST',solicitud)
+    ventana_solicitudes('2313-01-01',True)
+    # Un destino cerrado impide presentar una nueva solicitud.
+    sql(f"INSERT INTO sisplan.poa_cierre(id,poa_id,periodo,resultado) VALUES(gen_random_uuid(),'{path.split('/')[-1]}','2313-07-01','{{}}')")
+    api('05',ruta,409,'POST',dict(solicitud,destino='2313-09-01'))
     expediente=api('05',ruta,201,'POST',solicitud)[0]['id'];decision=ruta+'/'+expediente+'/decision'
     for actor,accion,status in [('03','aplicar',409),('03','remitir',200),('08','aprobar',200),('08','aplicar',403)]:
         api(actor,decision,status,'POST',dict(accion=accion,motivo=accion))
@@ -58,6 +67,9 @@ INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id
     def declarado():
         return next(a for a in api('05',path+'/ejecucion',200)[0]['avances'] if a['id']==avance)
     antes=declarado();assert antes['poaVersionId'] and antes['productoVersionId']
+    # RF-044: el expediente oportuno se resuelve y aplica tras cerrar su trimestre de origen.
+    ventana_solicitudes('2313-01-01',False)
+    sql(f"INSERT INTO sisplan.poa_cierre(id,poa_id,periodo,resultado) VALUES(gen_random_uuid(),'{path.split('/')[-1]}','2313-01-01','{{}}')")
     api('03',decision,200,'POST',dict(accion='aplicar',motivo='Publicar distribución autorizada'))
     api('03',decision,409,'POST',dict(accion='aplicar',motivo='Reintento'))
     assert api('05',saldo+'03-01',200)[0]['programado']==2 and api('05',saldo+'06-01',200)[0]['programado']==0.45

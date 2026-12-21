@@ -11,7 +11,7 @@ interface Anual { anio:number; actividadesAnuales?:{actividadId:string;unidad:st
 interface ActividadCerrada {areaId?:string; responsable?:string; actividadId:string; productoVersionId?:string; nombreActividad?:string; regla?:string|null; sinReglaValidada?:boolean; unidad:string; programado:number|null; declarado:number|null; verificado:number; cumplimientoDeclarado:number|null; cumplimientoVerificado:number|null; semaforo?:'rojo'|'amarillo'|'verde'|'no_aplica'|null; sinReporte?:boolean; accionCorrectiva?:string|null; detallePendiente?:{ejecucionId:string;valor:number;evidencias:string[]|null}[]}
 interface Cierre {id:string;periodo:string;resultado?:{actividades:ActividadCerrada[]}}
 interface Regularizacion {id:string;evidenciaId:string;decision:string;periodoResolucion:string;periodoOrigen:string;periodoCierre:string;diferenciaValor:number;motivo:string;sujeto:string;verificadoOriginal:number;verificadoRegularizado:number}
-interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|null; metaAlDeclarar:number|null; regla:string|null; poaVersionId:string|null; productoVersionId:string|null; actividadId: string; periodo: string; valor: number; resultado: string; desviacion: string | null; evidencias: { id: string; version: number; tipo: string; referencia: string; tieneArchivo?:boolean; autorSujeto:string; registradaEn:string; estado: string; observacion: string | null; revisiones?:{estado:string;observacion:string|null;sujeto:string;registradaEn:string}[] }[] }
+interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|null; metaAlDeclarar:number|null; regla:string|null; poaVersionId:string|null; productoVersionId:string|null; actividadId: string; periodo: string; valor: number; resultado: string; desviacion: string | null; evidencias: { id: string; version: number; tipo: string; referencia: string; tipoOriginal?:string; referenciaOriginal?:string; tieneArchivo?:boolean; autorSujeto:string; registradaEn:string; estado: string; observacion: string | null; revisiones?:{estado:string;observacion:string|null;sujeto:string;registradaEn:string}[] }[] }
 @Component({
   imports: [RouterLink,DatePipe,PoaCorrecciones,PoaReprogramaciones],
   template: `
@@ -62,6 +62,9 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
     <details><summary>Planificación al declarar</summary>@if(row.poaVersionId){<p>Versión POA: {{row.poaVersionId}}</p><p>Versión del producto: {{row.productoVersionId}}</p>}@else{<p>El registro histórico no identifica las versiones de origen.</p>}@if(row.metaAlDeclarar!=null){<p>Meta mensual al declarar: {{row.metaAlDeclarar}}</p>}</details>
     @for (item of row.evidencias; track item.id) { <p class="ejec-evidencia">Evidencia v{{ item.version }} · {{ item.tipo }} · {{ item.estado }} · {{ item.referencia }} @if(item.observacion){— {{item.observacion}}}</p>
+    @if(item.tipoOriginal && (item.tipoOriginal !== item.tipo || item.referenciaOriginal !== item.referencia)) {
+      <p>Original: {{item.tipoOriginal}} · {{item.referenciaOriginal}}</p>
+    }
     <p>Presentada por {{item.autorSujeto}} · {{item.registradaEn | date:'dd/MM/yyyy, HH:mm'}}</p>
     @if(item.tieneArchivo){<button type="button" (click)="descargar(item.id)">Descargar archivo de evidencia</button>}
     <app-poa-correcciones (cambioGuardado)="load()" [url]="url+'/evidencias/'+item.id+'/correcciones'" [cerrado]="cerrado(row.periodo)"/>

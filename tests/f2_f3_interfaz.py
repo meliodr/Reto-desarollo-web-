@@ -119,6 +119,7 @@ def programar(page, directory):
                 actos = page.locator('app-poa-correcciones li').filter(has_text='referencia = Acta firmada 17')
                 expect(actos).to_have_count(5)
                 expect(actos.last).to_be_visible()
+                expect(page.get_by_text('Original: acta · Primera', exact=True)).to_be_visible()
             with etapa_chromium(f'leer el corte original a {ancho} px'):
                 corte=page.locator('details').filter(has=page.locator('summary').filter(has_text='resultado al cierre')).first
                 corte.locator('summary').click()

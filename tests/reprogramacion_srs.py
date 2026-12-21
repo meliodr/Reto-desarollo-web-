@@ -81,7 +81,7 @@ def resolver_tras_cierre(api, path, actividad):
             datos.update(propuesta)
         api(actor, cambios, 201, 'POST', datos)
     revisada = api('07', path+'/ejecucion', 200)[0]['avances'][0]['evidencias'][0]
-    assert (revisada['tipo'], revisada['referencia']) == ('contrato', 'Informe de enero')
+    assert (revisada['tipoOriginal'], revisada['tipo'], revisada['referencia']) == ('acta', 'contrato', 'Informe de enero')
     api('03', cierres+'07-01', 201, 'POST', {})
     api('05', ruta, 409, 'POST', dict(solicitud, destino='2006-09-01'))
     expediente = api('05', ruta, 201, 'POST', solicitud)[0]['id']

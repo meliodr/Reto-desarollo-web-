@@ -3745,15 +3745,17 @@ components:
         observacion: {type: [string, 'null'], maxLength: 1000}
     EvidenciaPoa:
       type: object
-      required: [id, version, tipo, referencia, autorSujeto, autorEmisor, estado, observacion, registradaEn, tieneArchivo, revisiones]
+      required: [id, version, tipo, referencia, tipoOriginal, referenciaOriginal, autorSujeto, autorEmisor, estado, observacion, registradaEn, tieneArchivo, revisiones]
       properties:
         id: {type: string, format: uuid}
         version: {type: integer}
         tipo: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
         referencia: {type: string}
+        tipoOriginal: {type: string, enum: [pdf, excel, imagen, acta, contrato, url]}
+        referenciaOriginal: {type: string}
         autorSujeto: {type: string}
         autorEmisor: {type: string}
-        estado: {type: string, enum: [presentada, observada, validada]}
+        estado: {type: string, enum: [presentada, observada, correccion_pendiente, validada]}
         observacion: {type: [string, 'null']}
         registradaEn: {type: string, format: date-time}
         tieneArchivo: {type: boolean}

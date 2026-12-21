@@ -121,7 +121,9 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         assert [e['accion'] for e in eventos]==['solicitar','remitir','autorizar','corregir','validar'] and eventos[3]['detalle']=='Acta firmada 17'
         assert all((e['campo'],e['valor'])==('referencia','Acta firmada 17') and e['emisor'] and e['sujeto'] for e in eventos)
         actual=api('04',path+'/ejecucion',200)[0]['avances']
-        assert next(e for a in actual for e in a['evidencias'] if e['id']==ev1)['referencia']=='Acta firmada 17'
+        corregida = next(e for a in actual for e in a['evidencias'] if e['id']==ev1)
+        assert (corregida['referenciaOriginal'], corregida['referencia']) == ('Primera', 'Acta firmada 17')
+        assert corregida['tipoOriginal'] == corregida['tipo'] == 'acta'
         print('RF043/044: expediente oportuno sobrevivió al cierre anual, solo el original admitió la corrección, con historia de cinco actos.')
         reg=path+'/ejecucion/regularizaciones'; decision=dict(cierreId=cierre['id'],evidenciaId=ev1,periodoResolucion='2003-01-01',decision='validada',motivo='Acta cotejada')
         bandeja='/poas/pendientes-de-cierre'

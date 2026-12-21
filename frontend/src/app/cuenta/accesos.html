@@ -7,7 +7,7 @@
   </header>
   @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
   @if (mensaje()) { <p class="notice notice-success" role="status">{{ mensaje() }}</p> }
-  <app-directorio class="glass seccion" />
+  <app-directorio class="glass seccion" [cuentas]="miembros()" (gestionar)="desdeDirectorio($event)" />
 
   @if (esAdmin() && puedeEscribir()) {
     <section class="glass seccion" aria-labelledby="solicitar-titulo">
@@ -15,7 +15,7 @@
       @if (miembros().length) {
         <form (ngSubmit)="solicitar()">
           <label for="cuenta">Persona de la institución</label>
-          <select id="cuenta" name="cuenta" required [ngModel]="objetivo" (ngModelChange)="elegir($event)">
+          <select #cuenta id="cuenta" name="cuenta" required [ngModel]="objetivo" (ngModelChange)="elegir($event)">
             <option value="">Selecciona una persona</option>
             @for (m of miembros(); track m.emisor + ':' + m.sujeto) {
               <option [value]="$index">

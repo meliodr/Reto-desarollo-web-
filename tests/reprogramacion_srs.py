@@ -57,6 +57,24 @@ def resolver_tras_cierre(api, path, actividad):
         sql(f"""UPDATE sisplan.calendario_trimestral SET zona='America/Santo_Domingo',
             apertura=current_date+({apertura}), limite_entrega=now()+interval '{limite} hour'
             WHERE periodo='2006-01-01';""")
+    def avisos(actor):
+        tareas = [t for t in api(actor, '/bandeja', 200)[0] if t['detalle'].startswith('T1 de 2006 · ')]
+        assert all(t['ruta'] == '/calendario' and 'America/Santo_Domingo' in t['detalle'] for t in tareas)
+        return {t['accion'] for t in tareas}
+
+    plazo(-2, 1)
+    assert avisos('05') == {'Evaluación próxima', 'Vence el plazo de solicitudes'}
+    assert avisos('06') == {'Evaluación próxima'}
+    assert avisos('07') == avisos('08') == set()
+    plazo(-2, 31 * 24)
+    assert avisos('05') == {'Vence el plazo de solicitudes'}
+    ventana_solicitudes('2006-01-01', False)
+    plazo(-2, 1)
+    assert avisos('05') == {'Evaluación próxima'}
+    plazo(-2, -1)
+    assert avisos('05') == set()
+    ventana_solicitudes('2006-01-01', True)
+    print('RF051: vencimientos separados por rol, zona, plazo y calendario aprobado.')
     for inicio, limite in [(1,48), (-2,-1)]:
         plazo(inicio, limite)
         api('05', avances, 404, 'POST', entrega)

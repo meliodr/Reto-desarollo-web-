@@ -51,7 +51,12 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Evento no visible en la institución activa }
         '200':
-          description: Solo valores modificados, sin adjuntos ni expedientes completos
+          description: >-
+            Campos modificados del evento y referencias de las versiones afectadas.
+            Al aplicar una modificación o reprogramación, version_producto compara la base con
+            el resultado y version_poa identifica la nueva publicación. Al descartar, el producto
+            sale de la composición y su versión posterior es nula. Las decisiones solo muestran
+            el motivo pertinente. Se excluyen adjuntos y expedientes completos.
           content:
             application/json:
               schema:
@@ -741,6 +746,10 @@ paths:
       - $ref: '#/components/parameters/InstitucionActiva'
     get:
       summary: Consultar tareas y decisiones de la identidad activa en todos los años
+      description: >-
+        Incluye pendientes trasladados y continuidad entre años. Los vencimientos de entrega
+        y de solicitudes de los próximos 30 días se muestran por separado en la zona del calendario aprobado.
+        Los vencimientos de actividad corresponden a la composición publicada vigente.
       responses:
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/SinSesion' }
@@ -759,7 +768,7 @@ paths:
                     fecha: { type: string, format: date }
                     accion: { type: string }
                     detalle: { type: string }
-                    ruta: { type: string, pattern: '^/(peis|poas|calendario)(/|$)' }
+                    ruta: { type: string, pattern: '^/(peis|poas|calendario|accesos|gestion-institucional)(/|$)' }
   /calendario/eventos:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

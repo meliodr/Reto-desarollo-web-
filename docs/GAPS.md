@@ -1,6 +1,6 @@
 # Cobertura funcional del SRS v1.0
 
-**21-dic-2026 · 62 RF · 57 hechos · 5 parciales.**
+**21-dic-2026 · 62 RF · 59 hechos · 3 parciales.**
 
 La [matriz anterior](AUDITORIA-ACEPTACION-2026-12-15.md) es histórica. Los doce criterios prioritarios se cotejaron con `SRS-v1.0.pdf`, Lasso · Especificación de requisitos de software v1.0 (SHA-256 `c30f599154d394378a2183f605beed35587bf42116e3e16347d17a214fc54e8a`). No se certifican todas las combinaciones posibles de los 62 RF.
 
@@ -24,7 +24,6 @@ En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` t
 
 | Primer paso | Cantidad | Requisitos |
 |---|---:|---|
-| Completar la verificación de bandeja y trazabilidad | 2 | RF-051, RF-052 |
 | Verificar recuperación y contrastar las importaciones con los originales | 3 | RF-059, RF-061, RF-062 |
 
 ## Matriz RF
@@ -81,8 +80,8 @@ En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` t
 | RF-048 Semáforo y acción correctiva | Hecho | `tests/semaforo_srs.py`, `tests/producto_individual.py` | Informe y cierre coinciden antes y en los límites de 70 y 90. Se exige una acción por cada actividad roja. |
 | RF-049 Consolidación anual | Hecho | `backend/PoaEjecucionEndpoints.cs`, `tests/producto_individual.py` | Se exigen cuatro trimestres y se rechaza la doble consolidación. Dos decisiones del año posterior regularizan el origen y conservan el consolidado original. |
 | RF-050 Consulta según responsabilidad | Hecho | `backend/SesionInstitucional.cs`, `AlcancePoa.cs`, `Participacion.cs`, `frontend/src/app/auth/session.ts`, `tests/alcance_srs.py`, `tests/participacion_srs.py`, `tests/involucrado_srs.py` | El Involucrado aporta solo con permiso y pierde la asignación tras la revocación. Las consultas de área se verificaron también tras el cierre anual. |
-| RF-051 Bandeja de trabajo | Parcial | `backend/Bandeja.cs`, `frontend/src/app/cuenta/avisos.ts`, `tests/modificacion_srs.py`, `tests/descarte_srs.py`, `tests/acceso_aprobacion_srs.py` | La bandeja muestra solicitudes de acceso y de catálogo. Se verificó una pendiente anterior a 200 resueltas y su retirada. Completar la matriz de plazos y destinatarios por trámite. |
-| RF-052 Auditoría de operaciones | Parcial | `backend/InstitucionEndpoints.cs`, `backend/Migrations/0062_gestion_acceso.sql`, `frontend/src/app/auth/auditoria.ts`, `backend/Migrations/0073_revision_producto.sql` | Se conservan las revisiones de producto y las decisiones de acceso y catálogo. Cotejar las versiones de origen y destino de los demás trámites. |
+| RF-051 Bandeja de trabajo | Hecho | `backend/Bandeja.cs`, `frontend/src/app/cuenta/avisos.ts`, `tests/modificacion_srs.py`, `tests/descarte_srs.py`, `tests/acceso_aprobacion_srs.py` | La bandeja muestra solicitudes de acceso y de catálogo. Se verificó una pendiente anterior a 200 resueltas y su retirada. Los recorridos de `tests/reprogramacion_srs.py`, `tests/continuidad_srs.py` y `tests/producto_individual.py` comprueban plazos de entrega y solicitud por rol, traslado entre años, correcciones y regularización de pendientes. |
+| RF-052 Auditoría de operaciones | Hecho | `backend/InstitucionEndpoints.cs`, `backend/Migrations/0062_gestion_acceso.sql`, `frontend/src/app/auth/auditoria.ts`, `backend/Migrations/0073_revision_producto.sql` | Se conservan las revisiones de producto y las decisiones de acceso y catálogo. Los recorridos con `tests/auditoria_versiones_srs.py` cotejan origen y destino en sucesión y cambio estratégico, continuidad, modificación, reprogramación y descarte. Verifican el rechazo sin publicación y excluyen los soportes y las propuestas completas del detalle. |
 | RF-053 Reprogramación | Hecho | `PoaReprogramaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/reprogramacion_srs.py`, `tests/modificacion_srs.py` | — (al aplicar, los involucrados pasan a la versión nueva del producto). |
 | RF-054 Continuidad entre años | Hecho | `backend/PoaContinuidad.cs`, `tests/continuidad_srs.py` | — |
 | RF-055 Resultado con revisión pendiente | Hecho | `tests/formulacion_multi_area_srs.py`, `tests/f2_f3_interfaz.py`, `frontend/src/app/poa/poa-ejecucion.spec.ts` | Una actividad con tres declaraciones y varios soportes muestra dos declaraciones pendientes y un solo pendiente de actividad. Se verifican 100 % declarado y 50 % verificado por HTTP y la cobertura de nueve sobre diez en Angular. |

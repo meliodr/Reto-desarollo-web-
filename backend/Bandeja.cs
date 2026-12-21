@@ -29,6 +29,7 @@ internal static class Bandeja
             consultas.Add(ConformidadesParticipacion);
             consultas.Add(Modificaciones);
             consultas.Add(Descartes);
+            if (!activa.SoloLectura) consultas.Add(Continuidades);
             if (activa.Modulos.Pei) consultas.Add(Alineaciones);
             if (activa.Modulos.Pei) consultas.Add(Vinculos);
         }
@@ -100,10 +101,20 @@ internal static class Bandeja
         """;
 
     private const string Programacion = """
-        SELECT a.id,a.fecha_fin fecha,'Vence actividad' accion,a.nombre detalle,'/poas/'||p.id ruta
-        FROM sisplan.poa_actividad a JOIN sisplan.poa p ON p.id=a.poa_id
-        WHERE p.estado IN ('publicado','en_ejecucion') AND a.fecha_fin BETWEEN current_date AND current_date+30
-          AND @rol='ResponsableArea' AND a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto')
+        SELECT (a->>'id')::uuid id, (a->>'fecha_fin')::date fecha, 'Vence actividad' accion,
+               a->>'nombre' detalle, '/poas/'||p.id||'/ejecucion' ruta
+        FROM sisplan.poa p
+        JOIN sisplan.poa_version_oficial ov ON ov.poa_id=p.id
+        JOIN sisplan.poa_composicion_area ca ON ca.id=ANY(ov.composiciones)
+        JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=ca.id
+        JOIN sisplan.poa_producto_version pv ON pv.id=cp.version_id
+        CROSS JOIN LATERAL jsonb_array_elements(pv.contenido->'actividades') a
+        WHERE @rol='ResponsableArea' AND p.estado IN ('publicado','en_ejecucion')
+          AND ov.numero=(SELECT max(o.numero) FROM sisplan.poa_version_oficial o WHERE o.poa_id=p.id)
+          AND ca.dependencia_id=sisplan.dependencia_actual()
+          AND (a->>'fecha_fin')::date BETWEEN current_date AND current_date+30
+          AND a->>'responsable_emisor'=current_setting('sisplan.emisor')
+          AND a->>'responsable_sujeto'=current_setting('sisplan.sujeto')
         """;
 
     private const string Mediciones = """
@@ -197,12 +208,36 @@ internal static class Bandeja
           AND EXISTS (SELECT FROM sisplan.pei_version n WHERE n.pei_id=v.pei_id AND n.numero>v.numero AND n.estado='publicado')
         """;
 
+    private const string Continuidades = """
+        SELECT c.id, c.fecha::date fecha, CASE
+          WHEN c.estado='solicitada' AND @rol IN ('AnalistaPlanificacion','Planificador','DirectorPlanificacion')
+            THEN 'Decidir continuidad'
+          WHEN @rol='ResponsableArea' AND c.emisor=current_setting('sisplan.emisor') AND c.sujeto=current_setting('sisplan.sujeto')
+            THEN CASE c.estado
+              WHEN 'autorizada' THEN CASE WHEN destino.id IS NULL THEN 'Consultar continuidad autorizada'
+                ELSE 'Vincular continuidad' END
+              WHEN 'rechazada' THEN 'Consultar continuidad rechazada'
+              WHEN 'vinculada' THEN 'Consultar continuidad vinculada' END
+          END accion, (v.contenido->>'nombre')||' · POA '||p.anio||' a '||c.anio_destino detalle,
+          '/poas/'||coalesce(destino.id,p.id)||'/continuidad' ruta
+        FROM sisplan.poa_continuidad c JOIN sisplan.poa p ON p.id=c.poa_id
+        JOIN sisplan.poa_producto_version v ON v.id=c.version_base
+        LEFT JOIN sisplan.poa destino ON c.estado='autorizada' AND destino.anio=c.anio_destino
+          AND destino.institucion_id=c.institucion_id AND destino.estado IN ('borrador','formulacion','observado')
+        """;
+
     private const string Calendario = """
-        SELECT c.id,(c.limite_entrega AT TIME ZONE c.zona)::date fecha,'Evaluación próxima' accion,
-          'Entrega trimestral · '||to_char(c.limite_entrega AT TIME ZONE c.zona,'HH24:MI')||' '||c.zona detalle,'/calendario' ruta
+        SELECT c.id,(aviso.limite AT TIME ZONE c.zona)::date fecha,aviso.accion,
+          'T'||extract(quarter FROM c.periodo)::int||' de '||extract(year FROM c.periodo)::int||' · '||
+          aviso.tipo||' · '||to_char(aviso.limite AT TIME ZONE c.zona,'HH24:MI')||' '||c.zona detalle,'/calendario' ruta
         FROM sisplan.calendario_aprobado ap JOIN sisplan.calendario_trimestral c ON c.id=ap.calendario_id
+        CROSS JOIN LATERAL (VALUES
+          (c.limite_entrega,'Evaluación próxima','Entrega trimestral',true),
+          (c.limite_solicitudes,'Vence el plazo de solicitudes','Solicitudes trimestrales',@rol<>'DirectorArea')
+        ) aviso(limite,accion,tipo,visible)
         WHERE @rol IN ('ResponsableArea','DirectorArea','DirectorPlanificacion','AnalistaPlanificacion','Planificador')
-          AND c.limite_entrega BETWEEN now() AND now()+interval '30 days'
+          AND aviso.limite BETWEEN statement_timestamp() AND statement_timestamp()+interval '30 days'
+          AND aviso.visible
         """;
 
     private const string PlanesPei = """

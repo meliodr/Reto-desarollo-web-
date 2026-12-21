@@ -46,3 +46,44 @@ it('ofrece accesos de trabajo según módulos y responsabilidad', () => {
   http.expectNone('/api/v1/poas');
   http.verify();
 });
+
+it('distingue una bandeja sin respuesta de cero avisos y mantiene la selección del trimestre', () => {
+  TestBed.configureTestingModule({
+    imports: [InstitutionHome],
+    providers: [
+      provideRouter([]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: PeiApi, useValue: { list: () => of([]) } },
+    ],
+  });
+  TestBed.inject(Session).active.set({
+    id: 'a',
+    nombre: 'Institución',
+    rol: 'AnalistaPlanificacion',
+    dependenciaId: null,
+    modulos: { pei: true, poa: true },
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const f = TestBed.createComponent(InstitutionHome);
+  const planes = [{ id: 'poa', estado: 'borrador', anio: f.componentInstance.year() }];
+  f.detectChanges();
+  http.expectOne('/api/v1/bandeja').flush(null, { status: 503, statusText: 'No disponible' });
+  http.expectOne('/api/v1/poas').flush(planes);
+  f.detectChanges();
+  const avisos = () => f.nativeElement.querySelector('#kpi-avisos + strong').textContent.trim();
+  expect(avisos()).toBe('—');
+  expect(f.nativeElement.querySelector('.sin-resultados')).toBeTruthy();
+  const trimestres = f.nativeElement.querySelectorAll('.plot button');
+  expect(trimestres).toHaveLength(4);
+  trimestres[1].click();
+  f.detectChanges();
+  expect(trimestres[1].getAttribute('aria-pressed')).toBe('true');
+  f.nativeElement.querySelector('.inbox button').click();
+  f.detectChanges();
+  http.expectOne('/api/v1/bandeja').flush([]);
+  http.expectOne('/api/v1/poas').flush(planes);
+  f.detectChanges();
+  expect(avisos()).toBe('0');
+  http.verify();
+});

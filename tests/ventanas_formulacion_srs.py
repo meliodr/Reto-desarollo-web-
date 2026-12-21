@@ -28,7 +28,9 @@ def comprobar(api):
     propuesta_pei = next(w for w in api('04', '/ventanas-formulacion', 200)[0]
                         if w['tipo'] == 'pei' and w['anioInicio'] == year and w['estado'] == 'propuesta')
     api('03', f"/ventanas-formulacion/{propuesta_pei['id']}/autorizar", 200, 'POST', {})
-    created_pei, _ = api('04', '/peis', 201, 'POST', pei)
+    created_pei, headers = api('04', '/peis', 201, 'POST', pei)
+    api('04', '/pei-versiones/' + created_pei['versionId'], 409, 'PATCH',
+        dict(pei, fechaInicio='2501-01-01', fechaFin='2504-12-31'), headers['ETag'])
     created_poa, _ = api('04', '/poas', 201, 'POST', poa)
     assert created_pei['fechaInicio'] == pei['fechaInicio'] and created_poa['anio'] == year
 

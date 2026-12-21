@@ -7,7 +7,7 @@ internal static class VentanasFormulacion
     private sealed record VentanaDto(Guid Id, string Tipo, int AnioInicio, int AnioFin, string Estado,
         string? Comentario, DateTime CreadaEn, DateTime? AutorizadaEn);
     private sealed record Propuesta(string Tipo, int AnioInicio, int AnioFin);
-    private sealed record Comentario(string? Comentario);
+    private sealed record Nota(string? Comentario);
 
     public static void MapVentanasFormulacion(this RouteGroupBuilder api)
     {
@@ -83,8 +83,8 @@ internal static class VentanasFormulacion
     {
         if (source.Activa!.Rol != "AdministradorInstitucional") return Results.Forbid();
         if (!request.HasJsonContentType()) return Results.Problem(statusCode:415,title:"Envía el comentario como JSON.");
-        Comentario? input;
-        try { input = await request.ReadFromJsonAsync<Comentario>(ct); }
+        Nota? input;
+        try { input = await request.ReadFromJsonAsync<Nota>(ct); }
         catch (System.Text.Json.JsonException) { return Results.Problem(statusCode:400,title:"El comentario no es JSON válido."); }
         var text = input?.Comentario?.Trim();
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2000 || text.Contains('\0'))

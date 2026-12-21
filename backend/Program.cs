@@ -202,7 +202,7 @@ pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepos
 }).RequireAuthorization("EditarPei");
 
 pei.MapPatch("/pei-versiones/{versionId:guid}", async (Guid versionId, HttpRequest request, HttpResponse response,
-    PeiRepository repository, CancellationToken cancellationToken) =>
+    PeiRepository repository, SesionInstitucional source, CancellationToken cancellationToken) =>
 {
     var expected = request.Headers.IfMatch.ToString();
     if (string.IsNullOrWhiteSpace(expected))
@@ -234,6 +234,10 @@ pei.MapPatch("/pei-versiones/{versionId:guid}", async (Guid versionId, HttpReque
         if (errors.Count > 0)
             return Results.ValidationProblem(errors, statusCode: 422);
     }
+
+    if ((fields!.FechaInicio != current.Pei.FechaInicio || fields.FechaFin != current.Pei.FechaFin) &&
+        !await VentanasFormulacion.AutorizadaAsync(source.Conexion, "pei", fields.FechaInicio.Year, fields.FechaFin.Year, cancellationToken))
+        return Results.Problem(statusCode: 409, title: "La nueva vigencia no está autorizada por Planificación.");
 
     PeiSnapshot? saved;
     try

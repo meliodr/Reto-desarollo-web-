@@ -602,11 +602,6 @@ tbody tr:hover {
   padding: 23px 26px;
   border-bottom: 1px solid var(--line);
 }
-.section-number {
-  font-size: 25px;
-  color: var(--muted);
-  line-height: 1;
-}
 .form-section-heading h2 {
   font-size: 16px;
   letter-spacing: -0.2px;
@@ -723,11 +718,6 @@ tbody tr:hover {
   color: var(--muted);
   display: block;
   margin-top: 5px;
-}
-.year-number {
-  font-size: 25px;
-  margin-left: auto;
-  color: var(--muted);
 }
 .field-grid {
   display: grid;
@@ -1017,9 +1007,6 @@ tbody tr:hover {
     padding: 13px 10px;
     gap: 7px;
   }
-  .year-number {
-    display: none;
-  }
   .form-actions {
     align-items: flex-start;
     flex-direction: column;
@@ -1209,9 +1196,6 @@ tbody tr:hover {
   .field-grid,
   .type-options {
     grid-template-columns: 1fr;
-  }
-  .year-number {
-    display: block;
   }
   .form-section-body,
   .form-section-heading {
@@ -1425,10 +1409,6 @@ button:disabled,
 }
 .form-section-heading h2 {
   font-size: 1.25rem;
-}
-.section-number,
-.year-number {
-  color: var(--blue);
 }
 
 /* Formularios */

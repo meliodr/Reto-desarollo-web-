@@ -54,12 +54,29 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
     if historico:
         from continuidad_srs import comprobar_continuidad
         comprobar_continuidad(api,path,principal,omitido,body)
-        consulta_auditor=api('07',path+'/ejecucion',200)[0]
+        ejecucion=path+'/ejecucion'
+        soporte=ejecucion+'/evidencias/'+ev1
+        consulta_auditor=api('07',ejecucion,200)[0]
         assert {e['id'] for a in consulta_auditor['avances'] for e in a['evidencias']}=={ev1,ev2}
-        api('07',path+'/ejecucion/evidencias',403,'POST',dict(ejecucionId=eid,tipo='acta',referencia='No se guarda'))
-        api('07',path+'/ejecucion/evidencias/'+ev1+'/revision',403,'POST',dict(estado='validada'))
-        assert api('07',path+'/ejecucion',200)[0]==consulta_auditor
-        print('RF003: el Auditor consultó ambos soportes y ninguna de sus dos escrituras alteró el expediente.')
+        archivo,cabeceras=api('07',soporte+'/archivo',200)
+        assert archivo==b'\x01' and 'no-store' in cabeceras['Cache-Control']
+        correcciones=api('07',soporte+'/correcciones',200)[0]
+        assert correcciones==[]
+        api('07',ejecucion+'/avances',403,'POST',dict(actividadId=actividad.rsplit('/',1)[1],periodo='2002-03-01',valor=1,resultado='No se guarda'))
+        api('07',ejecucion+'/evidencias',403,'POST',dict(ejecucionId=eid,tipo='acta',referencia='No se guarda'))
+        api('07',soporte+'/revision',403,'POST',dict(estado='validada'))
+        api('07',soporte+'/correcciones',403,'POST',dict(accion='solicitar',detalle='No se guarda',campo='referencia',valor='Otra acta'))
+        api('07',ejecucion+'/regularizaciones',403,'POST',dict(cierreId=str(uuid4()),evidenciaId=ev1,periodoResolucion='2003-01-01',decision='validada',motivo='No se guarda'))
+        for metodo in ('PUT','PATCH','DELETE'):
+            for recurso in ('/revision','/archivo'):
+                api('07',soporte+recurso,405,metodo,dict(referencia='Otra acta'))
+        from f0_smoke import B
+        for recurso in (ejecucion,soporte+'/archivo',soporte+'/correcciones'):
+            api('10',recurso,404,institution=B)
+        assert api('07',ejecucion,200)[0]==consulta_auditor
+        assert api('07',soporte+'/correcciones',200)[0]==correcciones
+        assert api('07',soporte+'/archivo',200)[0]==archivo
+        print('RF003 POA PASS: Auditor consulta dos soportes y archivo; cinco escrituras denegadas, verbos alternativos no disponibles, expediente e historial intactos y otra institución excluida.')
         def tareas(actor, evidencia=ev1):
             return [x['accion'] for x in api(actor,'/bandeja',200)[0] if x['id']==evidencia]
         assert tareas('06')==['Revisar evidencia'] and tareas('12')==tareas('07')==[]

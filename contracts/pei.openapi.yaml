@@ -1000,6 +1000,21 @@ paths:
       - $ref: '#/components/parameters/InstitucionActiva'
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: producto, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Eliminar un producto en borrador sin dependencias
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Elemento eliminado
+          headers:
+            ETag: { schema: { type: string }, description: Nueva revisión del POA }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Elemento inexistente o fuera del ámbito }
+        '409': { description: Elemento tramitado, con dependencias o POA no editable }
+        '412': { description: Revisión desactualizada }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
     put:
       summary: Editar la ficha de un producto en borrador u observado
       parameters:
@@ -1069,6 +1084,21 @@ paths:
       - $ref: '#/components/parameters/InstitucionActiva'
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Eliminar una actividad en borrador sin dependencias
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Elemento eliminado
+          headers:
+            ETag: { schema: { type: string }, description: Nueva revisión del POA }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { description: Elemento inexistente o fuera del ámbito }
+        '409': { description: Elemento tramitado, con dependencias o POA no editable }
+        '412': { description: Revisión desactualizada }
+        '428': { $ref: '#/components/responses/IfMatchAusente' }
     put:
       summary: Crear o corregir una actividad con su meta, unidad, responsable y fechas
       parameters:

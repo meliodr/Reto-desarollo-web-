@@ -50,7 +50,10 @@ internal static partial class PoaProgramacionEndpoints
     {
         var plans = api.MapGroup("/poas/{id:guid}");
         plans.MapGet("/programacion", ReadAsync);
-        plans.MapDelete("/{tipo:regex(^(productos|actividades)$)}/{elemento:guid}", DeleteItemAsync).RequireAuthorization("FormularPoa");
+        plans.MapDelete("/productos/{producto:guid}", (Guid id, Guid producto, HttpRequest request, HttpResponse response, SesionInstitucional source, CancellationToken ct) =>
+            DeleteItemAsync(id, true, producto, request, response, source, ct)).RequireAuthorization("FormularPoa");
+        plans.MapDelete("/actividades/{activityId:guid}", (Guid id, Guid activityId, HttpRequest request, HttpResponse response, SesionInstitucional source, CancellationToken ct) =>
+            DeleteItemAsync(id, false, activityId, request, response, source, ct)).RequireAuthorization("FormularPoa");
         plans.MapDelete("", DeleteDraftAsync).RequireAuthorization("FormularPoa");
         plans.MapPost("/excel", PrepararExcel).WithMetadata(LimiteCarga.Excel).RequireAuthorization("FormularPoa");
         plans.MapPost("/excel/{importacion:guid}/confirmar", ConfirmarExcel).WithMetadata(LimiteCarga.Excel).RequireAuthorization("FormularPoa");
@@ -76,14 +79,13 @@ internal static partial class PoaProgramacionEndpoints
         MapHistorialProducto(plans);
     }
 
-    private static async Task<IResult> DeleteItemAsync(Guid id, string tipo, Guid elemento, HttpRequest request,
+    private static async Task<IResult> DeleteItemAsync(Guid id, bool producto, Guid elemento, HttpRequest request,
         HttpResponse response, SesionInstitucional source, CancellationToken ct)
     {
         await using var tx = await source.Conexion.BeginTransactionAsync(ct);
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, tx, ct);
         if (error is not null) return error;
         if (!Editable(plan!.Estado)) return Conflict("El POA no está en formulación.");
-        var producto = tipo.Equals("productos", StringComparison.OrdinalIgnoreCase);
         await using var cmd = new NpgsqlCommand(producto ? """
             SELECT EXISTS(SELECT FROM sisplan.poa_producto_flujo f WHERE f.producto_id=p.id)
             FROM sisplan.poa_producto p WHERE p.poa_id=@id AND p.id=@elemento

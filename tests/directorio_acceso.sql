@@ -1,5 +1,9 @@
 -- Solo ensayo F0. La fuente laboral se carga con el propietario de la base.
 BEGIN;
+-- Otra candidata para el alta en Chromium; el ensayo HTTP ya registra Instituto Valle.
+INSERT INTO sisplan.fuente_institucion(id,nombre,administrador_emisor,administrador_sujeto)
+SELECT '00000000-0000-4000-8000-000000000004','Instituto Costa',administrador_emisor,administrador_sujeto
+FROM sisplan.fuente_institucion WHERE id='00000000-0000-4000-8000-000000000003';
 WITH personas(cuenta,institucion,nombre,cargo,area,encargado,activo) AS (VALUES
     (3,1,'Luz Gómez','Directora',102,true,true),
     (4,1,'Rosa Díaz','Analista',101,false,true),

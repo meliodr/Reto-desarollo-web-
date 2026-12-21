@@ -1,5 +1,14 @@
 # SISPLAN · entrega al equipo
 
+## Continuación · recuperación de continuidad
+
+La solicitud inicial de continuidad entre años conserva su propuesta por usuario,
+institución y ámbito. La recuperación no envía datos, respeta la versión de origen
+y mantiene el texto tras rechazos o envíos sin confirmar. El alcance y las pruebas
+están en [RF-059 · Continuidad](auditoria/RF-059-CONTINUIDAD.md).
+Las conclusiones institucionales del corte de auditoría del 15 de diciembre deben
+contrastarse con las implementaciones posteriores de administración y POA multiárea.
+
 ## Entrega funcional · 21-dic-2026
 
 La [matriz vigente](GAPS.md) registra evidencia para el criterio principal de los 62 requisitos de SRS v1.0. Los últimos cambios cubren informes históricos, avisos, auditoría, recuperación de borradores y validación coordinada de las matrices. La [guía de verificación](EQUIPO-SRS-V1.md#verificación) explica cómo repetir la aceptación en una base desechable.

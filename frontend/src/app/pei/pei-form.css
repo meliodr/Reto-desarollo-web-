@@ -1,4 +1,3 @@
-/* Keep the draft summary alongside the fields when the content column allows it. */
 :host { display: block; container-type: inline-size; }
 .form-heading { margin-block-end: 1.25rem; }
 .form-section-heading { padding-block: 1rem; }

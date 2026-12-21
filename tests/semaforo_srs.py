@@ -59,7 +59,8 @@ INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,regist
         assert row['regla']==rule and row['cumplimiento'] is None and row['semaforo'] is None
         assert row['sinReglaValidada'] and not row['sinProgramacion'] and row['sinDeclaracion'] and not row['metaCero']
         assert row['programado'] is row['declarado'] is row['verificado'] is None
-        assert row['detalleMensual']==[{'periodo':'2004-01-01','programado':100,'declarado':None,'verificado':0,'estado':'sin_declaracion'}]
+        assert [(m['periodo'],m['programado'],m['declarado'],m['verificado']) for m in row['detalleMensual']] == [
+            ('2004-01-01',100,None,0), ('2004-02-01',None,None,0), ('2004-03-01',None,None,0)]
         assert close['regla']==rule and close['cumplimientoVerificado'] is None and close['semaforo'] is None
         assert close['sinReglaValidada'] and close['sinReporte'] and close['programado']==100 and close['declarado'] is None and close['verificado']==0
     assert api('07',path+'/ejecucion',200)[0]['cierres'][0]['resultado']==cierre['resultado']

@@ -46,7 +46,7 @@ def comprobar(api):
                              {'nombre': f'Producto del área {actor}'}, revision['ETag'])
         assert producto['dependenciaId'] == area
         actividad = dict(productoId=producto['id'], nombre=f'Actividad del área {actor}', meta='1', unidad='unidad',
-                         meses=['1'] + [None] * 11, responsable=datos['responsables'][0], inicio='2001-01-01', fin='2001-12-31')
+                         meses=['0.5', '0.25', '0.25'] + [None] * 9, responsable=datos['responsables'][0], inicio='2001-01-01', fin='2001-12-31')
         aid = str(uuid4())
         api(actor, ruta + '/actividades/' + aid, 200, 'PUT', actividad, nueva['ETag'])
         return producto, aid, actividad
@@ -121,6 +121,27 @@ def comprobar(api):
     assert publicado['plan']['estado']=='publicado'
     assert [c['versionId'] for c in publicado['composiciones'] if c['poaVersion']==1]==[version]
     assert next(p['estado'] for p in publicado['productos'] if p['id']==segundo['id'])=='borrador'
+    historico = os.environ.get('SISPLAN_CI_DESECHABLE') == '1'
+    if historico:
+        subprocess.run(['psql', '-Xq', '-h', '127.0.0.1', '-p', '55432', '-U', 'sisplan', '-d', 'sisplan',
+                        '-v', 'ON_ERROR_STOP=1', '-v', 'plan=' + plan['id'], '-v', 'actividad=' + aid1],
+                       input="""BEGIN;
+SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';
+SELECT set_config('sisplan.emisor',responsable_emisor,true),set_config('sisplan.sujeto',responsable_sujeto,true)
+FROM sisplan.poa_actividad WHERE id=:'actividad';
+INSERT INTO sisplan.poa_ejecucion(id,poa_id,actividad_id,periodo,valor,resultado) VALUES
+(gen_random_uuid(),:'plan',:'actividad','2001-01-01',0.5,'Validado con dos actas'),
+(gen_random_uuid(),:'plan',:'actividad','2001-02-01',0.25,'Sin soporte'),
+(gen_random_uuid(),:'plan',:'actividad','2001-03-01',0.25,'Por revisar');
+INSERT INTO sisplan.poa_evidencia(id,ejecucion_id,version,tipo,referencia,estado)
+SELECT gen_random_uuid(),id,n,'acta','Acta '||n,CASE WHEN periodo='2001-01-01' THEN 'validada' ELSE 'presentada' END
+FROM sisplan.poa_ejecucion CROSS JOIN generate_series(1,2) n WHERE actividad_id=:'actividad' AND periodo<>'2001-02-01';
+COMMIT;""", text=True, check=True, env={**os.environ, 'PGPASSWORD': os.environ['SISPLAN_DB_PASSWORD']})
     corte,_=api('03',ruta+'/ejecucion/cierres?periodo=2001-01-01',201,'POST',{aid1:'Completar la meta del área'})
     assert [(a['actividadId'],a['programado']) for a in corte['resultado']['actividades']]==[(aid1,1)]
+    if historico:
+        fila = corte['resultado']['actividades'][0]
+        assert (fila['declarado'], fila['verificado'], fila['pendientes']) == (1, 0.5, 2)
+        assert (fila['cumplimientoDeclarado'], fila['cumplimientoVerificado']) == (100, 50)
+        assert sorted((p['valor'], len(p['evidencias'] or [])) for p in fila['detallePendiente']) == [(0.25, 0), (0.25, 2)]
     print('RF024-027: decisión por área, versión publicada y cierre sin el borrador de la segunda área.')

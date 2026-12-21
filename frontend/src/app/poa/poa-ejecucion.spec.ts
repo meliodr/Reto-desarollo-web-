@@ -180,8 +180,16 @@ it('RF-055: distingue cobertura al cierre de cumplimiento y cuenta cada activida
   expect(resumen()).toContain('Declaradas: 10 de 10 (100 %)');
   expect(resumen()).toContain('Verificadas: 9 de 10 (90 %)');
   expect(resumen()).toContain('Pendientes de revisión: 1');
+  expect(resumen()).toContain('Declaraciones pendientes: 1');
   f.componentInstance.fArea.set('Sur');f.detectChanges();
   expect(resumen()).toContain('Verificadas: 0 de 1 (0 %)');
+  actividades[9].detallePendiente.push({ejecucionId:'q',valor:2,evidencias:['c']});
+  f.componentInstance.closures.set([{id:'3',periodo:'2026-01-01',resultado:{actividades:[
+    {...actividades[9],programado:3,declarado:3,cumplimientoDeclarado:100,cumplimientoVerificado:0},
+  ]}}]);
+  f.detectChanges();
+  expect(resumen()).toContain('Pendientes de revisión: 1');
+  expect(resumen()).toContain('Declaraciones pendientes: 2');
   f.componentInstance.fArea.set('');
   f.componentInstance.closures.set([{id:'2',periodo:'2026-04-01',resultado:{actividades:[
     {...actividades[0],declarado:0,verificado:0,cumplimientoDeclarado:0,cumplimientoVerificado:0},

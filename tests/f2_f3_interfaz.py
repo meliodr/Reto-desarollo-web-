@@ -76,6 +76,16 @@ def programar(page, directory):
     captura(page, directory, "f2-programacion-390.png")
     if os.environ.get('SISPLAN_CI_INTERNA')=='1':
         page.goto(WEB+'/poas')
+        with etapa_chromium('contrastar declaraciones y actividades pendientes en el cierre de 2001'):
+            page.get_by_role('link',name='2001',exact=True).click()
+            page.get_by_role('link',name='Consultar avances, evidencias y cierres').click()
+            page.locator('summary').filter(has_text='resultado al cierre').first.click()
+            resumen = page.get_by_role('region',name='Cobertura al cierre')
+            expect(resumen).to_contain_text('Pendientes de revisión: 1 · Sin reporte: 0')
+            expect(resumen).to_contain_text('Declaraciones pendientes: 2')
+            expect(page.get_by_text('Pendiente: 0.25 unidad',exact=False)).to_have_count(2)
+            expect(page.get_by_text('Verificado: 0.5 unidad (50 %)',exact=True)).to_be_visible()
+            page.goto(WEB+'/poas')
         with etapa_chromium('abrir la programación histórica de 2002'):
             page.get_by_role('link',name='2002',exact=True).click()
         with etapa_chromium('abrir la ejecución desde la programación histórica'):

@@ -86,6 +86,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
             <h3>Cobertura de actividades con meta positiva</h3>
             <p>Declaradas: {{datos.declaradas}} · Verificadas: {{datos.verificadas}}</p>
             <p>Pendientes de revisión: {{datos.pendientes}} · Sin reporte: {{datos.omitidas}}</p>
+            <p>Declaraciones pendientes: {{datos.declaracionesPendientes}}</p>
           </section>
         }
         @for(f of c.actividades;track f.actividadId){<section class="corte-actividad"><h3>Actividad {{f.nombreActividad ?? f.actividadId}}</h3>
@@ -144,6 +145,7 @@ export class PoaEjecucion {
       declaradas: proporcion(declaradas.length),
       verificadas: proporcion(declaradas.length - pendientes),
       pendientes,
+      declaracionesPendientes: declaradas.reduce((n, f) => n + (f.detallePendiente?.length ?? 0), 0),
       omitidas: total - declaradas.length,
     };
   }

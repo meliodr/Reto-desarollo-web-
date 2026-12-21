@@ -46,6 +46,8 @@ internal static class PoaEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["anio"] = ["Indica un año entre 1 y 9999."] }, statusCode: 422);
 
         var institucion = source.Activa!;
+        if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "poa", input.Anio, input.Anio, ct))
+            return Results.Conflict("No hay una ventana de formulación POA autorizada para ese año.");
         if (input.PeiId.HasValue && !institucion.Modulos.Pei)
             return Results.Problem(statusCode: 403, title: "Vincular un PEI requiere que ambos módulos estén habilitados.");
         var dependencia = input.DependenciaId ?? (institucion.LimitadaAlArea ? institucion.DependenciaId : null);

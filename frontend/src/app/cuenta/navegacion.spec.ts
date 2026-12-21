@@ -40,6 +40,7 @@ describe('barra lateral por rol', () => {
       'Planes operativos',
       'Seguimiento',
       'Informes',
+      'Ventanas de formulación',
       'Calendario',
       'Mi perfil',
       'Configuración',

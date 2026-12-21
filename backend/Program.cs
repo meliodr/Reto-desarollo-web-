@@ -140,6 +140,7 @@ api.MapGestionInstitucional();
 api.MapAdministracionAcceso();
 api.MapGet("/bandeja", Bandeja.Listar);
 api.MapCalendario();
+api.MapVentanasFormulacion();
 var pei = api.MapGroup("").WithMetadata(new RequiereModulo(Pei: true));
 pei.MapEjes();
 pei.MapMapaEstrategico();
@@ -170,11 +171,14 @@ pei.MapGet("/peis/{id:guid}", async (Guid id, HttpResponse response, PeiReposito
     return Results.Ok(snapshot.Pei);
 });
 
-pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepository repository, CancellationToken cancellationToken) =>
+pei.MapPost("/peis", async (HttpRequest request, HttpResponse response, PeiRepository repository, SesionInstitucional source, CancellationToken cancellationToken) =>
 {
     var (fields, error) = await ReadFieldsAsync(request, cancellationToken);
     if (error is not null)
         return error;
+
+    if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "pei", fields!.FechaInicio.Year, fields.FechaFin.Year, cancellationToken))
+        return Results.Conflict("No hay una ventana de formulación PEI autorizada que cubra toda la vigencia.");
 
     var snapshot = await repository.CreateAsync(fields!, cancellationToken);
     response.Headers.ETag = snapshot.ETag;

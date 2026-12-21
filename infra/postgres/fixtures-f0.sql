@@ -52,4 +52,13 @@ SELECT 'http://127.0.0.1:8080/realms/sisplan',
        ('00000000-0000-4000-8000-' || lpad(institucion::text,12,'0'))::uuid,rol,
        ('00000000-0000-4000-8000-' || lpad(dependencia::text,12,'0'))::uuid
 FROM cuentas ON CONFLICT DO NOTHING;
+INSERT INTO sisplan.ventana_formulacion(id,institucion_id,tipo,anio_inicio,anio_fin,estado,
+    propuesta_emisor,propuesta_sujeto,autorizacion_emisor,autorizacion_sujeto,autorizada_en)
+SELECT ('00000000-0075-4000-8000-' || lpad(i::text,12,'0'))::uuid,
+       ('00000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid,
+       t.tipo,2000,2499,'autorizada',
+       'http://127.0.0.1:8080/realms/sisplan','30000000-0000-4000-8000-000000000004',
+       'http://127.0.0.1:8080/realms/sisplan','30000000-0000-4000-8000-000000000003',clock_timestamp()
+FROM (VALUES (1),(2)) inst(i) CROSS JOIN (VALUES ('poa'),('pei')) t(tipo)
+ON CONFLICT DO NOTHING;
 COMMIT;

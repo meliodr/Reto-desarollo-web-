@@ -38,6 +38,8 @@ internal static partial class PoaProgramacionEndpoints
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, tx, ct);
         if (error is not null) return error;
         if (!Editable(plan!.Estado)) return Conflict("Solo se admite revisión de Excel en formulación.");
+        if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "poa", plan.Anio, plan.Anio, ct, tx))
+            return Conflict("No hay una ventana de formulación POA autorizada para este año.");
         var destino = dependenciaId ?? (plan.MultiArea ? source.Activa!.DependenciaId : plan.DependenciaId);
         if (destino is not Guid area || !await CanUseAreaAsync(id, area, tx, ct))
             return FieldError("dependenciaId", "Selecciona un área activa del expediente en tu ámbito.");

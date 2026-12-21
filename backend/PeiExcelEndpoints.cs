@@ -21,6 +21,8 @@ internal static class PeiExcelEndpoints
 
     private static async Task<IResult> Importar(Guid id, HttpRequest request, SesionInstitucional source, CancellationToken ct)
     {
+        if (!await VentanasFormulacion.AutorizadaPeiAsync(source.Conexion, id, ct))
+            return Results.Conflict("No hay una ventana de formulación PEI autorizada que cubra esta vigencia.");
         const int max = LimiteCarga.MaxExcel;
         if (request.ContentLength > max) return Results.StatusCode(413);
         if (request.ContentType != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") return Results.StatusCode(415);
@@ -35,6 +37,8 @@ internal static class PeiExcelEndpoints
         await using var tx = await source.Conexion.BeginTransactionAsync(ct);
         var parent = await EjeRepository.LockCurrentPeiVersionAsync(id, source.Conexion, tx, ct);
         if (parent is null) return Results.NotFound();
+        if (!await VentanasFormulacion.AutorizadaPeiAsync(source.Conexion, id, ct, tx))
+            return Results.Conflict("No hay una ventana de formulación PEI autorizada que cubra esta vigencia.");
         if (!PeiEstados.Editable(parent.Value.State)) return Results.Conflict("El PEI no está en formulación.");
         var json = JsonSerializer.Serialize(revision, Json);
         await using var cmd = new NpgsqlCommand("INSERT INTO sisplan.pei_importacion(id,pei_id,huella,revision_excel) VALUES(@c,@p,@h,@j::jsonb) ON CONFLICT(pei_id,huella) DO NOTHING; SELECT id, revision_excel::text, confirmada_en IS NOT NULL FROM sisplan.pei_importacion WHERE pei_id=@p AND huella=@h", source.Conexion, tx);
@@ -78,7 +82,9 @@ internal static class PeiExcelEndpoints
     {
         await using var tx=await source.Conexion.BeginTransactionAsync(ct);
         var parent=await EjeRepository.LockCurrentPeiVersionAsync(id,source.Conexion,tx,ct);
-        if(parent is null)return Results.NotFound(); if(!PeiEstados.Editable(parent.Value.State))return Results.Conflict("El PEI no está en formulación.");
+        if (parent is null) return Results.NotFound(); if (!PeiEstados.Editable(parent.Value.State)) return Results.Conflict("El PEI no está en formulación.");
+        if (!await VentanasFormulacion.AutorizadaPeiAsync(source.Conexion, id, ct, tx))
+            return Results.Conflict("No hay una ventana de formulación PEI autorizada que cubra esta vigencia.");
         await using var cmd=new NpgsqlCommand("SELECT revision_excel::text,confirmada_en IS NOT NULL FROM sisplan.pei_importacion WHERE id=@c AND pei_id=@p",source.Conexion,tx);
         cmd.Parameters.AddWithValue("c",importacion);cmd.Parameters.AddWithValue("p",id);
         Revision original; await using(var r=await cmd.ExecuteReaderAsync(ct)){if(!await r.ReadAsync(ct))return Results.NotFound();if(r.GetBoolean(1))return Results.Conflict("Esta matriz ya fue incorporada.");original=JsonSerializer.Deserialize<Revision>(r.GetString(0),Json)!;}

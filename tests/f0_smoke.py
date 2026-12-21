@@ -282,6 +282,8 @@ def main():
         check_structure(api, draft)
         check_isolation(api, args.year, draft)
         check_workflow(api, draft)
+        from ventanas_formulacion_srs import comprobar as comprobar_ventanas
+        comprobar_ventanas(api)
 
 
 if __name__ == "__main__":

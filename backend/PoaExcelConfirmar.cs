@@ -15,6 +15,8 @@ internal static partial class PoaProgramacionEndpoints
         await using var tx=await source.Conexion.BeginTransactionAsync(ct);
         var (plan,error)=await LockedPlanAsync(id,request,source.Conexion,tx,ct);if(error is not null)return error;
         if(!Editable(plan!.Estado)||plan.DependenciaId is null)return Conflict("El POA debe estar en formulación y tener dependencia.");
+        if (!await VentanasFormulacion.AutorizadaAsync(source.Conexion, "poa", plan.Anio, plan.Anio, ct, tx))
+            return Conflict("No hay una ventana de formulación POA autorizada para este año.");
         await using var cmd=new NpgsqlCommand("SELECT revision_excel::text,confirmada_en IS NOT NULL,p.pei_version_id,i.dependencia_id,d.nombre FROM sisplan.poa_importacion i JOIN sisplan.poa p ON p.id=i.poa_id JOIN sisplan.dependencia d ON d.id=i.dependencia_id WHERE i.id=@carga AND i.poa_id=@id",source.Conexion,tx);
         cmd.Parameters.AddWithValue("carga",importacion);cmd.Parameters.AddWithValue("id",id);
         MatrizPoaExcel.Revision original; Guid? version; Guid area; string nombreArea;

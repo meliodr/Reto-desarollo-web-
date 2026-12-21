@@ -84,6 +84,58 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/EventoAuditoria' }
+  /ventanas-formulacion:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    get:
+      summary: Consultar ventanas de formulación por institución
+      responses:
+        '200': { description: Propuestas y períodos autorizados }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+    post:
+      summary: Proponer una ventana anual o plurianual de POA o PEI
+      description: Solo Analista o Director de Planificación pueden proponer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, anioInicio, anioFin]
+              properties:
+                tipo: { enum: [poa, pei] }
+                anioInicio: { type: integer, minimum: 1, maximum: 9999 }
+                anioFin: { type: integer, minimum: 1, maximum: 9999 }
+      responses:
+        '201': { description: Propuesta registrada }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /ventanas-formulacion/{id}/comentario:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Registrar comentario consultivo del Administrador Institucional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [comentario], properties: { comentario: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        '200': { description: Comentario registrado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: Propuesta inexistente o ya autorizada }
+  /ventanas-formulacion/{id}/autorizar:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Autorizar una propuesta como Director de Planificación
+      responses:
+        '200': { description: Período autorizado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: La propuesta se resolvió o se solapa con ventana autorizada }
   /peis:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -110,6 +162,7 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '201': { $ref: '#/components/responses/PeiCreado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '409': { description: No hay una ventana de formulación PEI autorizada que cubra toda la vigencia }
         '415': { description: Se requiere application/json }
         '422': { $ref: '#/components/responses/Validacion' }
   /peis/{id}:
@@ -822,6 +875,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/PoaV2' } }
     post:
       summary: Crear un POA anual con vínculo opcional a un PEI publicado
+      description: Requiere una ventana POA autorizada que cubra el año; las ventanas se consultan y tramitan en /ventanas-formulacion.
       requestBody:
         required: true
         content:
@@ -846,7 +900,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PoaV2' }
-        '409': { description: 'POA duplicado o PEI vinculado indisponible o fuera del período' }
+        '409': { description: 'Ventana POA ausente/no autorizada, POA duplicado o PEI vinculado indisponible o fuera del período' }
         '422': { $ref: '#/components/responses/Validacion' }
   /peis/{peiId}/catalogo-digemaps:
     parameters:
@@ -1428,6 +1482,7 @@ paths:
         '404': { description: Expediente fuera del ámbito }
     post:
       summary: Previsualizar la matriz institucional sin incorporar ni aprobar productos
+      description: Requiere una ventana POA autorizada para el año del expediente.
       parameters:
         - { name: If-Match, in: header, required: true, schema: { type: string } }
       requestBody:
@@ -1488,7 +1543,7 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Expediente o revisión fuera del ámbito }
-        '409': { description: 'Matriz ya incorporada, POA fuera de formulación o versión estratégica por revisar' }
+        '409': { description: 'Matriz ya incorporada, ventana POA ausente/no autorizada, POA fuera de formulación o versión estratégica por revisar' }
         '412': { description: Revisión del expediente obsoleta }
         '422': { $ref: '#/components/responses/Validacion' }
         '428': { description: Falta If-Match }
@@ -2489,6 +2544,7 @@ paths:
         '204': { description: Sin matriz previa }
     post:
       summary: Revisar un libro XLSX de hasta 3 000 000 bytes
+      description: Requiere una ventana PEI autorizada que cubra toda la vigencia del plan.
       requestBody:
         required: true
         content:
@@ -2501,7 +2557,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RevisionExcelPei' }
         '400': { description: Libro inválido }
-        '409': { description: PEI fuera de formulación }
+        '409': { description: Ventana PEI ausente/no autorizada o PEI fuera de formulación }
         '413': { description: Libro demasiado grande }
         '415': { description: Se requiere XLSX }
   /peis/{peiId}/excel/{importacion}/confirmar:

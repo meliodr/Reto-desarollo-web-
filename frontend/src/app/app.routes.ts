@@ -40,16 +40,28 @@ export const routes: Routes = [
   {
     path: 'accesos',
     title: 'Accesos institucionales · SISPLAN',
-    canActivate: [allow((session) => ['AdministradorInstitucional', 'SuperAdministrador'].includes(session.active()?.rol ?? ''))],
+    canActivate: [
+      allow((session) =>
+        ['AdministradorInstitucional', 'SuperAdministrador'].includes(session.active()?.rol ?? ''),
+      ),
+    ],
     loadComponent: () => import('./cuenta/accesos').then((m) => m.Accesos),
   },
   {
     path: 'gestion-institucional',
     title: 'Gestión institucional · SISPLAN',
-    canActivate: [allow((s) =>
-      ['SuperAdministrador', 'AdministradorInstitucional', 'DirectorPlanificacion', 'Auditor']
-        .includes(s.active()?.rol ?? ''))],
-    loadComponent: () => import('./cuenta/gestion-institucional').then((m) => m.GestionInstitucional),
+    canActivate: [
+      allow((s) =>
+        [
+          'SuperAdministrador',
+          'AdministradorInstitucional',
+          'DirectorPlanificacion',
+          'Auditor',
+        ].includes(s.active()?.rol ?? ''),
+      ),
+    ],
+    loadComponent: () =>
+      import('./cuenta/gestion-institucional').then((m) => m.GestionInstitucional),
   },
   {
     path: 'configuracion',
@@ -62,6 +74,18 @@ export const routes: Routes = [
     title: 'Calendario institucional · SISPLAN',
     canActivate: [allow((s) => s.canRead())],
     loadComponent: () => import('./calendario').then((m) => m.Calendario),
+  },
+  {
+    path: 'ventanas-formulacion',
+    title: 'Ventanas de formulación · SISPLAN',
+    canActivate: [
+      allow((s) =>
+        ['AnalistaPlanificacion', 'DirectorPlanificacion', 'AdministradorInstitucional'].includes(
+          s.active()?.rol ?? '',
+        ),
+      ),
+    ],
+    loadComponent: () => import('./ventanas-formulacion').then((m) => m.VentanasFormulacionPage),
   },
   {
     path: 'peis',

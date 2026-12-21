@@ -11,5 +11,10 @@ export class PeiExcel {
  private show(r:Revision|null){this.data.set(r);this.items=(r?.revision.objetivos??[]).map(x=>({...x}))}
  upload(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;if(file.size>3000000){this.error.set('El límite por archivo es 3 MB.');return}this.busy.set(true);this.error.set('');this.http.post<Revision>(`/api/v1/peis/${this.peiId()}/excel`,file,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}}).subscribe({next:r=>{this.show(r);this.busy.set(false)},error:e=>this.fail(e)})}
  confirm(r:Revision){this.busy.set(true);this.error.set('');this.http.post(`/api/v1/peis/${this.peiId()}/excel/${r.id}/confirmar`,{objetivos:this.items}).subscribe({next:()=>{this.show({...r,confirmada:true});this.busy.set(false)},error:e=>this.fail(e)})}
- private fail(e:HttpErrorResponse){this.error.set(Object.values(e.error?.errors??{}).flat().join(' ')||e.error?.title||'No se pudo guardar.');this.busy.set(false)}
+ private fail(e:HttpErrorResponse){
+   const detalles = Object.entries(e.error?.errors ?? {}).map(([campo, mensajes]) =>
+     [campo, ...(Array.isArray(mensajes) ? mensajes : [mensajes])].join(' · '));
+   this.error.set(detalles.join(' ') || e.error?.title || 'No se pudo guardar.');
+   this.busy.set(false);
+ }
 }

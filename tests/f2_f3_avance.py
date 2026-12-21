@@ -336,7 +336,7 @@ def main():
             ruta_matriz = probar_archivo(api, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_POA']))
             if os.environ.get('SISPLAN_CI_INTERNA')=='1':
                 from alineacion_srs import comprobar as comprobar_alineacion
-                comprobar_alineacion(api, ruta_matriz)
+                comprobar_alineacion(api, ruta_matriz, args.base, tokens['04'], Path(os.environ['SISPLAN_MATRIZ_PEI']))
     else:
         test_pei(api)
 

@@ -22,6 +22,14 @@ def probar_archivo(api, base, token, archivo):
     assert all(any(i['fila']==f['filaExcel'] and i['campo']=='actividad' for i in revision['incidencias']) for f in revision['filas'] if not f['actividad'])
     assert [f['filaExcel'] for f in revision['filas'] if f['codigo']=='8']==[19,20]
     assert {i['fila'] for i in revision['incidencias'] if i['campo']=='código'}=={19,20}
+    assert carga['requiereMotivoDestino']
+    assert any(i['campo'] == 'destino' for i in revision['incidencias'])
+    # El directorio de RF-005 es simulado. Ningún texto de origen asigna una cuenta.
+    for fila in revision['filas']:
+        incidencias = [i for i in revision['incidencias'] if i['fila'] == fila['filaExcel']]
+        assert any(i['campo'] == 'responsable' and 'Sin coincidencia' in i['causa'] for i in incidencias)
+        assert sum(i['campo'] == 'involucrados' for i in incidencias) == len(fila['referenciasInvolucrados'])
+    assert api('04', path + '/excel', 200)[0]['revision'] == revision
     comprobar(api, path, carga, etag)
     return path
 
@@ -36,7 +44,13 @@ def comprobar(api,path,carga,etag):
     motivo = 'Ensayo de carga con el destino institucional simulado en CI.'
     ruta=f"{path}/excel/{carga['id']}/confirmar"
     api('04',ruta,422,'POST',{'motivoDestino':motivo,'filas':filas[:-1]},etag)
-    for campo, invalido in [('unidad','unidad-inexistente'),('responsable',dict(cuenta,sujeto='sin-membresia'))]:
+    api('04', ruta, 422, 'POST', {'filas': filas}, etag)
+    repetidas = [dict(f, codigo='8') if f['filaExcel'] in (19, 20) else f for f in filas]
+    error, _ = api('04', ruta, 422, 'POST', {'motivoDestino': motivo, 'filas': repetidas}, etag)
+    assert 'fila 20: código' in error['errors']
+    assert not api('04', path + '/excel', 200)[0]['confirmada']
+    assert not api('04', path + '/programacion', 200)[0]['productos']
+    for campo, invalido in [('actividad', ' '), ('unidad','unidad-inexistente'),('responsable',dict(cuenta,sujeto='sin-membresia'))]:
         ultima=dict(filas[-1], **{campo:invalido})
         error,_=api('04',ruta,422,'POST',{'motivoDestino':motivo,'filas':filas[:-1]+[ultima]},etag)
         assert isinstance(error,dict) and f"fila {ultima['filaExcel']}: {campo}" in error['errors'], error

@@ -6,10 +6,7 @@ consultar resultados dentro del ámbito de cada institución y rol.
 
 ## Entrega al equipo
 
-La base compartida es **`main`**. Los PR #18–#23 están fusionados y sus bloques
-funcionales pasaron las verificaciones de API y Angular antes del merge.
-El [punto de entrega](docs/HANDOFF.md) contiene la evidencia, los límites y los
-pendientes; los compañeros pueden continuar sin reanudar el chat del agente.
+La base compartida es **`main`**. La [matriz funcional](docs/GAPS.md) reúne la evidencia de los 62 requisitos de SRS v1.0. El [punto de entrega](docs/HANDOFF.md) resume las pruebas y sus límites. El ejemplo supone que `origin` apunta al repositorio del equipo.
 
 ```sh
 git switch main
@@ -35,9 +32,7 @@ antes de ejecutarlos sobre datos propios.
 
 ## Alcance y pendientes
 
-El proyecto sigue en desarrollo. [GAPS.md](docs/GAPS.md) detalla lo implementado
-y lo pendiente, incluidas varias áreas en un expediente anual POA, administración
-institucional, recuperación de otros formularios y consultas históricas.
+La cobertura incluye varias áreas en un POA, administración institucional, recuperación de propuestas, informes históricos y revisión de Excel. La [guía de verificación](docs/EQUIPO-SRS-V1.md#verificación) distingue las pruebas con los libros originales de las ejecutadas en GitHub Actions.
 La [auditoría inicial](docs/AUDITORIA-SRS-V1.md) y la
 [bitácora de aceptación](docs/ACEPTACION-SRS-V1.md) conservan su fecha de base.
 

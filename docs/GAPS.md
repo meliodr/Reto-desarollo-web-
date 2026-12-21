@@ -1,6 +1,6 @@
 # Cobertura funcional del SRS v1.0
 
-**21-dic-2026 · 62 RF · 60 hechos · 2 parciales.**
+**21-dic-2026 · 62 RF · 62 hechos · 0 parciales.**
 
 La [matriz anterior](AUDITORIA-ACEPTACION-2026-12-15.md) es histórica. Los doce criterios prioritarios se cotejaron con `SRS-v1.0.pdf`, Lasso · Especificación de requisitos de software v1.0 (SHA-256 `c30f599154d394378a2183f605beed35587bf42116e3e16347d17a214fc54e8a`). No se certifican todas las combinaciones posibles de los 62 RF.
 
@@ -20,11 +20,14 @@ En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` t
 - **Parcial** indica una limitación funcional o evidencia insuficiente para cerrar el criterio principal. Primero se revisa el caso pendiente de la fila.
 - **Falta** indica ausencia de implementación del requisito completo. Ninguna fila quedó en esta categoría.
 
-## Trabajo pendiente
+## Evidencia de los últimos seis requisitos
 
-| Primer paso | Cantidad | Requisitos |
-|---|---:|---|
-| Integrar la prueba de ambas matrices y su cotejo con el directorio | 2 | RF-061, RF-062 |
+- RF-058 · [PR #36](https://github.com/meliodr/Reto-desarollo-web-/pull/36). Informes por dimensión con cortes históricos, filtros, totales y límites de visibilidad.
+- RF-051 y RF-052 · [PR #37](https://github.com/meliodr/Reto-desarollo-web-/pull/37). Bandeja por plazo y rol, decisiones de continuidad y referencias de origen y destino en auditoría.
+- RF-059 · [PR #38](https://github.com/meliodr/Reto-desarollo-web-/pull/38). Recuperación local por usuario y ámbito, con confirmación explícita y protección de versiones.
+- RF-061 y RF-062 · [Recorrido de aceptación con ambos originales](EQUIPO-SRS-V1.md#verificación). La prueba local usó la API .NET 10, PostgreSQL 18 desechable, un emisor OIDC de prueba y el directorio simulado permitido por RF-005. Las decisiones sobre cuentas y correcciones son de ensayo. La verificación con Keycloak y Chromium en GitHub Actions utiliza libros sintéticos. Los originales se mantienen fuera de Git.
+
+El recuento mide cobertura del criterio principal. Quedan fuera de esa cifra la aceptación del profesor, el cotejo con una fuente laboral de producción y el mantenimiento de dependencias.
 
 ## Matriz RF
 
@@ -90,8 +93,8 @@ En el corte del PR #35, la aceptación local `bash infra/ci/aceptacion-srs.sh` t
 | RF-058 Consultas e informes | Hecho | `backend/InformePoa.cs`, `frontend/src/app/poa/poa-informe.ts`, `tests/informe_poa_srs.py`, `tests/historial_informe_srs.py` | Agrupación opcional por eje, producto, responsable, estado o semáforo dentro de cada unidad y regla. El recorrido HTTP contrasta dos ejes en tres publicaciones, el descarte posterior, los filtros, el consolidado y el acceso de otra área. |
 | RF-059 Recuperación tras desconexión | Hecho | `tests/f1_interfaz.py`, `frontend/src/app/poa/poa-programacion.spec.ts`, `frontend/src/app/poa/poa-descartes.spec.ts` | Se recupera la visión PEI, la ficha y el texto del descarte sin envío automático, incluso con ventana de descarte vencida. Las pruebas de `poa-modificaciones.spec.ts` y `poa-reprogramaciones.spec.ts` recuperan propuestas en la misma pestaña, cotejan versiones y saldo y comprueban que un envío incierto no se confirma solo. Los adjuntos se vuelven a seleccionar antes de presentar el descarte. |
 | RF-060 PEI sucesor | Hecho | `backend/PeiSucesion.cs`, `tests/f1_publicacion.py` | — |
-| RF-061 Carga desde Excel | Parcial | `backend/PoaExcelEndpoints.cs`, `backend/PoaExcelConfirmar.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Pasaron la carga PEI, el POA integrado y la revisión y confirmación por área. Los lectores .NET procesaron los dos originales en local (6 ejes y 20 objetivos, 11 filas POA). Falta integrar la prueba coordinada con ambos originales en la aceptación de esta rama. |
-| RF-062 Validación previa | Parcial | `backend/MatrizPoaExcel.cs`, `frontend/src/app/poa/revision-excel-poa.ts`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Se comprueban homónimos, ámbito, vigencia y exclusiones motivadas. Un error en la última fila revierte la carga. La lectura local de la matriz original detectó 11 incidencias, incluido el código 8 repetido en las filas 19 y 20. Falta integrar la prueba de asignaciones con el directorio simulado que permite RF-005. |
+| RF-061 Carga desde Excel | Hecho | `backend/PoaExcelEndpoints.cs`, `backend/PoaExcelConfirmar.cs`, `tests/pei_excel_import_smoke.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Pasaron la carga PEI, el POA integrado y la revisión y confirmación por área. Los lectores .NET procesaron los dos originales en local (6 ejes y 20 objetivos, 11 filas POA). En `tests/alineacion_srs.py` se publica el PEI importado en el entorno de prueba y se vincula su versión a los 11 productos del POA. Se conservan las referencias por eje y código. |
+| RF-062 Validación previa | Hecho | `backend/MatrizPoaExcel.cs`, `frontend/src/app/poa/revision-excel-poa.ts`, `tests/poa_excel_confirmacion.py`, `tests/poa_excel_integrada_srs.py`, `tests/participacion_multi_area_srs.py` | Se comprueban homónimos, ámbito, vigencia y exclusiones motivadas. Un error en la última fila revierte la carga. La lectura local de la matriz original detectó 11 incidencias, incluido el código 8 repetido en las filas 19 y 20. La API cotejó las referencias con el directorio simulado y exigió una corrección explícita. En PEI, las combinaciones sin título quedan en revisión y cada incidencia identifica fila, campo y causa. |
 
 ## Requisitos no funcionales
 

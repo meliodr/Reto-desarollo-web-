@@ -8,13 +8,20 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
-def matriz_catalogo():
+def matriz_catalogo(bloques=False):
     """Partes de la hoja que consume el importador cuando CI no tiene el Excel original."""
     catalogo = Path(__file__).resolve().parents[1] / 'backend/Catalogos/digemaps.json'
     filas = [('Eje', 'Objetivo', 'Resultado', 'Indicador', 'Línea de Acción')]
     for eje in json.loads(catalogo.read_text(encoding='utf-8')):
         for o in eje['objetivos']:
             filas.append((eje['nombre'], o['descripcion'], o['resultadoEsperado'], o['indicador'], o['lineaAccion']))
+    combinaciones = ''
+    if bloques:
+        # Sin título en A6, el segundo bloque no debe recibir el título de A4.
+        filas = [filas[0], ('Eje Uno', 'x. Primero', 'Resultado', 'Indicador', 'Acción'),
+                 ('', 'X. Segundo', '', '', 'Acción'), ('', 'Y. Tercero', 'Resultado', 'Indicador', 'Acción'),
+                 ('', 'Z. Cuarto', 'Resultado', 'Indicador', 'Acción'), ('', 'W. Quinto', 'Resultado', 'Indicador', 'Acción')]
+        combinaciones = '<mergeCells count="2"><mergeCell ref="A4:A5"/><mergeCell ref="A6:A7"/></mergeCells>'
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
     rows = []
@@ -29,7 +36,7 @@ def matriz_catalogo():
         z.writestr('docProps/custom.xml', '<Properties>' + ' ' * 131072 + '</Properties>')
         z.writestr('xl/workbook.xml', f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Hoja1" sheetId="1" r:id="rId1"/></sheets></workbook>')
         z.writestr('xl/_rels/workbook.xml.rels', f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-        z.writestr('xl/worksheets/sheet1.xml', f'<worksheet xmlns="{ns}"><sheetData>{"".join(rows)}</sheetData></worksheet>')
+        z.writestr('xl/worksheets/sheet1.xml', f'<worksheet xmlns="{ns}"><sheetData>{"".join(rows)}</sheetData>{combinaciones}</worksheet>')
     return buf.getvalue()
 
 base=os.getenv('SISPLAN_API_BASE','http://127.0.0.1:5080/api/v1').rstrip('/')
@@ -47,12 +54,30 @@ path=f"/peis/{pei['id']}/excel"
 archivo = os.environ.get('SISPLAN_MATRIZ_PEI')
 blob = Path(archivo).read_bytes() if archivo else matriz_catalogo()
 assert len(blob)<3_000_000
-try:r=urlopen(Request(base+path,data=blob,headers=headers|{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},method='POST'),timeout=30)
-except HTTPError as e:r=e
-with r:
- raw=r.read();assert r.status==200,(r.status,raw[:500]);stage=json.loads(raw)
+def preparar(libro):
+    req = Request(base+path, data=libro, headers=headers | {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+    with urlopen(req, timeout=30) as respuesta:
+        assert respuesta.status == 200
+        return json.load(respuesta)
+
+bloques = preparar(matriz_catalogo(bloques=True))
+revision = bloques['revision']
+assert [o['eje'] for o in revision['objetivos']] == ['Eje Uno', 'Eje Uno', '', '', '']
+hallazgos = {(e['fila'], e['campo']) for e in revision['incidencias']}
+assert hallazgos == {(6, 'eje'), (7, 'eje'), (8, 'eje'), (4, 'código'), (5, 'código'),
+                     (5, 'resultado'), (5, 'indicador')}, hallazgos
+ruta = path + '/' + bloques['id'] + '/confirmar'
+error, _ = call(ruta, 400, 'POST', {'objetivos': revision['objetivos']})
+assert set(error['errors']) == {f'fila {n}: {campo}' for n, campo in hallazgos}
+assert not call(path, 200)[0]['confirmada']
+assert call(f"/peis/{pei['id']}/mapa", 200)[0]['ejes'] == []
+
+stage = preparar(blob)
 items=stage['revision']['objetivos'];assert len(items)==20 and len({x['eje'] for x in items})==6 and not stage['revision']['incidencias']
 call(path,200);confirm=path+'/'+stage['id']+'/confirmar';call(confirm,400,'POST',{'objetivos':items[:-1]})
+call(confirm, 400, 'POST', {'objetivos': items[:-1] + [None]})
+call(confirm, 400, 'POST', {'objetivos': items[:-1] + [items[0]]})
 assert call(f"/peis/{pei['id']}/mapa",200)[0]['ejes']==[]
 call(confirm,200,'POST',{'objetivos':items});mapa,_=call(f"/peis/{pei['id']}/mapa",200)
 assert len(mapa['ejes'])==6 and sum(len(e['objetivos']) for e in mapa['ejes'])==20

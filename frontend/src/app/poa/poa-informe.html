@@ -2,7 +2,8 @@
 <header class="page-heading">
   <div><h1>Informe del POA</h1><p>Compara lo programado, lo declarado y lo verificado dentro de tu ámbito.</p></div>
 </header>
-<form class="panel filtros" (ngSubmit)="consultar()" aria-label="Filtros del informe">
+<form class="panel filtros" (ngSubmit)="consultar()" aria-labelledby="filtros-informe-titulo">
+  <h2 id="filtros-informe-titulo">Filtros del informe</h2>
   <div class="field"><label for="informe-anio">Año del POA</label>
     <input id="informe-anio" name="anio" type="number" min="1" max="9999" step="1" required [(ngModel)]="anio" /></div>
   <div class="field"><label for="informe-trimestre">Período</label>
@@ -17,6 +18,13 @@
         <option [value]="numero">Versión {{ numero }} · solo sus declaraciones</option>
       }
     </select></div>
+  <details class="otros-filtros"><summary>
+    Más filtros
+    @if (filtrosAvanzadosActivos; as total) {
+      <span class="filtros-activos">{{ total }} {{ total === 1 ? 'seleccionado' : 'seleccionados' }}</span>
+    }
+  </summary>
+  <div class="filtros-avanzados">
   <div class="field"><label for="informe-estado">Estado de verificación</label>
     <select id="informe-estado" name="estado" [(ngModel)]="estado">
       <option value="">Todos los estados</option>
@@ -31,8 +39,6 @@
       <option value="estado">Estado de verificación</option>
       <option value="semaforo">Nivel de cumplimiento</option>
     </select></div>
-  <details class="otros-filtros"><summary>Más filtros de área, producto, responsable y cumplimiento</summary>
-  <div class="filtros-avanzados">
   <div class="field"><label for="informe-area">Área</label>
     <select id="informe-area" name="area" [(ngModel)]="area">
       <option value="">Todas las áreas autorizadas</option>
@@ -61,7 +67,7 @@
       <option value="no_aplica">No aplica · Sin meta positiva</option>
     </select></div>
   </div></details>
-  <div class="acciones"><button class="button button-primary" type="submit" [disabled]="loading()">Consultar informe</button>
+  <div class="acciones"><button class="button button-primary" type="submit" [disabled]="loading()">{{ loading() ? 'Consultando…' : 'Consultar informe' }}</button>
     <button class="button button-secondary" type="button" [disabled]="loading()" (click)="restablecer()">Limpiar filtros</button></div>
 </form>
 @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
@@ -88,22 +94,22 @@
         <section class="grupo-informe">
           <div class="cabecera-grupo"><h3>@if (nombreGrupo(grupo); as nombre) { {{ nombre }} · } {{ grupo.unidad }} · {{ reglaTexto(grupo.regla) }}</h3>
             <p>{{ grupo.actividades }} {{ grupo.actividades === 1 ? 'actividad' : 'actividades' }} · {{ grupo.distribucion.verde }} verdes · {{ grupo.distribucion.amarillo }} amarillas · {{ grupo.distribucion.rojo }} rojas · {{ grupo.distribucion.noAplica }} no aplican · {{ grupo.distribucion.sinReglaValidada }} sin regla validada</p></div>
-          <table><caption class="sr-only">Resultados de {{ area.area }} en {{ grupo.unidad }} {{ nombreGrupo(grupo) }}</caption>
-            <thead><tr><th scope="col">Actividad y producto</th><th scope="col">Programado</th><th scope="col">Declarado</th><th scope="col">Verificado</th><th scope="col">Cumplimiento oficial</th><th scope="col">Resultado</th></tr></thead>
-            <tbody>
+          <table role="table"><caption class="sr-only">Resultados de {{ area.area }} en {{ grupo.unidad }} {{ nombreGrupo(grupo) }}</caption>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Actividad y producto</th><th role="columnheader" scope="col">Programado</th><th role="columnheader" scope="col">Declarado</th><th role="columnheader" scope="col">Verificado</th><th role="columnheader" scope="col">Cumplimiento oficial</th><th role="columnheader" scope="col">Resultado</th></tr></thead>
+            <tbody role="rowgroup">
               @for (r of grupo.resultados ?? []; track r.actividadId) {
-                <tr><th scope="row">
+                <tr role="row"><th role="rowheader" scope="row">
                   @if (versionConsultada()) { {{ r.actividad }} }
                   @else { <a [routerLink]="['/poas', r.poaId, 'ejecucion']">{{ r.actividad }}</a> }
                   <span class="detalle">{{ r.producto }}</span>
                   @if (r.eje) { <span class="detalle">{{ r.eje }}</span> }
                   <span class="detalle responsable">Responsable: {{ r.responsable }}</span></th>
-                  <td data-label="Programado">{{ r.programado === null ? 'Sin programación' : (r.programado | number:'1.0-4') }}</td>
-                  <td data-label="Declarado">{{ r.declarado === null ? 'Sin declaración' : (r.declarado | number:'1.0-4') }}</td>
-                  <td data-label="Verificado">{{ r.verificado === null ? 'Sin resultado' : (r.verificado | number:'1.0-4') }}
+                  <td role="cell" data-label="Programado">{{ r.programado === null ? 'Sin programación' : (r.programado | number:'1.0-4') }}</td>
+                  <td role="cell" data-label="Declarado">{{ r.declarado === null ? 'Sin declaración' : (r.declarado | number:'1.0-4') }}</td>
+                  <td role="cell" data-label="Verificado">{{ r.verificado === null ? 'Sin resultado' : (r.verificado | number:'1.0-4') }}
                     <span class="detalle">{{ estados[r.estado] }}</span></td>
-                  <td data-label="Cumplimiento oficial">{{ r.sinReglaValidada ? 'Sin regla validada' : r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-12') + ' %' }}</td>
-                  <td data-label="Resultado">@if (r.semaforo) { <span class="resultado" [class]="'resultado ' + r.semaforo">{{ labels[r.semaforo] }}</span> } @else { <span>Sin semáforo</span> }
+                  <td role="cell" data-label="Cumplimiento oficial">{{ r.sinReglaValidada ? 'Sin regla validada' : r.cumplimiento === null ? 'No aplica' : (r.cumplimiento | number:'1.0-12') + ' %' }}</td>
+                  <td role="cell" data-label="Resultado">@if (r.semaforo) { <span class="resultado" [class]="'resultado ' + r.semaforo">{{ labels[r.semaforo] }}</span> } @else { <span>Sin semáforo</span> }
                     @if (r.sinReglaValidada && r.detalleMensual) { @for (m of r.detalleMensual; track m.periodo) { <span class="detalle">{{m.periodo}} · Programado: {{m.programado ?? 'Sin programación'}} · Declarado: {{m.declarado ?? 'Sin declaración'}} · Verificado: {{m.verificado ?? 'Sin verificación'}}</span> } }
                     @if (r.metaCero) { <span class="detalle">Meta explícita cero</span> }</td></tr>
               }

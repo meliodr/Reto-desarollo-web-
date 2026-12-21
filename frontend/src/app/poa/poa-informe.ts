@@ -74,6 +74,10 @@ export class PoaInforme {
   responsable = '';
   eje = '';
   semaforo = '';
+  get filtrosAvanzadosActivos() {
+    return [this.estado, this.agruparPor, this.area, this.producto, this.responsable, this.eje, this.semaforo]
+      .filter(Boolean).length;
+  }
   private request?: Subscription;
   private contexto = '';
   private periodoOpciones = '';

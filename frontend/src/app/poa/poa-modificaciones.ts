@@ -1,6 +1,10 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, takeUntil } from 'rxjs';
 import { FormsModule } from '@angular/forms';
+import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
+import { Session } from '../auth/session';
 
 export interface PersonaRef { emisor: string; sujeto: string }
 
@@ -49,6 +53,7 @@ export interface Modificacion {
 }
 
 interface Borrador extends ActividadPropuesta { excluir: boolean; responsableKey: string }
+interface PropuestaLocal { ventana: string; justificacion: string; actividades: Borrador[]; solicitudId: string | null; actualizadaEn: string | null; }
 
 const estados: Record<Modificacion['estado'], string> = {
   presentada: 'En revisión de Área', observada: 'Observada', remitida: 'En Planificación',
@@ -85,7 +90,7 @@ const pendientes = ['presentada', 'observada', 'remitida'];
                 <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="decidir(m, accion, motivo.value)">{{ etiquetas[accion] }}</button>
               }
             }
-            @if (m.propia) {
+            @if (m.propia && puedeSolicitar() && !borrador().length) {
               <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="editar(m)">Actualizar propuesta</button>
               <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="retirar(m)">Retirar solicitud</button>
             }
@@ -93,12 +98,17 @@ const pendientes = ['presentada', 'observada', 'remitida'];
         </article>
       }
       @if (error()) { <p role="alert">{{ error() }}</p> }
-      @if (puedeSolicitar() && (editando() || !enTramite())) {
+      @if (local?.mensaje(); as mensaje) { <p role="status">{{ mensaje }}</p> }
+      @if (conflictoLocal(); as conflicto) {
+        <p role="alert">{{ conflicto }}</p>
+        <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="cancelar()">Descartar propuesta local</button>
+      }
+      @if ((puedeSolicitar() && (editando() || !enTramite())) || borrador().length) {
         @if (!borrador().length) {
           <button type="button" class="button button-secondary" (click)="preparar()">Solicitar modificación</button>
         } @else {
-          <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (ngSubmit)="enviar()">
-            <fieldset><legend>{{ editando() ? 'Actualizar' : 'Solicitar' }} modificación de {{ producto() }}</legend>
+          <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (input)="recordar()" (change)="recordar()" (ngSubmit)="enviar()">
+            <fieldset [disabled]="!puedeSolicitar() || !!conflictoLocal()"><legend>{{ editando() ? 'Actualizar' : 'Solicitar' }} modificación de {{ producto() }}</legend>
               @if (!editando()) {
                 <div class="field"><label [for]="'ventana-' + productoId()">Ventana trimestral</label>
                   <select [id]="'ventana-' + productoId()" name="ventana" [(ngModel)]="ventana" required>
@@ -133,7 +143,7 @@ const pendientes = ['presentada', 'observada', 'remitida'];
               <div class="field"><label [for]="'just-mod-' + productoId()">Justificación</label>
                 <textarea [id]="'just-mod-' + productoId()" name="justificacion" [(ngModel)]="justificacion" maxlength="1000" required></textarea></div>
               <button type="submit" class="button button-primary" [disabled]="ocupado() || f.invalid">{{ editando() ? 'Presentar de nuevo' : 'Presentar solicitud' }}</button>
-              <button type="button" class="button button-secondary" (click)="cancelar()">Cancelar</button>
+              <button type="button" class="button button-secondary" (click)="cancelar()">Descartar propuesta local</button>
             </fieldset>
           </form>
         }
@@ -142,8 +152,18 @@ const pendientes = ['presentada', 'observada', 'remitida'];
 })
 export class PoaModificaciones {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(Session);
+  private readonly drafts = inject(BorradoresLocales);
+  private readonly destroy = inject(DestroyRef);
+  private readonly cambioLocal = new Subject<void>();
+  local: BorradorLocal<PropuestaLocal> | null = null;
+  readonly conflictoLocal = signal('');
+  private baseLocal = '';
+  private solicitudLocal: string | null = null;
+  private actualizadaLocal: string | null = null;
   readonly url = input.required<string>();
   readonly productoId = input.required<string>();
+  readonly versionId = input<string | null>(null);
   readonly producto = input.required<string>();
   readonly anio = input.required<number>();
   readonly actividades = input.required<ActividadOficial[]>();
@@ -165,6 +185,76 @@ export class PoaModificaciones {
   private readonly vigentes = computed(() => this.actividades().filter((a) => a.productoId === this.productoId() && !a.excluida));
   ventana = '';
   justificacion = '';
+
+  constructor() {
+    this.session.contextChanged.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.cambioLocal.next();
+      this.limpiar();
+      this.local = null;
+    });
+    effect(() => {
+      const recurso = `${this.url()}/${this.productoId()}`;
+      const editable = this.puedeSolicitar();
+      this.session.active();
+      untracked(() => {
+        this.cambioLocal.next();
+        this.limpiar();
+        this.local = this.drafts.abrir('modificacion-poa', recurso);
+        if (editable) this.recuperar();
+      });
+    });
+  }
+
+  private recuperar() {
+    const draft = this.local?.leer((v): v is PropuestaLocal => {
+      if(!v || typeof v!=='object')return false;
+      const p=v as Partial<PropuestaLocal>;
+      return typeof p.ventana==='string' && typeof p.justificacion==='string' && (p.solicitudId===null || typeof p.solicitudId==='string')
+        && (p.actualizadaEn===null || typeof p.actualizadaEn==='string') && Array.isArray(p.actividades) && p.actividades.length > 0
+        && p.actividades.every(a=>a && typeof a.id==='string' && typeof a.nombre==='string' && typeof a.meta==='string'
+          && typeof a.unidad==='string' && typeof a.inicio==='string' && typeof a.fin==='string' && typeof a.regla==='string'
+          && typeof a.excluir==='boolean' && typeof a.responsableKey==='string' && a.responsable && typeof a.responsable.emisor==='string'
+          && typeof a.responsable.sujeto==='string' && Array.isArray(a.meses) && a.meses.length===12 && a.meses.every(m=>m===null || typeof m==='string'));
+    });
+    if (!draft) return;
+    this.ventana = draft.valor.ventana;
+    this.justificacion = draft.valor.justificacion;
+    this.borrador.set(draft.valor.actividades);
+    this.baseLocal = draft.base;
+    this.solicitudLocal = draft.valor.solicitudId;
+    this.actualizadaLocal = draft.valor.actualizadaEn;
+    if (this.solicitudLocal) {
+      const actual = this.propias().find(m => m.id === this.solicitudLocal && m.propia && this.esPendiente(m));
+      if (!actual || actual.actualizadaEn !== this.actualizadaLocal) {
+        this.conflictoLocal.set('La solicitud cambió o ya no admite cambios. Conservamos tu propuesta para consulta.');
+      } else {
+        this.editando.set(actual);
+      }
+    } else if (this.enTramite()) {
+      this.conflictoLocal.set('Ya hay una solicitud en trámite. Comprueba el expediente antes de descartar tu propuesta local.');
+    }
+    if (this.baseLocal !== (this.versionId() ?? '')) {
+      this.conflictoLocal.set('El producto cambió de versión. Revisa la propuesta conservada y la planificación vigente antes de preparar otra solicitud.');
+    }
+  }
+
+  recordar(incierto = false) {
+    if (!this.borrador().length || !this.puedeSolicitar() || this.conflictoLocal()) return;
+    this.local?.guardar({
+      ventana: this.ventana, justificacion: this.justificacion, actividades: this.borrador(),
+      solicitudId: this.solicitudLocal, actualizadaEn: this.actualizadaLocal,
+    }, this.baseLocal, incierto);
+  }
+
+  private limpiar() {
+    this.borrador.set([]);
+    this.editando.set(null);
+    this.justificacion = this.ventana = this.baseLocal = '';
+    this.solicitudLocal = this.actualizadaLocal = null;
+    this.conflictoLocal.set('');
+    this.error.set('');
+    this.ocupado.set(false);
+  }
 
   clave(p: PersonaRef) { return JSON.stringify([p.emisor, p.sujeto]); }
   etiquetaEstado(estado: string) { return (estados as Record<string, string>)[estado] ?? estado; }
@@ -188,15 +278,21 @@ export class PoaModificaciones {
     this.error.set('');
     this.ventana ||= this.fechaTrimestre(1);
     this.borrador.set(base.map((a) => ({ ...a, meses: [...a.meses], excluir: false, responsableKey: this.clave(a.responsable) })));
+    this.baseLocal = this.versionId() ?? '';
   }
 
   editar(m: Modificacion) {
+    if (this.borrador().length || !m.propia || !this.esPendiente(m) || !this.puedeSolicitar()) return;
+    this.solicitudLocal = m.id;
+    this.actualizadaLocal = m.actualizadaEn;
     this.editando.set(m);
+    this.ventana = m.ventana;
     this.justificacion = m.justificacion;
     // Parte de la propuesta presentada, sobre la planificación vigente (RF-032: la base pudo cambiar).
     const ids = new Set(m.actividades.map((a) => a.id));
     this.preparar([...m.actividades, ...this.vigentes().filter((a) => !ids.has(a.id))]);
     this.borrador.update((b) => b.map((a) => ({ ...a, excluir: !ids.has(a.id) })));
+    this.recordar();
   }
 
   agregar() {
@@ -205,12 +301,17 @@ export class PoaModificaciones {
       id: crypto.randomUUID(), nombre: '', meta: '', unidad: '', responsable: { emisor: '', sujeto: '' }, inicio, fin,
       meses: Array<string | null>(12).fill(null), regla: 'acumulativa', nueva: true, excluir: false, responsableKey: '',
     }]);
+    this.recordar();
   }
 
-  cancelar() { this.borrador.set([]); this.editando.set(null); this.justificacion = ''; }
+  cancelar() { this.local?.eliminar(); this.limpiar(); }
 
   enviar() {
-    if (this.ocupado()) return;
+    if (this.ocupado() || !this.puedeSolicitar() || !this.borrador().length || this.conflictoLocal() || (!this.editando() && this.enTramite())) return;
+    if (this.baseLocal !== (this.versionId() ?? '')) {
+      this.conflictoLocal.set('El producto cambió de versión. Se conserva tu propuesta para consulta.');
+      return;
+    }
     const actividades = this.borrador().filter((a) => !a.excluir).map((a) => {
       const responsable = this.responsables().find((r) => this.clave(r) === a.responsableKey) ?? a.responsable;
       return { id: a.id, nombre: a.nombre.trim(), meta: String(a.meta).trim(), unidad: a.unidad, responsable,
@@ -218,6 +319,7 @@ export class PoaModificaciones {
     });
     const editando = this.editando();
     const cuerpo = { productoId: this.productoId(), ventana: editando?.ventana ?? this.ventana, actividades, justificacion: this.justificacion.trim() };
+    this.recordar(true);
     const solicitud = editando
       ? this.http.put(`${this.url()}/modificaciones/${editando.id}`, cuerpo)
       : this.http.post(`${this.url()}/modificaciones`, cuerpo);
@@ -240,10 +342,11 @@ export class PoaModificaciones {
   private ejecutar(request: ReturnType<HttpClient['post']>, mensaje: string, hecho?: () => void) {
     this.ocupado.set(true);
     this.error.set('');
-    request.subscribe({
+    request.pipe(takeUntil(this.cambioLocal),takeUntil(this.session.contextChanged),takeUntilDestroyed(this.destroy)).subscribe({
       next: () => { hecho?.(); this.ocupado.set(false); this.cambiada.emit(mensaje); },
       error: (e: HttpErrorResponse) => {
         this.ocupado.set(false);
+        if (hecho) this.recordar(e.status === 0 || e.status >= 500);
         const campos = e.error?.errors as Record<string, string[]> | undefined;
         this.error.set(Object.values(campos ?? {})[0]?.[0] ?? e.error?.title ?? 'No se pudo registrar la solicitud.');
       },

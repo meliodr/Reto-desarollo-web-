@@ -68,6 +68,7 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         ruta=path+'/ejecucion/evidencias/'+ev1+'/correcciones'
         def paso(actor,accion,detalle,estado=201,exp=None,r=ruta,**extra):
             return api(actor,r,estado,'POST',dict(accion=accion,detalle=detalle,expediente=exp,**extra))[0]
+        api('06',ruta.removesuffix('/correcciones')+'/revision',200,'POST',{'estado':'observada','observacion':'Firma ilegible'})
         api('05',ruta,422,'POST',dict(accion='solicitar',detalle='Cambio sin delimitar'))
         api('05',ruta,422,'POST',dict(accion='solicitar',detalle='Tipo no permitido',campo='tipo',valor='video'))
         api('05',ruta,409,'POST',dict(accion='solicitar',detalle='No sustituir soporte binario',campo='tipo',valor='contrato'))

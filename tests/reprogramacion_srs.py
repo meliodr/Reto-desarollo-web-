@@ -40,6 +40,52 @@ def solicitar(api, path, actividad):
     return saldo
 
 
+def resolver_tras_cierre(api, path, actividad):
+    from ventanas import abrir_ventana, ventana_solicitudes, fuera_de_ventana
+    abrir_ventana('2006-01-01')
+    from ventanas import limites_inclusivos
+    limites_inclusivos()
+    ruta = path + '/reprogramaciones'
+    cierres = path + '/ejecucion/cierres?periodo=2006-'
+    solicitud = dict(actividadId=actividad, origen='2006-03-01', destino='2006-06-01', cantidad=0.45, motivo='Entrega en junio')
+    fuera_de_ventana(api, ruta, solicitud, '2006-01-01')
+    from participacion_srs import sql
+    entrega = dict(actividadId=actividad, periodo='2006-01-01', valor=0, resultado='Sin ejecución')
+    avances = path+'/ejecucion/avances'
+    evidencias = path+'/ejecucion/evidencias'
+    def plazo(apertura, limite):
+        sql(f"""UPDATE sisplan.calendario_trimestral SET zona='America/Santo_Domingo',
+            apertura=current_date+({apertura}), limite_entrega=now()+interval '{limite} hour'
+            WHERE periodo='2006-01-01';""")
+    for inicio, limite in [(1,48), (-2,-1)]:
+        plazo(inicio, limite)
+        api('05', avances, 404, 'POST', entrega)
+    plazo(-2,1)
+    avance = api('05', avances, 201, 'POST', entrega)[0]
+    soporte = dict(ejecucionId=avance['id'], tipo='acta', referencia='Informe de enero')
+    for inicio, limite in [(1,48), (-2,-1)]:
+        plazo(inicio, limite)
+        api('05', evidencias, 404, 'POST', soporte)
+    plazo(-2,1)
+    evidencia = api('05', evidencias, 201, 'POST', soporte)[0]
+    plazo(-2,-1)
+    api('06', evidencias+'/'+evidencia['id']+'/revision', 200, 'POST', dict(estado='validada'))
+    api('03', cierres+'07-01', 201, 'POST', {})
+    api('05', ruta, 409, 'POST', dict(solicitud, destino='2006-09-01'))
+    expediente = api('05', ruta, 201, 'POST', solicitud)[0]['id']
+    ventana_solicitudes('2006-01-01', False)
+    cierre = api('03', cierres+'01-01', 201, 'POST', {actividad:'Reprogramación pendiente'})[0]
+    for actor, accion in [('03','remitir'), ('08','aprobar'), ('03','aplicar')]:
+        api(actor, ruta+'/'+expediente+'/decision', 200, 'POST', dict(accion=accion, motivo='Resolver tras el cierre'))
+    registro = api('05', ruta, 200)[0][0]
+    assert registro['estado'] == 'aplicada' and len(registro['decisiones']) == 3
+    assert api('03', path+'/ejecucion', 200)[0]['cierres'][0]['resultado'] == cierre['resultado']
+    assert api('05', path+'/ejecucion/saldo?actividadId='+actividad+'&periodo=2006-06-01', 200)[0]['programado'] == 0.45
+    ventana_solicitudes('2006-01-01', True)
+    api('05', ruta, 409, 'POST', dict(solicitud, cantidad=0.1))
+    print('RF-044: decisión y aplicación tras cerrar el origen; destino cerrado y solicitud tardía rechazados.')
+
+
 def aplicar(api,path,actividad):
     import os, subprocess
     assert os.environ.get('SISPLAN_CI_DESECHABLE')=='1'
@@ -47,7 +93,6 @@ def aplicar(api,path,actividad):
 SET LOCAL sisplan.institucion_id='00000000-0000-4000-8000-000000000001';SET LOCAL sisplan.emisor='fixture';SET LOCAL sisplan.sujeto='fixture';
 INSERT INTO sisplan.calendario_trimestral(id,periodo,zona,feriados,apertura,inicio_cierre,limite_entrega,inicio_solicitudes,limite_solicitudes) VALUES(gen_random_uuid(),'2313-01-01','UTC','{}',current_date-1,current_date,now()+interval '1 day',now()-interval '1 day',now()+interval '1 day');
 INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id FROM sisplan.calendario_trimestral WHERE periodo='2313-01-01'; COMMIT;""",text=True,env={**os.environ,'PGPASSWORD':os.environ['SISPLAN_DB_PASSWORD']},check=True)
-    from participacion_srs import sql
     from ventanas import ventana_solicitudes
     ruta=path+'/reprogramaciones';saldo=path+'/ejecucion/saldo?actividadId='+actividad+'&periodo=2313-'
     original=api('05',saldo+'03-01',200)[0];assert original['programado']==2.45
@@ -56,9 +101,6 @@ INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id
     ventana_solicitudes('2313-01-01',False)
     api('05',ruta,409,'POST',solicitud)
     ventana_solicitudes('2313-01-01',True)
-    # Un destino cerrado impide presentar una nueva solicitud.
-    sql(f"INSERT INTO sisplan.poa_cierre(id,poa_id,periodo,resultado) VALUES(gen_random_uuid(),'{path.split('/')[-1]}','2313-07-01','{{}}')")
-    api('05',ruta,409,'POST',dict(solicitud,destino='2313-09-01'))
     expediente=api('05',ruta,201,'POST',solicitud)[0]['id'];decision=ruta+'/'+expediente+'/decision'
     for actor,accion,status in [('03','aplicar',409),('03','remitir',200),('08','aprobar',200),('08','aplicar',403)]:
         api(actor,decision,status,'POST',dict(accion=accion,motivo=accion))
@@ -67,9 +109,6 @@ INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id
     def declarado():
         return next(a for a in api('05',path+'/ejecucion',200)[0]['avances'] if a['id']==avance)
     antes=declarado();assert antes['poaVersionId'] and antes['productoVersionId']
-    # RF-044: el expediente oportuno se resuelve y aplica tras cerrar su trimestre de origen.
-    ventana_solicitudes('2313-01-01',False)
-    sql(f"INSERT INTO sisplan.poa_cierre(id,poa_id,periodo,resultado) VALUES(gen_random_uuid(),'{path.split('/')[-1]}','2313-01-01','{{}}')")
     api('03',decision,200,'POST',dict(accion='aplicar',motivo='Publicar distribución autorizada'))
     api('03',decision,409,'POST',dict(accion='aplicar',motivo='Reintento'))
     assert api('05',saldo+'03-01',200)[0]['programado']==2 and api('05',saldo+'06-01',200)[0]['programado']==0.45

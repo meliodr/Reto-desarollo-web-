@@ -9,6 +9,8 @@ def comprobar_continuidad(api, path, producto, omitido, base):
     api('05',ruta,422,'POST',dict(datos,metas=' '))
     api('05',ruta,409,'POST',dict(datos,productoId=omitido))
     api('05',ruta,409,'POST',dict(datos,periodo='2002-04-01'))
+    from ventanas import fuera_de_ventana
+    fuera_de_ventana(api, ruta, datos, '2002-01-01')
     sol,_=api('05',ruta,201,'POST',datos)
     api('05',ruta,409,'POST',datos)
     decision=ruta+'/'+sol['id']+'/decision'

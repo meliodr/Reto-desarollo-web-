@@ -87,7 +87,8 @@ internal static partial class PoaProgramacionEndpoints
             FROM (SELECT composiciones FROM sisplan.poa_version_oficial WHERE poa_id=@id ORDER BY numero DESC LIMIT 1) o
             JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=ANY(o.composiciones) AND cp.producto_id=@producto
             JOIN sisplan.poa_producto_version v ON v.id=cp.version_id;
-            SELECT sisplan.ventana_abierta(@ventana, true);
+            SELECT sisplan.ventana_abierta(@ventana, true)
+                AND NOT EXISTS (SELECT FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo=@ventana);
             SELECT EXISTS (SELECT FROM sisplan.poa_descarte WHERE producto_id=@producto AND estado='presentada')
                 OR EXISTS (SELECT FROM sisplan.poa_modificacion WHERE producto_id=@producto AND estado IN {Pending})
                 OR EXISTS (SELECT FROM sisplan.poa_participacion_cambio WHERE producto_id=@producto AND estado='presentada')

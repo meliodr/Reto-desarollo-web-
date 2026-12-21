@@ -1,5 +1,14 @@
 # SISPLAN · entrega al equipo
 
+## Continuación · retirada de la aprobación inicial
+
+RF-029 vuelve a parcial al cotejar su cláusula común de retirada. El
+[caso de producto](auditoria/RF-029-RETIRADA-PRODUCTO.md) incorpora la retirada
+por el último solicitante antes de aprobación técnica, con ETag y confirmación,
+sin borrar historial ni modificar otros productos. La matriz cuenta 61 hechos y
+un parcial. Quedan por cerrar los otros expedientes iniciales y las correcciones;
+las entregas históricas de 62 hechos no certificaban esta cláusula completa.
+
 ## Continuación · POA en móvil y escritorio sin matrices privadas
 
 El [recorrido de cierres, continuidad y adjuntos](auditoria/POA-MOVIL-CIERRES.md)

@@ -80,7 +80,7 @@
           @if (product.estado === 'aprobado_tecnico' && product.versionId && estadoEnComposicion().get(product.versionId); as inclusion) {
             <p>{{ inclusion }}</p>
           }
-          @if (productActions(product.estado); as actions) {
+          @if (productActions(product.estado, product.puedeRetirar); as actions) {
             @if (actions.length) {
               <div><input #motivo [hidden]="!actions.includes('observar')" maxlength="1000" aria-label="Motivo de la decisión" placeholder="Motivo de observación o rechazo" />
               @for (accion of actions; track accion) { <button type="button" class="button button-secondary" [disabled]="busy()" (click)="productTransition(product.id,accion,motivo.value)">{{ productLabels[accion] }}</button> }

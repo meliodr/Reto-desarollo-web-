@@ -1,8 +1,13 @@
 # Cobertura funcional del SRS v1.0
 
-**21-dic-2026 · 62 RF · 62 hechos · 0 parciales.**
+**21-dic-2026 · 62 RF · 61 hechos · 1 parcial.**
 
 La [matriz anterior](AUDITORIA-ACEPTACION-2026-12-15.md) es histórica. Los doce criterios prioritarios se cotejaron con `SRS-v1.0.pdf`, Lasso · Especificación de requisitos de software v1.0 (SHA-256 `c30f599154d394378a2183f605beed35587bf42116e3e16347d17a214fc54e8a`). No se certifican todas las combinaciones posibles de los 62 RF.
+
+La revisión de la cláusula transversal de RF-029 reabre ese requisito: la retirada
+de modificaciones ordinarias estaba probada, pero faltaba en la aprobación inicial
+del producto. Este caso añade esa operación y mantiene pendientes los demás
+expedientes iniciales y la corrección de evidencias; ver [alcance](auditoria/RF-029-RETIRADA-PRODUCTO.md).
 
 ## Cambios comprobados
 
@@ -61,7 +66,7 @@ El recuento mide cobertura del criterio principal. Quedan fuera de esa cifra la 
 | RF-026 Consolidación institucional | Hecho | `backend/PoaComposicion.cs`, `tests/formulacion_multi_area_srs.py`, `tests/ejecucion_multi_area_srs.py` | La consolidación se bloquea mientras hay una decisión pendiente. Se verificó la unión exacta de dos áreas aprobadas y la exclusión de otra en borrador en un caso separado. |
 | RF-027 Publicación del POA | Hecho | `backend/PoaComposicion.cs`, `tests/f2_f3_avance.py`, `tests/formulacion_multi_area_srs.py` | La aprobación de área aún no crea versión oficial. Publicar anticipadamente da 409. Tras consolidar y aprobar institucionalmente, la versión 1 incluye solo lo seleccionado. El cierre excluye el borrador. |
 | RF-028 Borradores | Hecho | `tests/f1_publicacion.py`, `tests/formulacion_multi_area_srs.py`, `tests/f2_f3_interfaz.py` | Eliminación de PEI inicial vacío, POA no compartido sin dependencias y elementos POA sin tramitar. Se comprueban rol, ámbito, revisión, dependencias y confirmación. |
-| RF-029 Solicitud de modificación | Hecho | `backend/PoaModificaciones.cs`, `Migrations/0050_modificacion_producto.sql`, `frontend/src/app/poa/poa-modificaciones.ts`, `tests/modificacion_srs.py`, `frontend/src/app/poa/poa-programacion.spec.ts` | El selector de modificaciones consulta los responsables del área de cada producto. Se probaron el selector para la segunda área y el trámite de revisión, retirada, rechazo y aplicación. |
+| RF-029 Solicitud de modificación | Parcial | `backend/PoaModificaciones.cs`, `backend/PoaProductoFlujo.cs`, `tests/modificacion_srs.py`, `tests/retirada_producto_srs.py`, `frontend/src/app/poa/poa-programacion.spec.ts` | Modificación ordinaria y retirada inicial del producto por el último solicitante, con historial y conservación de los demás productos. Pendiente cerrar la retirada de PEI, composiciones POA y correcciones; ver [RF-029](auditoria/RF-029-RETIRADA-PRODUCTO.md). |
 | RF-030 Aplicación de un cambio oficial | Hecho | `PoaModificaciones.cs` (`ApplyModificationAsync`), `PoaAplicarReprogramacion.cs`, `tests/modificacion_srs.py` | — (versión anterior inmutable, numeración consecutiva, decisiones con fecha y actor en el expediente). |
 | RF-031 Composición histórica del POA | Hecho | `PoaModificaciones.cs`, `PoaAplicarReprogramacion.cs`, `tests/modificacion_srs.py` | — (la prueba verifica A1/B1 → A2/B1 → A2/B2 en versiones oficiales consecutivas). |
 | RF-032 Solicitudes simultáneas | Hecho | índice único `poa_modificacion_activa`, `PoaModificaciones.cs`, `tests/modificacion_srs.py` | — (una activa por producto, doble aplicación y base obsoleta → 409; el solicitante actualiza su propuesta; la ejecución convive con el trámite). |

@@ -341,6 +341,8 @@ def main():
     if args.modulo == "poa":
         from formulacion_autonoma_srs import comprobar as comprobar_formulacion_autonoma
         comprobar_formulacion_autonoma(api)
+        from retirada_producto_srs import comprobar as comprobar_retirada
+        comprobar_retirada(api)
         from producto_individual import comprobar
         comprobar(api)
         if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':

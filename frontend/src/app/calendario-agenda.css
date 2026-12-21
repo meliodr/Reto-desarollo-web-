@@ -58,7 +58,17 @@
   gap: 0.5rem;
 }
 .navegacion-mes .button {
-  min-width: 3rem;
+  min-width: 44px;
+  padding-inline: 0.8rem;
+}
+.navegacion-mes svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
 }
 .tipos {
   display: flex;
@@ -69,7 +79,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.3rem 0.8rem;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
@@ -81,7 +91,8 @@
   cursor: pointer;
 }
 .tipo[aria-pressed='false'] {
-  opacity: 0.5;
+  background: var(--paper);
+  color: var(--muted);
   text-decoration: line-through;
 }
 .tipo .cuenta {
@@ -96,8 +107,11 @@
   height: 0.75rem;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
+
   flex: none;
+}
+.dias + .dias {
+  margin-top: 0.4rem;
 }
 .semana,
 .dias {
@@ -113,13 +127,15 @@
   padding-bottom: 0.25rem;
 }
 .dia {
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 0.25rem;
   min-height: 7.2rem;
   padding: 0.45rem;
-  border-radius: 14px;
+  border-radius: 9px;
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--ink);
@@ -132,7 +148,8 @@
   border-color: var(--blue);
 }
 .dia.fuera {
-  opacity: 0.42;
+  background: var(--paper);
+  color: var(--subtle);
 }
 .dia.hoy .numero {
   background: var(--gradient);
@@ -140,12 +157,13 @@
 }
 .dia.elegido {
   border-color: var(--blue);
-  box-shadow: var(--glow);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--blue);
 }
 .numero {
   display: grid;
   place-items: center;
-  width: 1.9rem;
+  width: min(100%, 1.9rem);
   height: 1.9rem;
   border-radius: 50%;
   font-weight: 700;
@@ -159,7 +177,6 @@
   display: block;
   padding: 0.1rem 0.4rem;
   border-radius: 6px;
-  border-left: 3px solid var(--c);
   background: color-mix(in srgb, var(--c) 16%, transparent);
   font-size: 0.8125rem;
   line-height: 1.35;
@@ -224,7 +241,6 @@
   border-radius: 16px;
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-left: 4px solid var(--c);
 }
 .evento p {
   margin: 0;
@@ -244,11 +260,15 @@
   .tipos {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 0.4rem;
+    padding: 6px;
+    margin: -6px;
     scrollbar-width: thin;
   }
   .tipo {
     flex: none;
+  }
+  .dias + .dias {
+    margin-top: 0.2rem;
   }
   .dia {
     min-height: 3.4rem;
@@ -274,5 +294,26 @@
   }
   .abrir {
     grid-column: 2;
+  }
+}
+
+@media (max-width: 440px) {
+  .agenda {
+    padding-inline: 10px;
+  }
+  .semana span,
+  .dia {
+    font-size: 0.82rem;
+  }
+  .numero {
+    height: 1.6rem;
+    max-width: 1.6rem;
+  }
+  .puntos {
+    gap: 2px;
+  }
+  .puntos i {
+    width: 5px;
+    height: 5px;
   }
 }

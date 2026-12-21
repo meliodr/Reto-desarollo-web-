@@ -1,5 +1,13 @@
 # SISPLAN · entrega al equipo
 
+## Continuación · consulta de evidencias por Auditor
+
+La [revisión de RF-003](auditoria/RF-003.md) sustituye la advertencia histórica
+sobre la ausencia de evidencia POA en Actions: el recorrido normal ya comprueba
+su lectura sin escritura y la descarga de archivos. La regresión amplía las
+denegaciones a avance, corrección y regularización, y compara el historial y el
+archivo después de los intentos. Su resultado se registra en los controles del PR.
+
 ## Continuación · recuperación de continuidad
 
 La solicitud inicial de continuidad entre años conserva su propuesta por usuario,

@@ -1,5 +1,13 @@
 # SISPLAN · entrega al equipo
 
+## Entrega funcional · 21-dic-2026
+
+La [matriz vigente](GAPS.md) registra evidencia para el criterio principal de los 62 requisitos de SRS v1.0. Los últimos cambios cubren informes históricos, avisos, auditoría, recuperación de borradores y validación coordinada de las matrices. La [guía de verificación](EQUIPO-SRS-V1.md#verificación) explica cómo repetir la aceptación en una base desechable.
+
+Las pruebas locales del último bloque incluyeron 142 pruebas Angular, compilación de producción de Angular y compilación Debug de la API .NET 10, revisión de filas, OpenAPI y recorridos HTTP con ambos Excel originales y directorio simulado. En esta comprobación local se ejecutaron los casos de matrices por separado. La ejecución completa de Docker del PR #35 corresponde al corte anterior.
+
+Los apartados siguientes son históricos. Para conocer los límites y el estado actual, consulten la matriz vigente.
+
 ## Reparto de trabajo · 20-dic-2026
 
 La [matriz funcional](GAPS.md) registra 44 requisitos hechos y 18 parciales tras [Actions 50366492867](https://github.com/meliodr/Reto-desarollo-web-/actions/runs/50366492867). La [matriz de aceptación](AUDITORIA-ACEPTACION-2026-12-15.md) precisa la evidencia por requisito. Las entradas siguientes corresponden a entregas anteriores.

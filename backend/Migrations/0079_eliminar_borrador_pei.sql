@@ -11,5 +11,4 @@ CREATE POLICY eliminar_borrador ON sisplan.pei_version FOR DELETE TO sisplan_app
     institucion_id = (SELECT sisplan.institucion_actual())
     AND (SELECT sisplan.rol_modulo('pei')) IN ('AnalistaPlanificacion','Planificador')
     AND numero=1 AND estado='borrador' AND version_origen_id IS NULL AND revision=1
-    AND NOT EXISTS (SELECT FROM sisplan.pei_version posterior WHERE posterior.pei_id=pei_version.pei_id AND posterior.numero>1)
 );

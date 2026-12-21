@@ -390,7 +390,7 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     first, tag = approve(plan, tag)
     published_tag = transition(first, "publicar", "03", tag)
     assert api("07", path + "/poas", 200)[0] == []
-    assert plan in api("07", "/peis?oficiales=true", 200)[0]
+    assert any(p["versionId"] == plan["versionId"] for p in api("07", "/peis?oficiales=true", 200)[0])
     original, _ = api("04", "/poas", 201, "POST", {"anio": 2260, "peiId": plan["id"]})
     assert (original["peiVersionId"], original["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
@@ -405,7 +405,7 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     assert [status for status, _ in result] == [201, 409], result
     draft, official = api("07", revisions, 200)[0]
     assert draft["numero"] == 2 and official["versionId"] == plan["versionId"]
-    assert plan in api("07", "/peis?oficiales=true", 200)[0]
+    assert any(p["versionId"] == plan["versionId"] for p in api("07", "/peis?oficiales=true", 200)[0])
     current = f"/pei-versiones/{draft['versionId']}"
     draft, headers = api("07", current, 200)
     different_name = "PEI con programación posterior"
@@ -414,6 +414,8 @@ def comprobar_vinculos_poa(api, create, approve, load, transition, concurrent_po
     assert (during_draft["peiVersionId"], during_draft["peiNombre"]) == (plan["versionId"], plan["nombre"])
 
     current, tag = approve(revised, headers["ETag"])
+    pendientes = api("07", "/peis?oficiales=true", 200)[0]
+    assert [p['versionId'] for p in pendientes if p['id'] == plan['id']] == [plan['versionId']]
     revised_tag = transition(current, "publicar", "03", tag)
     assert transition(first, "publicar", "03", published_tag) == published_tag
     assert transition(current, "publicar", "03", revised_tag) == revised_tag

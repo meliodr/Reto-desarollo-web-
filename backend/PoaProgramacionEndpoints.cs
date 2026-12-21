@@ -104,7 +104,7 @@ internal static partial class PoaProgramacionEndpoints
         {
             if (await cmd.ExecuteNonQueryAsync(ct) != 1) return Results.NotFound();
         }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation)
         {
             return Conflict("El elemento tiene dependencias. No se eliminó ningún registro.");
         }
@@ -132,7 +132,7 @@ internal static partial class PoaProgramacionEndpoints
             await transaction.CommitAsync(ct);
             return Results.NoContent();
         }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation)
         {
             return Conflict("El borrador tiene productos, historial u otros registros asociados.");
         }

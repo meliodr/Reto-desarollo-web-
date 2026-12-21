@@ -146,7 +146,7 @@ internal sealed class PeiRepository(SesionInstitucional source)
             await transaction.CommitAsync(ct);
             return PeiDeleteStatus.Deleted;
         }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation)
         {
             return PeiDeleteStatus.Conflict;
         }

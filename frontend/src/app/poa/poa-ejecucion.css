@@ -5,11 +5,12 @@
   display: inline-block;
   margin-bottom: 20px;
   color: var(--muted);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
 .execution-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 8px;
   padding: 8px;
   margin: 24px 0 32px;
@@ -21,7 +22,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 16px 12px;
+  padding: .65rem .75rem;
+  min-height: 44px;
   color: var(--ink);
   border-radius: 10px;
   text-decoration: none;
@@ -29,11 +31,6 @@
 }
 .execution-nav button:hover {
   background: var(--surface);
-}
-.execution-nav span {
-  color: var(--muted);
-  font-size: 0.9375rem;
-  font-weight: 400;
 }
 .execution-nav strong {
   margin-left: auto;
@@ -90,8 +87,9 @@ textarea,
 select {
   font: inherit;
   padding: 10px 12px;
-  border: 1px solid #555e6f;
-  border-radius: 8px;
+  min-height: 44px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   min-width: 0;
@@ -122,25 +120,19 @@ li {
   background: var(--surface-2);
 }
 @media (max-width: 720px) {
-  .execution-nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   form,
   fieldset {
     padding: 14px;
   }
 }
 @media (max-width: 380px) {
-  .execution-nav {
-    grid-template-columns: 1fr;
-  }
 }
 
 .execution-nav button {
   border: 0;
   background: transparent;
   text-align: left;
-  font: inherit;
+  font-size: .9375rem;
   cursor: pointer;
 }
 
@@ -152,6 +144,7 @@ li {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   align-items: start;
 }
+.ejec-avance form .button { align-self: end; justify-self: start; }
 .form-rejilla button {
   justify-self: start;
   align-self: end;
@@ -172,10 +165,9 @@ li {
   --luz: var(--subtle);
   margin: 0;
   padding: 18px 20px;
-  border-radius: 22px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--glass-border);
-  border-left: 5px solid var(--luz);
-  background: var(--surface-2);
+  background: var(--surface-solid);
 }
 .ejec-avance[data-semaforo='verde'] {
   --luz: var(--ok);
@@ -202,7 +194,6 @@ li {
   height: 12px;
   border-radius: 50%;
   background: var(--luz);
-  box-shadow: 0 0 12px var(--luz);
   flex: none;
 }
 .ejec-cifras {
@@ -270,25 +261,6 @@ li {
   grid-template-columns: 1fr;
   gap: 6px;
   align-items: start;
-}
-.page-heading .eyebrow {
-  margin: 0;
-}
-form button:not(.button) {
-  justify-self: start;
-  min-height: 44px;
-  padding: 0 22px;
-  border-radius: 999px;
-  border: 1px solid var(--glass-border);
-  background: var(--surface-2);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-form button:not(.button):hover {
-  background: var(--soft);
-  border-color: var(--blue);
 }
 form[aria-label='Presentar evidencia'],
 form[aria-label='Revisar evidencia'] {

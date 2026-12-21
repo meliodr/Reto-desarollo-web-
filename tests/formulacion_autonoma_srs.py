@@ -31,7 +31,7 @@ def comprobar(api):
         # Sin inscripción, otra área no ve el expediente ni crea un duplicado.
         api('12', '/poas', 409, 'POST', {'anio': anio, 'dependenciaId': AREA_2})
     api('05', '/poas', 403, 'POST', {'anio': 2622, 'dependenciaId': AREA_2})
-    print('RF-002 PASS parcial: Analista y Responsable registraron productos y actividades '
+    print('RF-002 formulación autónoma: Analista y Responsable registraron productos y actividades '
           'sin PEI, con año, responsable y aislamiento releídos por HTTP.')
     from formulacion_multi_area_srs import comprobar as comprobar_multi_area
     comprobar_multi_area(api)

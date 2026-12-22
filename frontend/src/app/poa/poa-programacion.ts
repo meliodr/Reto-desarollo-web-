@@ -47,6 +47,7 @@ interface Producto {
   descripcion: string | null;
   responsablePrincipal: Responsable | null;
   dependenciaId?: string | null;
+  puedeRetirar?: boolean;
 }
 
 interface Programacion {
@@ -512,18 +513,25 @@ export class PoaProgramacion {
     return result;
   });
   readonly seleccion = new Set<string>();
-  productActions(state: string): string[] {
+  productActions(state: string, puedeRetirar = false): string[] {
     if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];
     const role = this.session.active()?.rol;
-    if ((state === 'borrador' || state === 'observado') && ['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(role ?? '')) return ['remitir'];
+    const retirada = puedeRetirar && ['en_revision_area','en_revision_tecnica','observado'].includes(state) && ['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(role ?? '') ? ['retirar'] : [];
+    if ((state === 'borrador' || state === 'observado') && ['ResponsableArea','AnalistaPlanificacion','Planificador'].includes(role ?? '')) return ['remitir', ...retirada];
+    if (retirada.length) return retirada;
     if (state === 'en_revision_area' && role === 'DirectorArea') return ['elevar','observar','rechazar'];
     if (state === 'en_revision_tecnica' && role === 'DirectorPlanificacion') return ['aprobar_tecnico','observar','rechazar'];
     return [];
   }
-  readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente',descartado:'Descartado'};
+  readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',retirar:'Retirar solicitud',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente',descartado:'Descartado'};
   productTransition(id:string, accion:string, motivo:string) {
     if (this.busy()) return;
-    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), 'Decisión registrada.');
+    if (accion === 'retirar') {
+      const producto = this.data()?.productos.find(p => p.id === id);
+      if (!producto || !this.productActions(producto.estado, producto.puedeRetirar).includes('retirar') ||
+          !window.confirm('¿Retirar esta solicitud de aprobación? El producto volverá a borrador y conservará su historial.')) return;
+    }
+    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), accion === 'retirar' ? 'Solicitud retirada. El producto vuelve a borrador.' : 'Decisión registrada.');
   }
 
   transition(action: Action) {

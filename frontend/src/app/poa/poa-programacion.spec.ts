@@ -8,6 +8,55 @@ import {PoaProgramacion} from './poa-programacion';
 import {By} from '@angular/platform-browser';
 import {PoaModificaciones} from './poa-modificaciones';
 
+it('retira solo una solicitud propia confirmada y conserva la revisión ante un rechazo del servidor', async () => {
+  const params = new BehaviorSubject(convertToParamMap({id: 'retiro'}));
+  TestBed.configureTestingModule({imports:[PoaProgramacion], providers:[provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+    {provide:ActivatedRoute,useValue:{paramMap:params,snapshot:{paramMap:params.value}}}]});
+  TestBed.inject(Session).active.set({id:'i',nombre:'Institución',rol:'ResponsableArea',dependenciaId:'area',modulos:{pei:false,poa:true}});
+  const fixture=TestBed.createComponent(PoaProgramacion), http=TestBed.inject(HttpTestingController), url='/api/v1/poas/retiro';
+  const respuesta=(estado:string,puedeRetirar:boolean)=>({
+    plan:{anio:2026,estado:'borrador',dependenciaId:'area'},
+    productos:[{id:'propio',nombre:'Propio',estado,puedeRetirar,versionId:null},
+      {id:'ajeno',nombre:'Ajeno',estado:'en_revision_tecnica',puedeRetirar:false,versionId:null}],
+    actividades:[],responsables:[],composiciones:[],historial:[],participaciones:[],involucrados:[],unidades:[],cambiosParticipacion:[],participantesVigentes:[],
+  });
+  const cargar=(estado:string,puedeRetirar:boolean,tag:string)=>{
+    http.expectOne(url+'/programacion').flush(respuesta(estado,puedeRetirar),{headers:{ETag:tag}});
+    http.match('/api/v1/organizacion').forEach(r=>r.flush({unidadesMedida:[],dependencias:[]}));
+    fixture.detectChanges();
+    http.match(r=>r.url===url+'/modificaciones'||r.url===url+'/descartes'||r.url===url+'/excel').forEach(r=>{if(!r.cancelled) r.flush([]);});
+    fixture.detectChanges();
+  };
+  fixture.detectChanges(); cargar('en_revision_area',true,'"r1"'); await fixture.whenStable();
+  const botones=()=>Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).filter(b=>b.textContent?.trim()==='Retirar solicitud');
+  expect(botones()).toHaveLength(1);
+  fixture.componentInstance.productTransition('ajeno','retirar','');
+  http.expectNone(r=>r.method==='POST');
+  const confirmar=vi.spyOn(window,'confirm').mockReturnValue(false);
+  botones()[0].click(); http.expectNone(r=>r.method==='POST');
+  confirmar.mockReturnValue(true); botones()[0].click();
+  const obsoleta=http.expectOne(url+'/productos/propio/transiciones');
+  expect(obsoleta.request.headers.get('If-Match')).toBe('"r1"');
+  obsoleta.flush({title:'Consulta la revisión vigente.'},{status:412,statusText:'Precondition Failed'});
+  fixture.detectChanges();
+  expect(fixture.componentInstance.message()).toBe('');
+  expect(fixture.componentInstance.data()?.productos[0].estado).toBe('en_revision_area');
+  expect(botones()).toHaveLength(1);
+  fixture.componentInstance.reload(); fixture.detectChanges(); cargar('en_revision_area',true,'"r2"');
+  botones()[0].click();
+  const retiro=http.expectOne(url+'/productos/propio/transiciones');
+  expect(retiro.request.body).toEqual({accion:'retirar',motivo:''});
+  expect(retiro.request.headers.get('If-Match')).toBe('"r2"');
+  retiro.flush({productoId:'propio',estado:'borrador'});
+  fixture.detectChanges(); cargar('borrador',false,'"r3"');
+  http.match(url+'/excel').forEach(r=>{if(!r.cancelled) r.flush(null,{status:204,statusText:'No Content'});});
+  fixture.detectChanges();
+  expect(botones()).toHaveLength(0);
+  expect(fixture.componentInstance.message()).toContain('Solicitud retirada');
+  expect(fixture.componentInstance.data()?.productos[1].estado).toBe('en_revision_tecnica');
+  confirmar.mockRestore(); http.verify();
+});
+
 it('RF-029 permite a Planificación reasignar una actividad del área secundaria sin mezclar responsables', async () => {
   const params = new BehaviorSubject(convertToParamMap({id: 'multi'}));
   TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [

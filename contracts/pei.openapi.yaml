@@ -1125,6 +1125,9 @@ paths:
         e importados. Una validación fallida devuelve todos los campos pendientes sin cambiar
         el estado ni el ETag. Las tareas y el indicador descriptivo son opcionales si ya existe
         una meta operativa. Elevar autoriza las participaciones y aprobar_tecnico crea la versión formal.
+        Retirar devuelve el producto a borrador conservando el historial: solo quien hizo la última
+        remisión puede hacerlo desde revisión de Área, revisión técnica u observado, antes de existir
+        una versión técnica. Requiere el ETag vigente y no cambia otros productos.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -1135,7 +1138,7 @@ paths:
               type: object
               required: [accion]
               properties:
-                accion: { enum: [remitir, elevar, aprobar_tecnico, observar, rechazar] }
+                accion: { enum: [remitir, elevar, aprobar_tecnico, observar, rechazar, retirar] }
                 motivo: { type: [string, 'null'], maxLength: 1000 }
       responses:
         '200':
@@ -1149,7 +1152,7 @@ paths:
                 required: [productoId, estado]
                 properties:
                   productoId: { type: string, format: uuid }
-                  estado: { enum: [en_revision_area, en_revision_tecnica, aprobado_tecnico, observado, rechazado] }
+                  estado: { enum: [borrador, en_revision_area, en_revision_tecnica, aprobado_tecnico, observado, rechazado] }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
@@ -3354,6 +3357,7 @@ components:
               id: { type: string, format: uuid }
               nombre: { type: string }
               dependenciaId: { type: [string, 'null'], format: uuid, description: Área del producto o nulo mientras se asigna }
+              puedeRetirar: { type: boolean, description: La membresía activa presentó la remisión vigente y puede retirarla antes de la aprobación técnica; el servidor vuelve a comprobarlo al decidir. }
         actividades:
           type: array
           items:

@@ -85,6 +85,22 @@ def programar(page, directory):
     expect(page.get_by_role("button", name="Remitir a Área", exact=True)).to_have_count(0)
     page.reload()
     expect(page.get_by_text(re.compile(r"Formar al equipo · 3\.2500"))).to_be_visible()
+    with etapa_chromium('cancelar y confirmar la retirada de la aprobación inicial'):
+        retirada=page.get_by_role('button',name='Retirar solicitud',exact=True)
+        expect(retirada).to_be_visible()
+        page.once('dialog',lambda dialog:dialog.dismiss())
+        retirada.click()
+        expect(page.get_by_text('Estado del producto: En revisión de Área',exact=True)).to_be_visible()
+        page.once('dialog',lambda dialog:dialog.accept())
+        with page.expect_response(lambda r:r.url.endswith('/transiciones') and r.request.method=='POST') as retiro:
+            retirada.click()
+        assert retiro.value.status==200 and retiro.value.request.headers.get('if-match')
+        expect(page.get_by_text('Estado del producto: Borrador',exact=True)).to_be_visible()
+        page.reload()
+        expect(page.get_by_role('button',name='Retirar solicitud',exact=True)).to_have_count(0)
+        page.get_by_role('button',name='Remitir a Área',exact=True).click()
+        expect(page.get_by_text('Estado del producto: En revisión de Área',exact=True)).to_be_visible()
+    print('RF029 retirada inicial Chromium PASS: cancelación, confirmación, relectura y nueva remisión.')
     comprobar_ancho(page)
     captura(page, directory, "f2-programacion-390.png")
     if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':

@@ -4,7 +4,7 @@ import { map } from 'rxjs';
 import { Pei, PeiState, VersionedPei } from './pei-api';
 
 export type PeiAction =
-  'enviar' | 'revisar' | 'validar_comite' | 'aprobar' | 'devolver' | 'corregir' | 'publicar' | 'rechazar';
+  'enviar' | 'revisar' | 'validar_comite' | 'aprobar' | 'devolver' | 'corregir' | 'publicar' | 'rechazar' | 'retirar';
 
 export interface PoaPeriod {
   id: string;

@@ -39,6 +39,8 @@
             (input)="reason.set($any($event.target).value)"
           ></textarea>
         </div>
+      } @else if (action === 'retirar') {
+        <p>Confirma la retirada para devolver esta solicitud a borrador. Se conservarán los datos y el historial. Si existe una versión oficial anterior, seguirá vigente.</p>
       } @else {
         <p>Confirma la publicación para dejar esta versión como oficial en la institución.</p>
         @let pendientes = pendingDigemaps();
@@ -83,6 +85,8 @@
               ? 'Procesando…'
               : action === 'publicar'
                 ? 'Confirmar publicación'
+                : action === 'retirar'
+                  ? 'Confirmar retirada'
                 : actionLabels[action]
           }}
         </button>

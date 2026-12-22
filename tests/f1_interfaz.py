@@ -182,6 +182,28 @@ def consultar_vinculos_poa(pagina: Page, password: str, semilla: str, carpeta: P
     print("INT-01: cada POA abrió la versión histórica u oficial que tiene vinculada en PostgreSQL.", flush=True)
 
 
+def retirar_solicitud_pei(pagina, password, semilla):
+    entrar_como_multi(pagina, password, semilla)
+    with etapa_chromium('presentar y retirar una solicitud del PEI'):
+        pagina.goto(WEB + '/peis')
+        pagina.get_by_role('link',name='PEI con retirada verificable',exact=True).click()
+        flujo=pagina.locator('app-pei-workflow')
+        flujo.get_by_role('button',name='Enviar a revisión',exact=True).click()
+        flujo.get_by_role('button',name='Retirar solicitud',exact=True).click()
+        expect(flujo.get_by_text('Confirma la retirada',exact=False)).to_be_visible()
+        flujo.get_by_role('button',name='Cancelar',exact=True).click()
+        expect(flujo.get_by_role('button',name='Retirar solicitud',exact=True)).to_be_visible()
+        flujo.get_by_role('button',name='Retirar solicitud',exact=True).click()
+        with pagina.expect_response(lambda r:r.url.endswith('/transiciones') and r.request.method=='POST') as retiro:
+            flujo.get_by_role('button',name='Confirmar retirada',exact=True).click()
+        assert retiro.value.status==200 and retiro.value.request.headers.get('if-match')
+        expect(flujo.get_by_text('Solicitud retirada. El PEI vuelve a borrador.',exact=True)).to_be_visible()
+        pagina.reload()
+        expect(flujo.get_by_role('button',name='Enviar a revisión',exact=True)).to_be_visible()
+        assert pagina.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
+    print('RF029 PEI Chromium PASS: cancelación, confirmación y borrador recuperado tras recargar.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capturas", type=Path)
@@ -207,6 +229,8 @@ def main():
                         consultar_vinculos_poa(page, password, semilla, args.capturas, destinos)
                     else:
                         consultar_pei_oficial(page, password, semilla, args.capturas)
+                        with navegador.new_context(viewport={'width':390,'height':844},locale='es-DO') as retiro_contexto:
+                            retirar_solicitud_pei(retiro_contexto.new_page(),password,semilla)
     except Error as exc:
         raise SystemExit(f"Falló el recorrido oficial del PEI ({type(exc).__name__}).") from None
 

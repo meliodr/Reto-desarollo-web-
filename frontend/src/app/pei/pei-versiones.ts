@@ -17,6 +17,7 @@ const historyLabels: Record<PeiAction, string> = {
   aprobar: 'Aprobación',
   publicar: 'Publicación oficial',
   rechazar: 'Rechazo del cambio estratégico',
+  retirar: 'Retirada de la solicitud',
 };
 
 const changeLabels: Record<string, string> = {

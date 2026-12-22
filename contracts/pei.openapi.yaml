@@ -691,7 +691,12 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Versión no encontrada }
     post:
-      summary: Enviar, devolver, aprobar o publicar la versión del PEI
+      summary: Enviar, retirar, devolver, aprobar o publicar la versión del PEI
+      description: >-
+        Retirar devuelve a borrador una solicitud en revisión, observada o corregida.
+        Solo el último remitente con permiso de edición puede hacerlo, antes de la
+        aprobación definitiva, con el ETag vigente. Conserva estructura e historial;
+        si se trata de un cambio estratégico, sigue rigiendo la publicación anterior.
       parameters:
         - { name: If-Match, in: header, required: true, schema: { type: string } }
       requestBody:
@@ -4344,7 +4349,7 @@ components:
     AccionPei:
       type: string
       description: 'rechazar: la Máxima Autoridad rechaza en firme un cambio estratégico (RF-015), con motivo'
-      enum: [enviar, revisar, validar_comite, devolver, corregir, aprobar, publicar, rechazar]
+      enum: [enviar, revisar, validar_comite, devolver, corregir, aprobar, publicar, rechazar, retirar]
     EstadoPoa:
       type: string
       enum: [borrador, formulacion, en_revision, observado, aprobado_area, consolidado, aprobado, publicado, rechazado, en_ejecucion, cerrado]

@@ -67,6 +67,8 @@ def run(base, tokens, comprobar_poa=False):
 
     from registro_pei_srs import comprobar as comprobar_registro
     comprobar_registro(api)
+    from retirada_pei_srs import comprobar as comprobar_retirada_pei
+    comprobar_retirada_pei(api)
 
     discardable, discard_tag = create("1970-01-01", "1973-12-31")
     discard_path = f"/peis/{discardable['id']}"

@@ -74,9 +74,12 @@ def comprobar(browser, api):
                 page.get_by_role('button', name='Limpiar filtros').click()
                 expect(estado).to_have_value('')
                 page.goto(WEB + '/ventanas-formulacion')
+                proponer = page.get_by_role('button', name='Proponer ventana')
+                # press envía teclas incluso si la consulta inicial mantiene el botón deshabilitado.
+                expect(proponer).to_be_enabled()
                 page.get_by_label('Año inicial').fill('2501')
                 page.get_by_label('Año final').fill('2500')
-                page.get_by_role('button', name='Proponer ventana').press('Enter')
+                proponer.press('Enter')
                 expect(page.get_by_role('alert')).to_contain_text('año final')
                 assert page.locator('#ventana-inicio').bounding_box()['width'] >= 105
                 page.get_by_label('Año final').fill('2501')

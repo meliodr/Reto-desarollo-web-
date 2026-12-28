@@ -27,6 +27,7 @@ interface Registro {
     vigente: boolean;
     motivo: string | null;
   };
+  administradores?: { sujeto: string; nombre: string }[];
   disponibles: { id: string; nombre: string }[];
 }
 interface Valor {
@@ -77,6 +78,9 @@ export class GestionInstitucional {
   readonly error = signal('');
   readonly mensaje = signal('');
   configuracion?: Configuracion;
+  nombreNuevo = '';
+  administrador = '';
+  areas = 'Planificación\nTecnología\nAdministración y Finanzas\nRecursos Humanos';
   propuesta = nuevoValor();
   motivo = '';
 
@@ -131,18 +135,39 @@ export class GestionInstitucional {
           ? `Alta registrada: ${nombre}. Selecciónala en Institución activa para revisar la suscripción.`
           : 'Se guardaron la suscripción y los módulos.',
       );
-      this.registro.set(null);
-      this.configuracion = undefined;
-      this.leerRegistro();
-      // La lista de membresías y sus permisos los determina el servidor.
-      this.http.get<{ instituciones: Institucion[] }>('/api/v1/sesion').subscribe({
-        next: ({ instituciones }) => {
-          this.session.institutions.set(instituciones);
-          const activa = instituciones.find((i) => i.id === this.session.active()?.id);
-          if (activa) this.session.active.set(activa);
-        },
-        error: () => this.error.set('Recarga la página para actualizar tus instituciones.'),
-      });
+      this.refrescarInstituciones();
+    });
+  }
+
+  crearGenerica() {
+    const nombre = this.nombreNuevo.trim();
+    const areas = this.areas.split('\n').map((a) => a.trim()).filter(Boolean);
+    if (!nombre || !this.registro()?.administradores?.some((a) => a.sujeto === this.administrador)
+        || !areas.length || areas.length > 30 || areas.some((a) => a.length > 150)
+        || new Set(areas.map((a) => a.toLowerCase())).size !== areas.length) {
+      this.mensaje.set('');
+      this.error.set('Indica nombre, administrador y de 1 a 30 áreas de hasta 150 caracteres sin repetir.');
+      return;
+    }
+    this.enviar(this.http.post(instituciones + '/generica', { nombre, administrador: this.administrador, areas }), () => {
+      this.mensaje.set(`Institución creada: ${nombre}. Selecciónala en Institución activa.`);
+      this.nombreNuevo = this.administrador = '';
+      this.refrescarInstituciones();
+    });
+  }
+
+  private refrescarInstituciones() {
+    this.registro.set(null);
+    this.configuracion = undefined;
+    this.leerRegistro();
+    // La lista de membresías y sus permisos los determina el servidor.
+    this.http.get<{ instituciones: Institucion[] }>('/api/v1/sesion').subscribe({
+      next: ({ instituciones }) => {
+        this.session.institutions.set(instituciones);
+        const activa = instituciones.find((i) => i.id === this.session.active()?.id);
+        if (activa) this.session.active.set(activa);
+      },
+      error: () => this.error.set('Recarga la página para actualizar tus instituciones.'),
     });
   }
 

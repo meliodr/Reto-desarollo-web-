@@ -136,9 +136,10 @@ def propuesta_inicial(api):
 
     # Autorizada no equivale a publicada: el involucrado aún no la ve.
     assert all(t['poaId'] != poa['id'] for t in api('sinMembresia', '/mis-actividades', 200)[0])
-    for accion, actor in [('enviar', '03'), ('aprobar_area', '08'), ('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
-        _, h = api(actor, path + '/transiciones', 200, 'POST',
-                   {'accion': accion, 'versiones': [version] if accion == 'enviar' else None}, tag); tag = h['ETag']
+    _, h = api('05', path + '/transiciones', 200, 'POST', {'accion': 'enviar', 'versiones': [version]}, tag); tag = h['ETag']
+    _, h = api('06', path + '/transiciones', 200, 'POST', {'accion': 'aprobar_area'}, tag); tag = h['ETag']
+    for accion, actor in [('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
+        _, h = api(actor, path + '/transiciones', 200, 'POST', {'accion': accion}, tag); tag = h['ETag']
 
     propias = {t['actividadId']: t for t in api('sinMembresia', '/mis-actividades', 200)[0] if t['poaId'] == poa['id']}
     assert set(propias) == {actividad, otra}, propias

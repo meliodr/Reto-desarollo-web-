@@ -3,6 +3,8 @@ from f0_smoke import AREA_1
 
 
 def comprobar_continuidad(api, path, producto, omitido, base):
+    from saldo_continuidad_srs import comprobar_saldo_continuidad
+    comprobar_saldo_continuidad(api, path, producto)
     ruta=path+'/continuidades'
     datos=dict(productoId=producto, periodo='2002-01-01', ejecucion='Parcial', completadas='Dos casos declarados en revisión', pendientes='Casos sin atender', metas='0.45 unidades', evidencias='Actas primera y segunda', motivo='Extender atención', respaldo='Resolución de prueba')
     api('06',ruta,403,'POST',datos)

@@ -12,6 +12,11 @@ interface Plan {
   productos: { id: string; nombre: string; estado: string; versionId: string | null }[];
   composiciones: { versionId: string; estado: string }[];
 }
+interface DistribucionRegistrada {
+  actividadId: string;
+  nombreActividad: string;
+  meses: (number | null)[];
+}
 interface Expediente {
   id: string;
   poa_id: string;
@@ -20,13 +25,30 @@ interface Expediente {
   anio_destino: number;
   fecha: string;
   sujeto: string;
-  solicitud: Record<string, string>;
+  solicitud: Record<string, string | boolean | DistribucionRegistrada[] | undefined>;
   decisiones: { estado: string; fecha: string; motivo: string; sujeto: string }[];
+}
+interface DistribucionActividad {
+  actividadId: string;
+  meses: (string | null)[];
+}
+interface SaldoActividad {
+  actividadId: string;
+  nombre: string;
+  unidad: string;
+  regla: string | null;
+  programado: number | null;
+  reconocido: number | null;
+  reservado: number | null;
+  saldoVerificado: number | null;
+  estadoSaldo: 'sin_datos' | 'verificado';
 }
 interface Propuesta {
   productoId: string;
   periodo: string;
-  [campo: string]: string;
+  distribucionMensual?: DistribucionActividad[];
+  confirmarDistribucion?: boolean;
+  [campo: string]: string | DistribucionActividad[] | boolean | undefined;
 }
 @Component({
   imports: [RouterLink, FormsModule],
@@ -59,7 +81,7 @@ interface Propuesta {
               >Producto de origen<select
                 name="productoId"
                 [(ngModel)]="propuesta.productoId"
-                (ngModelChange)="conservar()"
+                (ngModelChange)="cambiarProducto()"
                 required
               >
                 <option value="">Elegir producto</option>
@@ -68,11 +90,50 @@ interface Propuesta {
                 }
               </select></label
             >
+            <button type="button" class="button button-secondary" [disabled]="!propuesta.productoId || ocupado()" (click)="consultarSaldo()">
+              Consultar saldo verificado y preparar borrador
+            </button>
+            @if (saldo(); as actividades) {
+              <section class="saldo" aria-labelledby="saldo-titulo">
+                <h3 id="saldo-titulo">Saldo del producto de origen</h3>
+                <p>La consulta no cambia el POA de origen. El reservado se muestra aparte y no se incorpora al saldo disponible.</p>
+                @for (a of actividades; track a.actividadId) {
+                  <fieldset class="saldo-actividad">
+                    <legend>{{ a.nombre }} · {{ a.unidad }}</legend>
+                    @if (a.estadoSaldo === 'sin_datos') {
+                      <p>No hay datos de saldo para esta actividad.</p>
+                    } @else {
+                      <p>Programado {{ a.programado }} · reconocido {{ a.reconocido }} · reservado {{ a.reservado }}</p>
+                      @if (a.regla === 'acumulativa' && a.saldoVerificado !== null) {
+                        <p>Saldo acumulativo verificado: <strong>{{ a.saldoVerificado }}</strong></p>
+                        <p>El saldo inicial se propone en enero. Puedes repartirlo entre los meses antes de confirmar.</p>
+                        <p>Distribución propuesta: {{ totalDe(a.actividadId) }} de {{ a.saldoVerificado }}</p>
+                        @if (totalDe(a.actividadId) > a.saldoVerificado) {
+                          <p role="alert">La distribución supera el saldo verificado.</p>
+                        }
+                        <div class="meses">
+                          @for (mes of meses; track mes; let i = $index) {
+                            <label>{{ mes }} {{ d.plan.anio + 1 }}
+                              <input type="number" min="0" step="0.0001" [name]="'saldo-' + a.actividadId + '-' + i"
+                                [ngModel]="mesDe(a.actividadId, i)" (ngModelChange)="editarMes(a.actividadId, i, $event)" />
+                            </label>
+                          }
+                        </div>
+                      } @else {
+                        <p>La regla «{{ a.regla || 'sin regla' }}» no tiene una distribución automática definida.</p>
+                      }
+                    }
+                  </fieldset>
+                }
+                <label class="confirmacion"><input type="checkbox" name="confirmarDistribucion" [(ngModel)]="propuesta.confirmarDistribucion"
+                  (ngModelChange)="conservar()" required /> Confirmo enviar esta propuesta para revisión; la distribución no modifica ni aprueba ningún POA.</label>
+              </section>
+            }
             <label
               >Ventana trimestral<select
                 name="periodo"
                 [(ngModel)]="propuesta.periodo"
-                (ngModelChange)="conservar()"
+                (ngModelChange)="cambioPropuesta()"
               >
                 @for (m of ['01', '04', '07', '10']; track m) {
                   <option [value]="d.plan.anio + '-' + m + '-01'">
@@ -89,8 +150,8 @@ interface Propuesta {
                   maxlength="2000"
                   [name]="c[0]"
                   [attr.name]="c[0]"
-                  [(ngModel)]="propuesta[c[0]]"
-                  (ngModelChange)="conservar()"
+                  [ngModel]="campo(c)"
+                  (ngModelChange)="propuesta[c[0]] = $event; cambioPropuesta()"
                 ></textarea>
               </label>
             }
@@ -117,6 +178,9 @@ interface Propuesta {
           <p>Solicitado por {{ e.sujeto }} · {{ e.fecha }}</p>
           @for (c of campos; track c[0]) {
             <p>{{ c[1] }}: {{ e.solicitud[c[0]] }}</p>
+          }
+          @for (fila of distribucionDe(e); track fila.actividadId) {
+            <p>Distribución propuesta · {{ fila.nombreActividad }}: {{ mesesTexto(fila) }}</p>
           }
           @for (acto of e.decisiones; track $index) {
             <p>{{ acto.estado }} · {{ acto.sujeto }} · {{ acto.fecha }} · {{ acto.motivo }}</p>
@@ -190,6 +254,8 @@ export class PoaContinuidad {
     respaldo: '',
   };
   readonly conflicto = signal('');
+  readonly saldo = signal<SaldoActividad[] | null>(null);
+  readonly meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   private base = '';
   private vigente = true;
   readonly campos = [
@@ -213,12 +279,18 @@ export class PoaContinuidad {
         (valor): valor is Propuesta =>
           !!valor &&
           typeof valor === 'object' &&
-          Object.keys(this.propuesta).every(
-            (k) => typeof (valor as Record<string, unknown>)[k] === 'string',
+          Object.entries(valor as Record<string, unknown>).every(([k, v]) =>
+            k === 'distribucionMensual'
+              ? Array.isArray(v) && v.every(x => !!x && typeof x === 'object' && typeof x.actividadId === 'string' &&
+                Array.isArray(x.meses) && x.meses.length === 12 && x.meses.every((m: unknown) =>
+                  m === null || typeof m === 'string' && Number.isFinite(Number(m)) && Number(m) >= 0 && Number(m) * 10000 % 1 === 0,
+                ))
+              : k === 'confirmarDistribucion' ? typeof v === 'boolean' : typeof v === 'string',
           ),
       );
       if (copia) {
         this.propuesta = { ...copia.valor };
+        if (this.propuesta.distribucionMensual) this.propuesta.confirmarDistribucion = false;
         this.base = copia.base;
       }
     }
@@ -227,12 +299,73 @@ export class PoaContinuidad {
       this.local = null;
       this.datos.set(null);
       this.registros.set([]);
+      this.saldo.set(null);
       this.propuesta = { productoId: '', periodo: '' };
       this.base = '';
       this.ocupado.set(false);
       this.error.set('El ámbito cambió. Abre de nuevo el expediente.');
     });
     this.cargar();
+  }
+  campo(c: string[]) { return String(this.propuesta[c[0]] ?? ''); }
+  distribucionDe(e: Expediente): DistribucionRegistrada[] {
+    const datos = e.solicitud['distribucionMensual'];
+    return Array.isArray(datos) ? datos : [];
+  }
+  mesesTexto(fila: DistribucionRegistrada) {
+    return fila.meses.map(valor => valor === null ? '—' : String(valor)).join(' · ');
+  }
+  cambiarProducto() {
+    this.saldo.set(null);
+    delete this.propuesta.distribucionMensual;
+    this.propuesta.confirmarDistribucion = false;
+    this.conservar();
+  }
+  cambioPropuesta() {
+    this.propuesta.confirmarDistribucion = false;
+    this.conservar();
+  }
+  mesDe(actividadId: string, indice: number) {
+    return this.propuesta.distribucionMensual?.find(x => x.actividadId === actividadId)?.meses[indice] ?? null;
+  }
+  totalDe(actividadId: string) {
+    return (this.propuesta.distribucionMensual?.find(x => x.actividadId === actividadId)?.meses ?? [])
+      .reduce((total, valor) => total + (valor === null || valor.trim() === '' ? 0 : Number(valor)), 0);
+  }
+  editarMes(actividadId: string, indice: number, valor: string | number | null) {
+    const actuales = this.propuesta.distribucionMensual ?? [];
+    let fila = actuales.find(x => x.actividadId === actividadId);
+    if (!fila) { fila = { actividadId, meses: Array<string | null>(12).fill(null) }; actuales.push(fila); }
+    fila.meses[indice] = valor === '' || valor === null ? null : String(valor);
+    this.propuesta.distribucionMensual = actuales;
+    this.propuesta.confirmarDistribucion = false;
+    this.conservar();
+  }
+  consultarSaldo() {
+    if (this.rol !== 'ResponsableArea' || !this.propuesta.productoId || this.ocupado()) return;
+    this.ocupado.set(true);
+    this.saldo.set(null);
+    this.propuesta.confirmarDistribucion = false;
+    this.error.set('');
+    this.http.post<{ saldoPorActividad: SaldoActividad[] }>(
+      `/api/v1/poas/${encodeURIComponent(this.id)}/continuidades/saldo-continuidad`,
+      { productoId: this.propuesta.productoId },
+    ).pipe(takeUntil(this.sesion.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
+      next: ({ saldoPorActividad }) => {
+        this.saldo.set(saldoPorActividad);
+        const actuales = this.propuesta.distribucionMensual ?? [];
+        this.propuesta.distribucionMensual = saldoPorActividad
+          .filter(a => a.estadoSaldo === 'verificado' && a.regla === 'acumulativa' && a.saldoVerificado !== null)
+          .map(a => actuales.find(x => x.actividadId === a.actividadId) ?? {
+            actividadId: a.actividadId,
+            meses: [a.saldoVerificado ? String(a.saldoVerificado) : null, ...Array(11).fill(null)],
+          });
+        this.propuesta.confirmarDistribucion = false;
+        this.conservar();
+        this.ocupado.set(false);
+      },
+      error: () => { this.ocupado.set(false); this.error.set('No se pudo verificar el saldo del producto publicado.'); },
+    });
   }
   conservar() {
     if (this.conflicto() || !this.datos()) return;
@@ -241,6 +374,7 @@ export class PoaContinuidad {
   }
   descartar() {
     this.local?.eliminar();
+    this.saldo.set(null);
     this.propuesta = {
       productoId: '',
       periodo: this.datos()?.plan.anio + '-01-01',
@@ -301,11 +435,19 @@ export class PoaContinuidad {
       encodeURIComponent(e?.poa_id ?? this.id) +
       '/continuidades' +
       (e ? '/' + e.id + '/decision' : '');
-    const body: Record<string, string> = {};
+    const body: Record<string, unknown> = {};
     if (e) new FormData(form).forEach((v, k) => (body[k] = String(v).trim()));
-    else
+    else {
       for (const k of ['productoId', 'periodo', ...this.campos.map((c) => c[0])])
-        body[k] = this.propuesta[k].trim();
+        body[k] = String(this.propuesta[k] ?? '').trim();
+      if (this.propuesta.distribucionMensual) {
+        body['distribucionMensual'] = this.propuesta.distribucionMensual.map(x => ({
+          actividadId: x.actividadId,
+          meses: x.meses.map(v => v === null || v.trim() === '' ? null : Number(v)),
+        }));
+        body['confirmarDistribucion'] = this.propuesta.confirmarDistribucion === true;
+      }
+    }
     this.ocupado.set(true);
     this.error.set('');
     this.mensaje.set('');

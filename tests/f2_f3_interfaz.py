@@ -194,10 +194,12 @@ def programar(page, directory):
             with responsable.expect_response(lambda r:r.url.endswith('/evidencias') and r.request.method=='POST') as guardado:
                 form.get_by_role('button',name='Presentar evidencia').click()
             assert guardado.value.status==201
+            adjunto = responsable.get_by_role('button',name='Descargar archivo de evidencia v2: Adjunto móvil',exact=True)
+            expect(adjunto).to_be_visible(timeout=15000)
             responsable.reload()
-            expect(responsable.get_by_text('Adjunto móvil',exact=False)).to_be_visible()
+            expect(adjunto).to_be_visible(timeout=15000)
             with responsable.expect_download() as descargado:
-                responsable.get_by_role('button',name='Descargar archivo de evidencia v2: Adjunto móvil',exact=True).click()
+                adjunto.click()
             assert descargado.value.path().read_bytes() == (contenido if matriz else archivo_movil['buffer'])
             comprobar_ancho(responsable)
             contexto.close()

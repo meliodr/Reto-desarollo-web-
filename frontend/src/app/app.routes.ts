@@ -165,6 +165,12 @@ export const routes: Routes = [
     loadComponent: () => import('./poa/poa-ejecucion').then((m) => m.PoaEjecucion),
   },
   {
+    path: 'poas/:id/incorporaciones',
+    canActivate: [allow((s) => s.poa())],
+    title: 'Incorporaciones del POA · SISPLAN',
+    loadComponent: () => import('./poa/poa-incorporaciones').then((m) => m.PoaIncorporaciones),
+  },
+  {
     path: 'poas/:id',
     canActivate: [allow((session) => session.poa())],
     title: 'Programación del POA · SISPLAN',

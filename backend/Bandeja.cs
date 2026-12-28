@@ -131,9 +131,16 @@ internal static class Bandeja
 
     private const string PlanesPoa = """
         SELECT p.id,p.fecha_inicio fecha, CASE
-          WHEN @rol='MaximaAutoridad' AND (p.estado='en_revision' OR (p.formulacion_multi_area AND EXISTS (
-            SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='pendiente'))) THEN 'Decidir composición'
-          WHEN @rol='DirectorPlanificacion' AND p.formulacion_multi_area AND p.estado IN ('borrador','formulacion','observado')
+          WHEN @rol='DirectorArea' AND EXISTS (
+            SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='pendiente'
+              AND c.dependencia_id=sisplan.dependencia_actual()) THEN 'Decidir composición'
+          WHEN @rol='ResponsableArea' AND EXISTS (
+            SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='observada'
+              AND c.dependencia_id=sisplan.dependencia_actual()
+              AND c.emisor=current_setting('sisplan.emisor') AND c.sujeto=current_setting('sisplan.sujeto')
+              AND NOT EXISTS (SELECT FROM sisplan.poa_composicion_area n WHERE n.poa_id=c.poa_id
+                AND n.dependencia_id=c.dependencia_id AND (n.creada_en,n.id)>(c.creada_en,c.id))) THEN 'Reenviar composición'
+          WHEN @rol='DirectorPlanificacion' AND p.estado IN ('borrador','formulacion','observado')
             AND EXISTS (SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='aprobada')
             AND NOT EXISTS (SELECT FROM sisplan.poa_composicion_area c WHERE c.poa_id=p.id AND c.estado='pendiente') THEN 'Consolidar POA'
           WHEN p.estado='aprobado_area' AND @rol='DirectorPlanificacion' THEN 'Consolidar POA'

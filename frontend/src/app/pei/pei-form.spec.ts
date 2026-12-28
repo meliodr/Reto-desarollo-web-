@@ -67,6 +67,12 @@ describe('PeiForm save failure recovery', () => {
     expect(other.form.controls.vision.value).toBe('Versión aceptada');
     sessionStorage.clear();
   });
+  it('does not submit an empty PEI ficha', () => {
+    component.form.reset({ nombre: '', tipo: 'ordinario', fechaInicio: '', fechaFin: '', mision: '', vision: '', valores: '' });
+    component.submit();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(component.form.invalid).toBe(true);
+  });
   it('permite guardar el borrador sin inventar misión, visión ni valores', () => {
     component.form.patchValue({ mision: '', vision: '', valores: '' });
     api.update.mockReturnValue(new Subject<VersionedPei>());

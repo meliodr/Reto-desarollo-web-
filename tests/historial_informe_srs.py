@@ -165,9 +165,10 @@ def comprobar_informe(api):
     for actor, accion in [('05', 'remitir'), ('06', 'elevar'), ('03', 'aprobar_tecnico')]:
         _, h = api(actor, flujo, 200, 'POST', {'accion': accion}, tag); tag = h['ETag']
     version = next(p['versionId'] for p in api('03', path + '/programacion', 200)[0]['productos'] if p['id'] == producto['id'])
-    for accion, actor in [('enviar', '03'), ('aprobar_area', '08'), ('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
-        _, h = api(actor, path + '/transiciones', 200, 'POST', {'accion': accion, 'versiones': [version] if accion == 'enviar' else None}, tag)
-        tag = h['ETag']
+    _, h = api('05', path + '/transiciones', 200, 'POST', {'accion': 'enviar', 'versiones': [version]}, tag); tag = h['ETag']
+    _, h = api('06', path + '/transiciones', 200, 'POST', {'accion': 'aprobar_area'}, tag); tag = h['ETag']
+    for accion, actor in [('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
+        _, h = api(actor, path + '/transiciones', 200, 'POST', {'accion': accion}, tag); tag = h['ETag']
 
     # Resultados del primer trimestre: validados, presentados sin validar y sin evidencia.
     avances = [('t1', 1, 2, 'validada'), ('t1', 2, 1, 'presentada'), ('t2', 1, 1, 'validada'), ('p1', 2, 10, 'validada'),

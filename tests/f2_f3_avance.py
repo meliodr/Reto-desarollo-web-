@@ -59,13 +59,13 @@ def test_poa(api, base, tokens):
         api("12", path + "/programacion", 404)
         api("10", path + "/programacion", 404, institution=B)
         transition("publicar", "03", tag, 409)
-        transition("enviar", actor, tag, 403)
+        transition("enviar", actor, tag, 403 if actor != "05" else 422)
         api(actor, path + "/productos", 428, "POST", {"nombre": "Producto de prueba"})
         product, head = api(actor, path + "/productos", 201, "POST", {"nombre": "Producto de prueba"}, tag)
         api(actor, path + "/productos", 412, "POST", {"nombre": "Producto obsoleto"}, tag)
         tag = head["ETag"]
         api(actor, path, 409, "DELETE", etag=tag)
-        transition("enviar", actor, tag, 403)
+        transition("enviar", actor, tag, 403 if actor != "05" else 422)
         activity_path = path + f"/actividades/{uuid4()}"
         activity = {"productoId": product["id"], "nombre": "Actividad de prueba", "meta": "2.4500",
                     "unidad": "unidad", "meses": ["0", None, "2.45"] + [None] * 9, "responsable": data["responsables"][0],
@@ -140,12 +140,12 @@ def test_poa(api, base, tokens):
                 assert rechazo['estado'] == 'rechazado' and rechazo['motivo'] == 'Fuera de alcance'
                 assert rechazo['autor']['sujeto'].endswith('06') and rechazo['versionId'] is None
             api('12', historial, 404)
-            api('03', path + '/transiciones', 409, 'POST',
+            api('03', path + '/transiciones', 403, 'POST',
                 dict(seleccion, versiones=[version, rechazado['id']]), tag)
         if year == 2312:
             def concurrent():
                 req = Request(base + path + "/transiciones", method="POST", data=json.dumps(seleccion).encode(),
-                              headers={"Authorization": f"Bearer {tokens['03']}", "X-Institucion-Id": A,
+                              headers={"Authorization": f"Bearer {tokens['05']}", "X-Institucion-Id": A,
                                        "Content-Type": "application/json", "If-Match": tag})
                 try:
                     response = urlopen(req, timeout=15)
@@ -157,15 +157,15 @@ def test_poa(api, base, tokens):
                 assert sorted(pool.map(lambda _: concurrent(), range(2))) == [200, 412]
             tag = api("06", path + "/programacion", 200)[1]["ETag"]
         else:
-            _, head = api('03',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
+            _, head = api('05',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
         transition('aprobar','08',tag,409)
-        transition('devolver','08',tag,422)
-        _,tag=transition('devolver','08',tag,reason='Verificar el objetivo operativo.')
-        _,head=api('03',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
-        _,tag=transition('aprobar_area','08',tag)
+        transition('devolver','06',tag,422)
+        _,tag=transition('devolver','06',tag,reason='Verificar el objetivo operativo.')
+        _,head=api('05',path+'/transiciones',200,'POST',seleccion,tag);tag=head['ETag']
+        _,tag=transition('aprobar_area','06',tag)
         if year == 2312:
             aprobado, _ = api('07', path + '/programacion', 200)
-            assert aprobado['plan']['estado'] == 'aprobado_area'
+            assert aprobado['plan']['estado'] == 'borrador'
             assert not any(c['poaVersion'] for c in aprobado['composiciones'])
             assert any(c['area'] and c['estado'] == 'aprobada' for c in aprobado['composiciones'])
             transition('publicar', '03', tag, 409)
@@ -216,11 +216,10 @@ def test_poa(api, base, tokens):
     print("F2: tres POA autónomos publicados; permisos, corrección, concurrencia, auditoría y presupuesto comprobados.")
 
 
-def test_pei(api):
-    api("04", "/poas", 403)
+def publicar_indicadores(api, anio):
     draft, headers = api("04", "/peis", 201, "POST", {
-        "nombre": "PEI de seguimiento F3", "tipo": "ordinario", "fechaInicio": "2320-02-15",
-        "fechaFin": "2323-11-30", "mision": "Atender solicitudes.",
+        "nombre": "PEI de seguimiento F3", "tipo": "ordinario", "fechaInicio": f"{anio}-02-15",
+        "fechaFin": f"{anio+3}-11-30", "mision": "Atender solicitudes.",
         "vision": "Mejorar la atención.", "valores": "Responsabilidad.",
     })
     version = f"/pei-versiones/{draft['versionId']}"
@@ -272,6 +271,15 @@ def test_pei(api):
     ficha_variacion = indicators + '/' + ids['Variación']
     api('04', ficha_variacion, 409, 'PUT', dict(corregida, meta=999), revision_variacion)
     assert api('04', ficha_variacion, 200)[0] == ficha_corregida
+
+    return draft['versionId'], axis['id'], goal['id'], ids
+
+
+def test_pei(api):
+    api("04", "/poas", 403)
+    version_id, _, _, ids = publicar_indicadores(api, 2320)
+    version = f"/pei-versiones/{version_id}"
+    follow = version + '/seguimiento'
 
     def log(name, date, value, unit, denominator=None, status=201, who="04", **overrides):
         return api(who, follow + "/mediciones", status, "POST", {
@@ -339,6 +347,11 @@ def main():
     tokens = json.loads(args.tokens.read_text())
     api = requests(args.base, tokens)
     if args.modulo == "poa":
+        # La matriz Excel usa 2026 y la institución admite un único POA por año.
+        if os.environ.get('SISPLAN_CI_DESECHABLE')=='1' and os.environ.get('SISPLAN_CASO')=='cierre-anticipado':
+            from cierre_anticipado_srs import comprobar as comprobar_cierre_anticipado
+            comprobar_cierre_anticipado(api)
+            return
         from formulacion_autonoma_srs import comprobar as comprobar_formulacion_autonoma
         comprobar_formulacion_autonoma(api)
         from retirada_producto_srs import comprobar as comprobar_retirada
@@ -352,6 +365,10 @@ def main():
             comprobar_ejecucion(api)
         test_poa(api, args.base, tokens)
         if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
+            from incorporacion_srs import comprobar as comprobar_incorporacion
+            comprobar_incorporacion(api)
+            from aportes_pei_srs import comprobar as comprobar_aportes
+            comprobar_aportes(api, publicar_indicadores)
             from participacion_srs import comprobar as comprobar_participacion
             comprobar_participacion(api, args.base, tokens["04"])
         if os.environ.get('SISPLAN_MATRIZ_POA'):

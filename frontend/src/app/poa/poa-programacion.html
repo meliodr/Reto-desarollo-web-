@@ -305,19 +305,10 @@
           </table>
         </div>
       }
-      @if (detail.plan.multiArea && ['borrador','formulacion','observado'].includes(detail.plan.estado)
-           && ['DirectorPlanificacion','MaximaAutoridad'].includes(session.active()?.rol ?? '')) {
-        <label class="field">Área de la composición
-          <select [ngModel]="areaRevision()" (ngModelChange)="cambiarAreaRevision($event)" [disabled]="busy()">
-            <option value="">Selecciona un área</option>
-            @for (area of detail.areasFormulacion; track area.id) { <option [value]="area.id">{{area.nombre}}</option> }
-          </select>
-        </label>
-      }
       @if (allowedActions().includes('enviar')) {
-        <fieldset><legend>Versiones técnicas que se presentarán a aprobación</legend>
+        <fieldset><legend>Versiones técnicas que se remitirán a Dirección de Área</legend>
           @for (product of detail.productos; track product.id) {
-            @if ((!detail.plan.multiArea || product.dependenciaId === areaRevision()) && product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
+            @if ((!detail.plan.multiArea || product.dependenciaId === session.active()?.dependenciaId) && product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
           }
         </fieldset>
       }

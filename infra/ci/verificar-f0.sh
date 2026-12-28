@@ -102,6 +102,11 @@ if ! curl -fsS --retry 60 --retry-connrefused --retry-delay 1 http://127.0.0.1:4
   exit 1
 fi
 python3 infra/keycloak/f0.py tokens --salida "$tokens"
+if [[ ${SISPLAN_CI_INTERNA:-} == 1 && ${SISPLAN_CASO:-} == cierre-anticipado ]]; then
+  sql sisplan -c "UPDATE sisplan.institucion SET pei_habilitado=false, poa_habilitado=true WHERE id='00000000-0000-4000-8000-000000000001'"
+  python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo poa
+  exit 0
+fi
 if [[ ${SISPLAN_CI_INTERNA:-} == 1 && ${SISPLAN_CASO:-} == correcciones ]]; then
   sql sisplan -c "UPDATE sisplan.institucion SET pei_habilitado=false, poa_habilitado=true WHERE id='00000000-0000-4000-8000-000000000001'"
   python3 tests/f2_f3_avance.py --tokens "$tokens" --modulo poa

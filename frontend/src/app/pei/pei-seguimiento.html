@@ -59,7 +59,7 @@
       @if (indicators().length) {
         <form #medicion="ngForm" class="form-section-body detail-fields" [attr.inert]="busy() ? '' : null" (ngSubmit)="register()">
           <div class="field"><label for="med-indicador">Indicador</label>
-            <select id="med-indicador" name="indicador" [(ngModel)]="form.indicadorId" required>
+            <select id="med-indicador" name="indicador" [(ngModel)]="form.indicadorId" (ngModelChange)="aportes.set(null)" required>
               <option value="">Seleccionar indicador</option>
               @for (indicator of indicators(); track indicator.id) {
                 <option [value]="indicator.id">{{ indicator.nombre }} · {{ indicator.frecuencia }}</option>
@@ -67,8 +67,34 @@
             </select>
           </div>
           <div class="field"><label for="med-fecha">Fecha del período</label>
-            <input id="med-fecha" type="date" name="periodo" [(ngModel)]="form.periodo" required />
+            <input id="med-fecha" type="date" name="periodo" [(ngModel)]="form.periodo" (ngModelChange)="aportes.set(null)" required />
           </div>
+          @if (poa() && form.indicadorId && form.periodo) {
+            <fieldset style="min-width:0;grid-column:1/-1">
+              <legend>Aportes del POA</legend>
+              <button type="button" (click)="calcular()">Consultar actividades alineadas</button>
+              @if (aportes(); as datos) {
+                <p>Deja la meta de aporte en blanco para sumar unidades iguales. Con una meta, se suma la fracción verificada hasta el 100 %.</p>
+                @for (a of datos.actividades; track a.actividadId) {
+                  <div class="field">
+                    <label><input type="checkbox" [name]="'usar-'+a.actividadId" [(ngModel)]="a.seleccionada" (ngModelChange)="modificado.set(true)" /> {{ a.nombre }} · {{ a.verificado }} de {{ a.meta }} {{ a.unidad }}</label>
+                    @if (a.seleccionada) {
+                      <label [for]="'meta-'+a.actividadId">Meta de aporte de {{ a.nombre }} ({{ chosenIndicator()?.unidad }})</label>
+                      <input type="number" min="0.0001" step="0.0001" [id]="'meta-'+a.actividadId" [name]="'meta-'+a.actividadId" [(ngModel)]="a.metaAporte" (ngModelChange)="modificado.set(true)" />
+                      @if (!modificado()) { <span>Aporte verificado: {{ a.aporte }}</span> }
+                    }
+                  </div>
+                } @empty { <p>Sin actividades acumulativas alineadas con meta en este período.</p> }
+                @if (datos.actividades.length) {
+                  <button type="button" (click)="calcular(true)">Guardar selección y recalcular</button>
+                  @if (!modificado() && conSeleccion()) {
+                    <p role="status">Total verificado: {{ datos.total }} {{ chosenIndicator()?.unidad }}. No modifica mediciones registradas.</p>
+                    <button type="button" (click)="form.valor = datos.total.toString(); form.denominador = ''">Copiar total al borrador</button>
+                  }
+                }
+              }
+            </fieldset>
+          }
           <div class="field"><label for="med-valor">Valor {{ chosenIndicator()?.unidad ? '· ' + chosenIndicator()?.unidad : '' }}</label>
             <input id="med-valor" inputmode="decimal" name="valor" [(ngModel)]="form.valor" required />
           </div>

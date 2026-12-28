@@ -63,12 +63,11 @@
         <span>Estado</span>
         <select
           aria-label="Estado del plan"
-          [value]="state()"
           (change)="state.set($any($event.target).value)"
         >
-          <option value="todos">Todos</option>
+          <option value="todos" [selected]="state() === 'todos'">Todos</option>
           @for (option of states; track option) {
-            <option [value]="option">{{ stateLabels[option] }}</option>
+            <option [value]="option" [selected]="option === state()">{{ stateLabels[option] }}</option>
           }
         </select>
       </label>

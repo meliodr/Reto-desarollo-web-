@@ -81,10 +81,10 @@ import { Aviso, BandejaService, esPendiente } from './bandeja';
             /></label>
             <label
               >Tipo de aviso
-              <select [value]="tipo()" (change)="tipo.set($any($event.target).value)">
-                <option value="">Todos los tipos</option>
+              <select (change)="tipo.set($any($event.target).value)">
+                <option value="" [selected]="!tipo()">Todos los tipos</option>
                 @for (t of tipos(); track t) {
-                  <option [value]="t">{{ t }}</option>
+                  <option [value]="t" [selected]="t === tipo()">{{ t }}</option>
                 }
               </select></label
             >

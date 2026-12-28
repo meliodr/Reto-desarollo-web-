@@ -41,7 +41,15 @@
                   @if (change.diferencias.length) {
                     <ul [attr.aria-label]="'Diferencias de la versión ' + version.numero">
                       @for (d of change.diferencias; track d.elemento + d.clave) {
-                        <li>{{ d.elemento }} {{ d.nombre }} · {{ changeLabels[d.cambio] || d.cambio }}</li>
+                        <li class="version-difference">
+                          <strong>{{ d.elemento }} · {{ d.nombre }} · {{ changeLabels[d.cambio] || d.cambio }}</strong>
+                          @if (d.detalle; as detail) {
+                            <dl class="comparison-values">
+                              <div><dt>Antes</dt><dd>{{ changeValue(detail.antes) }}</dd></div>
+                              <div class="after"><dt>Después</dt><dd>{{ changeValue(detail.despues) }}</dd></div>
+                            </dl>
+                          }
+                        </li>
                       }
                     </ul>
                   } @else { <p class="muted">Sin diferencias con la versión vigente.</p> }

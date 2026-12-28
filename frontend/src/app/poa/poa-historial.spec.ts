@@ -43,8 +43,12 @@ it('consulta el historial al pedirlo y separa ejecución y planificación', () =
   expect(texto).toContain('2318-05 · Atender solicitudes');
   expect(texto).toContain('(versión 1)');
   expect(texto).toContain('Meta alcanzada · sin evidencia');
-  expect(texto).toContain('Atender solicitudes: mes 5 1 → 3');
-  expect(texto).toContain('Encuesta de satisfacción: excluida');
+  expect(texto).toContain('Atender solicitudes · modificada');
+  expect(texto).toContain('Versión 1 → versión 2');
+  expect(texto).toContain('mes 5 · Antes');
+  expect(texto).toContain('mes 5 · Después');
+  expect(el.querySelector('[aria-label="Cambios entre versiones 1 y 2"]')).not.toBeNull();
+  expect(texto).toContain('Encuesta de satisfacción · excluida');
   expect(texto).toContain('Versión 2 · 2026-12-02 · responsable · POA oficial 3');
   expect(texto).toContain('Modificación · aplicada · Base de conocimiento');
   expect(texto.indexOf('Historial de ejecución')).toBeLessThan(texto.indexOf('Historial de planificación'));

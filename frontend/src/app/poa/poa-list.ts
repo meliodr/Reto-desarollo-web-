@@ -86,12 +86,15 @@ export class PoaList {
   }
   private readonly claveInicial = this.clave();
 
+  private sinConfirmar = false;
   recordar(incierto = false) {
-    if (!this.claveInicial || this.claveInicial !== this.clave()) return;
+    this.sinConfirmar = incierto;
+    if (!this.claveInicial || this.claveInicial !== this.clave()) return false;
     try {
       sessionStorage.setItem(this.claveInicial, JSON.stringify({anio:this.year(), area:this.dependenciaElegida(), pei:this.peiId(), incierto}));
       this.estadoLocal.set(incierto ? 'Sin confirmación del servidor. Comprueba el listado antes de reintentar.' : 'Borrador local en esta pestaña. Aún no se ha enviado.');
-    } catch { this.estadoLocal.set('No se pudo conservar el borrador en esta pestaña.'); }
+      return true;
+    } catch { this.estadoLocal.set('No se pudo conservar el borrador en esta pestaña.'); return false; }
   }
 
   constructor() {
@@ -214,9 +217,9 @@ export class PoaList {
   canLeave() {
     if (this.saving()) return false;
     if (!this.showForm()) return true;
-    if (!window.confirm('¿Salir y descartar el formulario del POA?')) return false;
-    this.cerrarFormulario();
-    return true;
+    return window.confirm(this.recordar(this.sinConfirmar)
+      ? 'El formulario se conserva en esta pestaña mientras sigas en la misma sesión e institución. ¿Salir?'
+      : 'No se pudo conservar el formulario del POA. ¿Salir y descartar los cambios?');
   }
 
   save() {

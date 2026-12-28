@@ -1,7 +1,7 @@
 import { recordar } from '../auth/memoria-vista';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '../auth/session';
 import { PoaCorrecciones } from './poa-correcciones';
@@ -59,7 +59,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <div><span>Meta del mes</span><strong>{{ row.metaAlDeclarar ?? '—' }}</strong></div>
         <div><span>Cumplimiento declarado</span><strong class="ejec-pct">{{ row.regla !== 'acumulativa' && row.regla !== 'valor_final' ? 'Sin regla validada' : cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
       </div>
-      <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button type="submit" class="button button-secondary" [disabled]="busy()">Presentar evidencia</button></form>}
+      <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"><small>Si sales antes de enviar, tendrás que seleccionar el archivo de nuevo.</small></label><button type="submit" class="button button-secondary" [disabled]="busy()">Presentar evidencia</button></form>}
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
     <details><summary>Planificación al declarar</summary>@if(row.poaVersionId){<p>Versión POA: {{row.poaVersionId}}</p><p>Versión del producto: {{row.productoVersionId}}</p>}@else{<p>El registro histórico no identifica las versiones de origen.</p>}@if(row.metaAlDeclarar!=null){<p>Meta mensual al declarar: {{row.metaAlDeclarar}}</p>}</details>
     @for (item of row.evidencias; track item.id) { <p class="ejec-evidencia">Evidencia v{{ item.version }} · {{ item.tipo }} · {{ item.estado }} · {{ item.referencia }} @if(item.observacion){— {{item.observacion}}}</p>
@@ -257,6 +257,31 @@ export class PoaEjecucion {
     this.load();
     this.http.get<{actividades:{id:string;nombre:string}[]}>(this.planUrl+'/programacion').subscribe({next:p=>this.actividades.set((p?.actividades??[]).map(a=>({id:a.id,nombre:a.nombre}))),error:()=>this.actividades.set([])});this.http.get<Anual|null>(this.url+'/cierre-anual').subscribe({next:a=>this.anual.set(a),error:()=>this.error.set('No se pudo consultar el cierre anual.')});}
   consolidar(){if(this.busy())return;this.busy.set(true);this.http.post<Anual>(this.url+'/cierre-anual',{}).subscribe({next:a=>{this.anual.set(a);this.busy.set(false);this.message.set('Cierre anual consolidado.');},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo consolidar el año.');}});}
-  declare(event:Event){event.preventDefault();const form=event.target as HTMLFormElement;const data=new FormData(form);this.busy.set(true);this.http.post(this.url+'/avances',{actividadId:data.get('actividadId'),periodo:data.get('periodo'),valor:Number(data.get('valor')),resultado:data.get('resultado'),desviacion:data.get('desviacion')||null,consecuencia:data.get('consecuencia')||null,accionCorrectiva:data.get('accionCorrectiva')||null}).subscribe({next:()=>{this.busy.set(false);form.reset();this.message.set('Avance registrado.');this.load();},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo registrar el avance.');}});}
+  private readonly formularios = new Set<HTMLFormElement>();
+
+  @HostListener('input', ['$event.target'])
+  registrarCambio(control: EventTarget | null) {
+    if (!(control instanceof HTMLElement)) return;
+    const form = control.closest('form');
+    if (form && form.querySelector('button[type=submit], button:not([type])')) this.formularios.add(form);
+  }
+
+  @HostListener('reset', ['$event.target'])
+  olvidar(form: EventTarget | null) { if (form instanceof HTMLFormElement) this.formularios.delete(form); }
+
+  canLeave() {
+    if (this.busy()) return false;
+    return ![...this.formularios].some(form => form.isConnected) ||
+      window.confirm('Se perderán los datos sin enviar y tendrás que volver a seleccionar los archivos. ¿Salir?');
+  }
+
+  declare(event:Event){
+    event.preventDefault();
+    if (this.busy()) return;
+    const form=event.target as HTMLFormElement;
+    const data=new FormData(form);
+    this.error.set(''); this.message.set('');
+    this.busy.set(true);
+    this.http.post(this.url+'/avances',{actividadId:data.get('actividadId'),periodo:data.get('periodo'),valor:Number(data.get('valor')),resultado:data.get('resultado'),desviacion:data.get('desviacion')||null,consecuencia:data.get('consecuencia')||null,accionCorrectiva:data.get('accionCorrectiva')||null}).subscribe({next:()=>{this.busy.set(false);form.reset();this.message.set('Avance registrado.');this.load();},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo registrar el avance.');}});}
   protected load(){this.http.get<{avances:Row[];cierres:Cierre[];regularizaciones:Regularizacion[]}>(this.url).subscribe({next:r=>{this.rows.set(r.avances);this.closures.set(r.cierres);this.regularizations.set(r.regularizaciones);},error:(e:HttpErrorResponse)=>this.error.set(e.error?.title??'No se pudo cargar la ejecución.')});}
 }

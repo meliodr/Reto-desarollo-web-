@@ -1,9 +1,10 @@
+import { MemoriaVista } from '../auth/memoria-vista';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { SlicePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '../auth/session';
 
 interface Expediente {
@@ -14,7 +15,7 @@ interface Expediente {
 }
 
 @Component({
-  imports: [FormsModule, SlicePipe],
+  imports: [FormsModule, SlicePipe, RouterLink],
   templateUrl: './poa-incorporaciones.html',
   styleUrl: './poa-incorporaciones.css',
 })
@@ -48,7 +49,30 @@ export class PoaIncorporaciones {
     return this.ediciones.get(id)!;
   }
 
+  private datos() {
+    return {nombre:this.nombre, descripcion:this.descripcion, actividad:this.actividad, unidad:this.unidad,
+      medio:this.medio, justificacion:this.justificacion, meta:this.meta, ejeId:this.ejeId, meses:[...this.meses]};
+  }
+  private readonly propuesta = inject(MemoriaVista).abrir<ReturnType<PoaIncorporaciones['datos']>>(this.url);
+
+  canLeave() {
+    return !this.busy() && (![...this.ediciones.values()].some(e => e.motivo || e.valor) ||
+      window.confirm('Las decisiones sin enviar se perderán. ¿Salir?'));
+  }
+
+  descartar() {
+    this.propuesta.eliminar();
+    this.formOpen.set(false);
+    this.reset();
+    this.unidad = 'unidad';
+  }
+
   constructor() {
+    this.destroy.onDestroy(() => {
+      if (this.formOpen() && !this.busy() && this.role() === 'ResponsableArea') {
+        this.propuesta.guardar(this.datos());
+      }
+    });
     this.load();
     this.http.get<{ejes:{id:string;nombre:string;activo:boolean}[]}>(`/api/v1/poas/${encodeURIComponent(this.id)}/alineacion`)
       .pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r=>this.axes.set(r.ejes.filter(e=>e.activo)),error:()=>this.axes.set([])});
@@ -56,7 +80,17 @@ export class PoaIncorporaciones {
   load() {
     this.loading.set(true); this.error.set('');
     this.http.get<Expediente[]>(this.url).pipe(takeUntilDestroyed(this.destroy)).subscribe({
-      next:rows=>{this.rows.set(rows);this.loading.set(false);},
+      next:rows=>{
+        this.rows.set(rows);
+        this.loading.set(false);
+        const anterior = this.propuesta.leer();
+        if (anterior && !this.formOpen() && this.role() === 'ResponsableArea' && !this.session.active()?.soloLectura) {
+          Object.assign(this, anterior);
+          this.formOpen.set(true);
+          this.propuesta.eliminar();
+          this.notice.set('Propuesta recuperada en esta pestaña. Verifica el eje y la programación antes de guardar.');
+        }
+      },
       error:e=>{this.error.set(this.message(e));this.loading.set(false);},
     });
   }
@@ -64,7 +98,7 @@ export class PoaIncorporaciones {
     if(this.busy())return;
     this.run(this.http.post(this.url,{nombre:this.nombre,descripcion:this.descripcion,actividad:this.actividad,unidad:this.unidad,
       medioVerificacion:this.medio,justificacion:this.justificacion,meta:this.meta,meses:this.meses,ejeId:this.ejeId||null}),
-      'Borrador de incorporación guardado.',()=>{this.formOpen.set(false);this.reset();});
+      'Borrador de incorporación guardado.',()=>this.descartar());
   }
   acciones(e:Expediente):string[] {
     if(e.estado==='borrador'&&e.propia&&this.role()==='ResponsableArea')return ['presentar'];
@@ -87,7 +121,7 @@ export class PoaIncorporaciones {
     this.run(this.http.post(`${this.url}/${e.id}/decision`,body),`${this.label(accion)}: registrada.`,()=>this.ediciones.delete(e.id));
   }
   private reset(){this.nombre=this.descripcion=this.actividad=this.medio=this.justificacion='';this.meta='1';this.ejeId='';this.meses=Array.from({length:12},()=>null);}
-  private run(req:ReturnType<HttpClient['post']>,ok:string,done?:()=>void){this.busy.set(true);this.error.set('');req.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+  private run(req:ReturnType<HttpClient['post']>,ok:string,done?:()=>void){if(this.busy())return;this.notice.set('');this.busy.set(true);this.error.set('');req.pipe(takeUntilDestroyed(this.destroy)).subscribe({
     next:()=>{this.busy.set(false);this.notice.set(ok);done?.();this.load();},error:e=>{this.busy.set(false);this.error.set(this.message(e));}});}
   private message(e:HttpErrorResponse){return e.error?.title??Object.values(e.error?.errors??{}).flat()[0]??'No se pudo completar la operación.';}
 }

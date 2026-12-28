@@ -77,6 +77,7 @@ export const routes: Routes = [
   },
   {
     path: 'ventanas-formulacion',
+    canDeactivate: [pendingChangesGuard],
     title: 'Ventanas de formulación · SISPLAN',
     canActivate: [
       allow((s) =>
@@ -160,12 +161,14 @@ export const routes: Routes = [
   },
   {
     path: 'poas/:id/ejecucion',
+    canDeactivate: [pendingChangesGuard],
     canActivate: [allow((session) => session.poa())],
     title: 'Ejecución del POA · SISPLAN',
     loadComponent: () => import('./poa/poa-ejecucion').then((m) => m.PoaEjecucion),
   },
   {
     path: 'poas/:id/incorporaciones',
+    canDeactivate: [pendingChangesGuard],
     canActivate: [allow((s) => s.poa())],
     title: 'Incorporaciones del POA · SISPLAN',
     loadComponent: () => import('./poa/poa-incorporaciones').then((m) => m.PoaIncorporaciones),

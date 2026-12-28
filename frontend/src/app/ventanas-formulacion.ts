@@ -39,7 +39,7 @@ interface Ventana {
       <p class="notice notice-success" role="status">{{ notice() }}</p>
     }
     @if (puedeProponer) {
-      <form class="panel propuesta" (ngSubmit)="proponer()">
+      <form class="panel propuesta" (input)="validacion.set('')" (ngSubmit)="proponer()">
         <h2>Proponer período</h2>
         <div class="field"><label for="ventana-tipo">Tipo de plan</label>
         <select id="ventana-tipo" name="tipo" [(ngModel)]="tipo">
@@ -73,11 +73,11 @@ interface Ventana {
         <button class="button button-primary" type="submit" [disabled]="saving() || loading() || consultaFallida()">
           Proponer ventana
         </button>
-        @if (modificado() && !saving()) {
-          <button class="text-button descartar" type="button" (click)="descartar()">Descartar cambios</button>
-        }
         @if (validacion()) {
           <p role="alert" class="validacion" id="error-periodo">{{ validacion() }}</p>
+        }
+        @if (modificado() && !saving()) {
+          <button class="text-button descartar" type="button" (click)="descartar()">Descartar cambios</button>
         }
       </form>
     }
@@ -187,6 +187,12 @@ export class VentanasFormulacionPage {
       },
     });
   }
+  canLeave() {
+    if (this.saving()) return false;
+    return !Object.values(this.comments).some(c => c?.trim()) ||
+      window.confirm('Los comentarios sin guardar se perderán. ¿Salir?');
+  }
+
   modificado() {
     return this.tipo !== this.original.tipo || this.inicio !== this.original.inicio || this.fin !== this.original.fin;
   }
@@ -252,6 +258,9 @@ export class VentanasFormulacionPage {
         if (enviado) {
           Object.assign(this.original, enviado);
           this.memoria.eliminar();
+        }
+        if (row.comentario && this.comments[row.id]?.trim() === row.comentario) {
+          delete this.comments[row.id];
         }
         this.notice.set(mensaje);
         this.saving.set(false);

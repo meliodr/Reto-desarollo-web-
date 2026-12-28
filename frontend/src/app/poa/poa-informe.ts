@@ -52,6 +52,7 @@ export class PoaInforme {
     verificada: 'Verificada', rechazada: 'Rechazada',
   };
   readonly opcionesEstado = Object.entries(this.estados);
+  expandido = false;
   agruparPor = '';
   readonly agrupacionConsultada = signal('');
   nombreGrupo(grupo: GrupoInforme) {
@@ -142,6 +143,7 @@ export class PoaInforme {
   restablecer() { this.agruparPor = ''; this.version = ''; this.estado = ''; this.limpiarFiltros(); this.consultar(); }
   private limpiarFiltros() { this.area = ''; this.producto = ''; this.responsable = ''; this.eje = ''; this.semaforo = ''; }
   private limpiarContexto() {
+    this.expandido = false;
     this.request?.unsubscribe(); this.contexto = ''; this.periodoOpciones = '';
     this.agruparPor = ''; this.agrupacionConsultada.set('');
     this.version = ''; this.estado = ''; this.versionConsultada.set('');

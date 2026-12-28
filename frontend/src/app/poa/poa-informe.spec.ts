@@ -146,3 +146,24 @@ it('separa dos ejes con la misma unidad en el detalle histórico y el consolidad
   http.expectOne(r => !r.params.has('agruparPor') && !r.params.has('version')).flush(datos);
   http.verify();
 });
+
+it('plegar los criterios mantiene la selección y no vuelve a consultar', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url.endsWith('/informe')).flush(informe([fila({})]));
+  fixture.detectChanges();
+  const button = fixture.nativeElement.querySelector('button[aria-controls]');
+  expect(button?.type).toBe('button');
+  const panel = fixture.nativeElement.querySelector('#' + button.getAttribute('aria-controls'));
+  expect(panel.hidden).toBe(true);
+  button.click();
+  component.estado = 'pendiente';
+  fixture.detectChanges();
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(panel.hidden).toBe(false);
+  button.click();
+  fixture.detectChanges();
+  expect(panel.hidden).toBe(true);
+  expect(button.textContent).toContain('1 seleccionado');
+  expect(component.estado).toBe('pendiente');
+  http.verify();
+});

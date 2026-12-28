@@ -2652,6 +2652,21 @@ paths:
         '404': { description: Expediente fuera del ámbito }
         '409': { description: 'Ventana, versión o estado incompatible' }
         '422': { description: 'Motivo, campo o valor no válido' }
+  /poas/{id}/continuidades/saldo-continuidad:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Consultar saldo de actividades del producto oficial como responsable de área
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [productoId], properties: { productoId: { type: string, format: uuid } } }
+      responses:
+        '200': { description: Saldo por actividad sin crear expediente }
+        '403': { description: Rol no autorizado }
+        '404': { description: Producto no disponible en el ámbito }
   /poas/{id}/continuidades:
     parameters:
       - {$ref: '#/components/parameters/InstitucionActiva'}
@@ -4309,6 +4324,19 @@ components:
         evidencias: {type: string, minLength: 1, maxLength: 2000}
         motivo: {type: string, minLength: 1, maxLength: 2000}
         respaldo: {type: string, minLength: 1, maxLength: 2000}
+        confirmarDistribucion: {type: boolean}
+        distribucionMensual:
+          type: array
+          items:
+            type: object
+            required: [actividadId, meses]
+            properties:
+              actividadId: {type: string, format: uuid}
+              meses:
+                type: array
+                minItems: 12
+                maxItems: 12
+                items: {type: [number, 'null'], minimum: 0, multipleOf: 0.0001}
     ContinuidadPoa:
       type: object
       required: [id, poa_id, producto_id, version_base, decisiones, emisor, sujeto, fecha, anio_destino, solicitud, estado, poa_destino, producto_destino,

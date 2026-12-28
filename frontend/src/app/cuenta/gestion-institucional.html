@@ -33,6 +33,35 @@
       @if (datos.actual.motivo) {
         <p>Último cambio · {{ datos.actual.motivo }}</p>
       }
+      @if (escritura) {
+        <details>
+          <summary>Crear genéricamente</summary>
+          <p>Se habilitan PEI y POA en horario de Santo Domingo. Solo tú y la cuenta administradora tendrán acceso inicial. No se copian empleados ni se crean contraseñas.</p>
+          @if (datos.administradores?.length) {
+            <form #plantilla="ngForm" (ngSubmit)="crearGenerica()">
+              <fieldset [disabled]="ocupado()">
+                <label>Nombre de la nueva institución
+                  <input name="nombreNuevo" required maxlength="250" [(ngModel)]="nombreNuevo" />
+                </label>
+                <label>Administrador existente de {{ datos.actual.nombre }}
+                  <select name="administrador" required [(ngModel)]="administrador">
+                    <option value="">Selecciona un administrador</option>
+                    @for (a of datos.administradores; track a.sujeto) {
+                      <option [value]="a.sujeto">{{ a.nombre }}{{ a.nombre !== a.sujeto ? ' · ' + a.sujeto : '' }}</option>
+                    }
+                  </select>
+                </label>
+                <label>Áreas iniciales (una por línea, máximo 30)
+                  <textarea name="areasIniciales" rows="5" required [(ngModel)]="areas"></textarea>
+                </label>
+                <button class="button button-primary" type="submit" [disabled]="plantilla.invalid">Crear institución con estas áreas</button>
+              </fieldset>
+            </form>
+          } @else {
+            <p>No hay una cuenta administradora activa disponible en esta institución.</p>
+          }
+        </details>
+      }
       @if (configuracion; as config) {
         <form #alta="ngForm" (ngSubmit)="guardar(config)">
           <fieldset [disabled]="ocupado() || !escritura">

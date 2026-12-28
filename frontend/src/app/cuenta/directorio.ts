@@ -35,8 +35,9 @@ interface Persona {
               <span>{{ p.cargo }} · {{ p.dependencia }}{{ p.encargado ? ' · Encargado' : '' }}</span>
               <small>Centro de costo {{ p.centroCosto ?? '—' }} · Nivel {{ p.nivel ?? '—' }}</small>
               @if (indices().get(clave(p)); as indice) {
-                <button type="button" class="button button-secondary" [attr.aria-label]="'Gestionar acceso de ' + p.nombre"
-                  (click)="gestionar.emit(indice)">Gestionar acceso</button>
+                @let accion = cuentas()[+indice].rol ? 'Gestionar acceso' : 'Solicitar creación de perfil';
+                <button type="button" class="button button-secondary" [attr.aria-label]="accion + ' de ' + p.nombre"
+                  (click)="gestionar.emit(indice)">{{ accion }}</button>
               }
             </li>
           } @empty {
@@ -59,7 +60,7 @@ interface Persona {
 export class Directorio {
   private readonly http = inject(HttpClient);
   private readonly session = inject(Session);
-  readonly cuentas = input<Pick<Persona, 'emisor' | 'sujeto'>[]>([]);
+  readonly cuentas = input<{ emisor: string; sujeto: string; rol: string | null }[]>([]);
   readonly gestionar = output<string>();
   readonly indices = computed(() => new Map(this.cuentas().map((p, i) => [this.clave(p), String(i)])));
   clave(p: Pick<Persona, 'emisor' | 'sujeto'>) {

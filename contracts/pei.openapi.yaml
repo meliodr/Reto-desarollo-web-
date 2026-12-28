@@ -1744,6 +1744,38 @@ paths:
         '404': { description: Recurso fuera del ámbito activo o inexistente }
         '409': { description: Conflicto con el recurso o el estado del flujo }
         '422': { $ref: '#/components/responses/Validacion' }
+  /administracion/instituciones/generica:
+    parameters:
+      - $ref: '#/components/parameters/InstitucionActiva'
+    post:
+      summary: Crear institución y áreas sin copiar personal ni emitir credenciales
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, administrador, areas]
+              properties:
+                nombre: { type: string, minLength: 1, maxLength: 250 }
+                administrador: { type: string, description: Sujeto de un administrador vigente de la institución activa }
+                areas:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  uniqueItems: true
+                  items: { type: string, minLength: 1, maxLength: 150 }
+      responses:
+        '201':
+          description: Alta genérica habilitada con PEI y POA
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionInstitucional' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { description: Nombre ocupado o administrador no disponible }
+        '422': { $ref: '#/components/responses/Validacion' }
   /administracion/instituciones:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'
@@ -1759,8 +1791,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [actual, disponibles]
+                required: [actual, disponibles, administradores]
                 properties:
+                  administradores:
+                    type: array
+                    items:
+                      type: object
+                      required: [sujeto, nombre]
+                      properties:
+                        sujeto: { type: string }
+                        nombre: { type: string }
                   actual: { $ref: '#/components/schemas/RegistroInstitucional' }
                   disponibles:
                     type: array

@@ -89,7 +89,7 @@ export class Accesos {
   readonly roles = ['AdministradorInstitucional', 'DirectorPlanificacion', 'AnalistaPlanificacion',
     'ResponsableArea', 'DirectorArea', 'Auditor', 'MaximaAutoridad', 'Involucrado'];
   readonly acciones = {
-    asignar: 'Asignar acceso', modificar: 'Modificar perfil',
+    asignar: 'Crear perfil de acceso', modificar: 'Modificar perfil',
     deshabilitar: 'Deshabilitar', reactivar: 'Reactivar',
   };
   objetivo = '';

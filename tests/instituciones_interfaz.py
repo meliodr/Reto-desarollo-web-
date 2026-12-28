@@ -120,6 +120,13 @@ def comprobar(browser, api):
             expect(fila).to_contain_text('consultada' if cuenta=='director-plan' else 'aprobada')
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         if cuenta == 'super':
+            page.get_by_text('Crear genéricamente', exact=True).click()
+            page.locator('[name=nombreNuevo]').fill('Zona de prueba móvil')
+            page.locator('[name=administrador]').select_option(index=1)
+            page.locator('[name=areasIniciales]').fill('Programación\nFinanzas')
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            page.get_by_role('button', name='Crear institución con estas áreas').click()
+            expect(page.get_by_role('status').filter(has_text='Institución creada: Zona de prueba móvil')).to_be_visible()
             registrar_institucion(page)
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         page.close()

@@ -71,7 +71,27 @@ function preparar(rol: string, estado = 'pendiente', soloLectura = false) {
 }
 
 describe('Gestión institucional', () => {
-  it('registra solo desde el directorio y actualiza las membresías desde la sesión', () => {
+  it('crea una plantilla sin clonar empleados y bloquea áreas repetidas', () => {
+    const { componente, http } = preparar('SuperAdministrador');
+    componente.registro.set({ ...datos, administradores: [{ sujeto: 'admin', nombre: 'Ana' }] });
+    componente.nombreNuevo = ' Aurora ';
+    componente.administrador = 'admin';
+    componente.areas = 'Tecnología\n tecnología ';
+    componente.crearGenerica();
+    expect(componente.error()).toContain('repetir');
+    http.expectNone(registro + '/generica');
+    componente.areas = ' Tecnología \n Finanzas ';
+    componente.crearGenerica();
+    const req = http.expectOne({ method: 'POST', url: registro + '/generica' });
+    expect(req.request.body).toEqual({ nombre: 'Aurora', administrador: 'admin', areas: ['Tecnología', 'Finanzas'] });
+    req.flush({ id: 'c', revision: 1 });
+    http.expectOne(registro).flush(datos);
+    http.expectOne('/api/v1/sesion').flush({ instituciones: [institucion] });
+    expect(componente.nombreNuevo).toBe('');
+    http.verify();
+  });
+
+  it('registra desde el directorio y actualiza las membresías desde la sesión', () => {
     const { fixture, http, session, componente } = preparar('SuperAdministrador');
     expect(fixture.nativeElement.textContent).toContain('Registrar · Sede B');
     expect(fixture.nativeElement.textContent).not.toContain('Aprobar y aplicar');

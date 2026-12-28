@@ -2,7 +2,7 @@
   <header class="vista-encabezado">
     <div>
       <h1 id="accesos-titulo">Accesos institucionales</h1>
-      <p>El acceso cambia cuando el Superadministrador aprueba la solicitud.</p>
+      <p>Figurar en el directorio no da acceso a SISPLAN. El perfil se crea solo cuando el Superadministrador aprueba la solicitud.</p>
     </div>
   </header>
   @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
@@ -19,7 +19,7 @@
             <option value="">Selecciona una persona</option>
             @for (m of miembros(); track m.emisor + ':' + m.sujeto) {
               <option [value]="$index">
-                {{ m.nombre || m.sujeto }} · {{ m.rol ? rolEtiqueta(m.rol) : 'Sin acceso' }}
+                {{ m.nombre || m.sujeto }} · {{ m.rol ? rolEtiqueta(m.rol) : 'Sin perfil de SISPLAN' }}
                 {{ m.rol && !m.activa ? ' · Deshabilitada' : '' }}
               </option>
             }
@@ -32,7 +32,7 @@
             <label for="operacion">Acción</label>
             <select id="operacion" name="operacion" required [(ngModel)]="operacion">
               @if (!elegida.rol) {
-                <option value="asignar">Asignar acceso</option>
+                <option value="asignar">Crear perfil de acceso</option>
               } @else if (elegida.activa) {
                 <option value="">Selecciona una acción</option>
                 <option value="deshabilitar">Deshabilitar</option>
@@ -85,7 +85,7 @@
           }
         </form>
       } @else {
-        <p>No hay otras cuentas disponibles para administrar.</p>
+        <p>No hay otras personas disponibles. El directorio laboral debe registrar primero al empleado.</p>
       }
     </section>
   }

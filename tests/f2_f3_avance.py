@@ -347,6 +347,11 @@ def main():
     tokens = json.loads(args.tokens.read_text())
     api = requests(args.base, tokens)
     if args.modulo == "poa":
+        # La matriz Excel usa 2026 y la institución admite un único POA por año.
+        if os.environ.get('SISPLAN_CI_DESECHABLE')=='1' and os.environ.get('SISPLAN_CASO')=='cierre-anticipado':
+            from cierre_anticipado_srs import comprobar as comprobar_cierre_anticipado
+            comprobar_cierre_anticipado(api)
+            return
         from formulacion_autonoma_srs import comprobar as comprobar_formulacion_autonoma
         comprobar_formulacion_autonoma(api)
         from retirada_producto_srs import comprobar as comprobar_retirada

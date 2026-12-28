@@ -10,6 +10,7 @@ internal static class PoaEjecucionEndpoints
     private sealed record EvidenciaInput(Guid EjecucionId, string? Tipo, string? Referencia, byte[]? Archivo=null);
     private sealed record DecisionInput(string? Estado, string? Observacion);
     private sealed record RegularizacionInput(Guid CierreId, Guid EvidenciaId, DateOnly PeriodoResolucion, string? Decision, string? Motivo);
+    private sealed record CierreActividad(decimal? Programado, decimal Verificado, long Pendientes);
 
     public static void MapPoaEjecucion(this RouteGroupBuilder api)
     {
@@ -74,6 +75,14 @@ internal static class PoaEjecucionEndpoints
         return Results.Ok(new { avances, cierres, regularizaciones });
     }
 
+    // Antes de consultar el corte, serializar declaraciones, evidencias y cierre del mismo POA.
+    private static async Task BloquearEjecucion(Guid id, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@id::text, 0))", tx.Connection, tx);
+        cmd.Parameters.AddWithValue("id",id);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     private static async Task<IResult> DeclareAsync(Guid id, AvanceInput input, SesionInstitucional session, CancellationToken ct)
     {
         var role = session.Activa!.Rol;
@@ -100,12 +109,17 @@ internal static class PoaEjecucionEndpoints
               ELSE (a.responsable_emisor=current_setting('sisplan.emisor') AND a.responsable_sujeto=current_setting('sisplan.sujeto') OR @role IN ('AnalistaPlanificacion','Planificador')) END
             RETURNING id,registrada_en;
             """;
-        await using var command = new NpgsqlCommand(sql, session.Conexion);
+        await using var tx=await session.Conexion.BeginTransactionAsync(ct);
+        await BloquearEjecucion(id, tx, ct);
+        await using var command = new NpgsqlCommand(sql, session.Conexion, tx);
         command.Parameters.AddWithValue("eid", Guid.NewGuid()); command.Parameters.AddWithValue("id", id); command.Parameters.AddWithValue("actividad", input.ActividadId);
         command.Parameters.AddWithValue("periodo", input.Periodo); command.Parameters.AddWithValue("valor", input.Valor); command.Parameters.AddWithValue("resultado", input.Resultado.Trim());
         command.Parameters.AddWithValue("desviacion", (object?)input.Desviacion?.Trim() ?? DBNull.Value); command.Parameters.AddWithValue("role", role);
         command.Parameters.AddWithValue("consecuencia", (object?)input.Consecuencia?.Trim() ?? DBNull.Value);command.Parameters.AddWithValue("accion", (object?)input.AccionCorrectiva?.Trim() ?? DBNull.Value);
-        try { await using var reader=await command.ExecuteReaderAsync(ct); if(!await reader.ReadAsync(ct)) return Results.NotFound(); return Results.Created($"/api/v1/poas/{id}/ejecucion", new { id=reader.GetGuid(0), registradaEn=reader.GetDateTime(1) }); }
+        try { await using var reader=await command.ExecuteReaderAsync(ct); if(!await reader.ReadAsync(ct)) return Results.NotFound();
+            var resultado = new { id=reader.GetGuid(0), registradaEn=reader.GetDateTime(1) };
+            await reader.CloseAsync(); await tx.CommitAsync(ct);
+            return Results.Created($"/api/v1/poas/{id}/ejecucion", resultado); }
         catch(PostgresException ex) when(ex.SqlState==PostgresErrorCodes.UniqueViolation) { return Results.Problem(statusCode:409,title:"Ya existe una declaración para esa actividad y período."); }
         catch(PostgresException ex) when(ex.ConstraintName=="avance_parcial_con_motivo") { return Results.Problem(statusCode:422,title:"Explica por qué el avance es inferior a la meta del mes."); }
     }
@@ -128,6 +142,7 @@ internal static class PoaEjecucionEndpoints
             RETURNING id,version,registrada_en;
             """;
         await using var tx=await session.Conexion.BeginTransactionAsync(ct);
+        await BloquearEjecucion(id, tx, ct);
         await using var command=new NpgsqlCommand(sql,session.Conexion,tx); var evidencia=Guid.NewGuid();command.Parameters.AddWithValue("eid",evidencia);command.Parameters.AddWithValue("id",id);command.Parameters.AddWithValue("execution",input.EjecucionId);command.Parameters.AddWithValue("tipo",type);command.Parameters.AddWithValue("ref",reference);
         try {
             await using var reader=await command.ExecuteReaderAsync(ct); if(!await reader.ReadAsync(ct))return Results.NotFound();var version=reader.GetInt32(1);var registradaEn=reader.GetDateTime(2);await reader.CloseAsync();
@@ -155,26 +170,30 @@ internal static class PoaEjecucionEndpoints
               AND NOT EXISTS(SELECT FROM sisplan.poa_correccion_abierta h WHERE h.evidencia_id=v.id)
             RETURNING id,registrada_en
             """;
-        await using var command=new NpgsqlCommand(sql,session.Conexion);command.Parameters.AddWithValue("rid",Guid.NewGuid());command.Parameters.AddWithValue("state",input.Estado);command.Parameters.AddWithValue("note",(object?)input.Observacion?.Trim()??DBNull.Value);command.Parameters.AddWithValue("evidence",evidenciaId);command.Parameters.AddWithValue("id",id);
-        await using var reader=await command.ExecuteReaderAsync(ct); if(!await reader.ReadAsync(ct))return Results.NotFound();return Results.Ok(new{evidenciaId,estado=input.Estado,registradaEn=reader.GetDateTime(1)});
+        await using var tx=await session.Conexion.BeginTransactionAsync(ct);
+        await BloquearEjecucion(id, tx, ct);
+        await using var command=new NpgsqlCommand(sql,session.Conexion,tx);command.Parameters.AddWithValue("rid",Guid.NewGuid());command.Parameters.AddWithValue("state",input.Estado);command.Parameters.AddWithValue("note",(object?)input.Observacion?.Trim()??DBNull.Value);command.Parameters.AddWithValue("evidence",evidenciaId);command.Parameters.AddWithValue("id",id);
+        await using var reader=await command.ExecuteReaderAsync(ct); if(!await reader.ReadAsync(ct))return Results.NotFound();
+        var resultado=new{evidenciaId,estado=input.Estado,registradaEn=reader.GetDateTime(1)};
+        await reader.CloseAsync(); await tx.CommitAsync(ct);
+        return Results.Ok(resultado);
     }
 
     private static async Task<IResult> CloseAsync(Guid id, DateOnly? periodo, Dictionary<Guid,string?>? acciones, SesionInstitucional session, CancellationToken ct)
     {
         if(periodo is null || periodo.Value is { Year: 9999, Month: 10 } || periodo.Value.Day!=1 || periodo.Value.Month is not (1 or 4 or 7 or 10))return Invalid("El cierre debe identificar el primer día de un trimestre natural.");
         var start=periodo.Value; var end=start.AddMonths(3);
-        await using (var plazo = session.CreateCommand("""
-            SELECT statement_timestamp() >= (@fin::timestamp AT TIME ZONE coalesce((
-                SELECT c.zona FROM sisplan.calendario_aprobado a JOIN sisplan.calendario_trimestral c ON c.id=a.calendario_id
-                WHERE a.periodo=@inicio), 'UTC'))
-            """))
-        {
-            plazo.Parameters.AddWithValue("inicio", start);
-            plazo.Parameters.AddWithValue("fin", end);
-            if (await plazo.ExecuteScalarAsync(ct) is not true)
-                return Invalid("No se puede cerrar un trimestre que todavía no terminó.");
-        }
         await using var tx=await session.Conexion.BeginTransactionAsync(ct);
+        await BloquearEjecucion(id, tx, ct);
+        await using var plazo = session.CreateCommand("""
+            SELECT date_trunc('quarter',statement_timestamp() AT TIME ZONE coalesce((
+                SELECT c.zona FROM sisplan.calendario_aprobado a JOIN sisplan.calendario_trimestral c ON c.id=a.calendario_id
+                WHERE a.periodo=@inicio),'UTC'))::date
+            """);
+        plazo.Parameters.AddWithValue("inicio",start);
+        var actual=(DateOnly)(await plazo.ExecuteScalarAsync(ct))!;
+        if (start>actual) return Invalid("No se puede cerrar un trimestre futuro.");
+        var anticipado=start==actual;
         await using(var existente=new NpgsqlCommand("SELECT 1 FROM sisplan.poa_cierre WHERE poa_id=@id AND periodo=@periodo",session.Conexion,tx)){
             existente.Parameters.AddWithValue("id",id); existente.Parameters.AddWithValue("periodo",start);
             if(await existente.ExecuteScalarAsync(ct) is not null)return Results.Conflict(new{title="El trimestre ya tiene un cierre inmutable."});
@@ -208,6 +227,7 @@ internal static class PoaEjecucionEndpoints
             GROUP BY a.id,a.nombre,a.area,a.responsable,objetivo.programado,a.unidad,a.poa_version,a.producto_version,a.regla ORDER BY a.id;
             """;
         var rows = new List<object>();
+        var cobertura = new List<CierreActividad>();
         var rojos = new Dictionary<Guid,string>();
         await using (var command = new NpgsqlCommand(select, session.Conexion, tx)) {
             command.Parameters.AddWithValue("id", id); command.Parameters.AddWithValue("start", start); command.Parameters.AddWithValue("end", end);
@@ -216,6 +236,7 @@ internal static class PoaEjecucionEndpoints
                 decimal? programado = reader.IsDBNull(1) ? null : reader.GetDecimal(1);
                 decimal? declarado = reader.IsDBNull(3) ? null : reader.GetDecimal(3);
                 var verificado = reader.GetDecimal(4);
+                cobertura.Add(new(programado, verificado, reader.GetInt64(5)));
                 var cumplimiento = CumplimientoPoa.Porcentaje(verificado, programado, reader.IsDBNull(8) ? null : reader.GetString(8));
                 var semaforo = CumplimientoPoa.TieneFormulaValidada(reader.IsDBNull(8) ? null : reader.GetString(8))
                     ? CumplimientoPoa.Semaforo(cumplimiento) : null;
@@ -230,6 +251,7 @@ internal static class PoaEjecucionEndpoints
             }
         }
         if(rows.Count==0)return Invalid("No hay actividades oficiales de ese POA para el año seleccionado.");
+        if(anticipado && (!cobertura.Any(r => r.Programado > 0) || cobertura.Any(r => r.Pendientes != 0 || r.Programado > 0 && r.Verificado < r.Programado))) return Results.UnprocessableEntity(new {title="El cierre anticipado requiere metas positivas totalmente cubiertas con resultados verificados y sin pendientes."});
         if(!rojos.Keys.ToHashSet().SetEquals(acciones.Keys))return Results.UnprocessableEntity(new {title="Asocia una acción correctiva a cada actividad en rojo antes de cerrar.",pendientes=rojos.Select(r=>new{id=r.Key,nombre=r.Value})});
         var snapshot=JsonSerializer.Serialize(new{periodo=start,fin=end.AddDays(-1),actividades=rows});
         const string insert="INSERT INTO sisplan.poa_cierre(id,poa_id,periodo,resultado) VALUES(@cid,@id,@periodo,@result::jsonb) RETURNING id,registrado_en";

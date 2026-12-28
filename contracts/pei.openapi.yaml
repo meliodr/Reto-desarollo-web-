@@ -2421,8 +2421,8 @@ paths:
       - {$ref: '#/components/parameters/InstitucionActiva'}
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     post:
-      summary: Cerrar un trimestre terminado del POA
-      description: El cuerpo asocia el UUID de cada actividad en rojo con su acción correctiva. Si no hay ninguna, el cuerpo puede omitirse.
+      summary: Cerrar un trimestre terminado o anticipar el cierre del trimestre en curso
+      description: El cierre anticipado exige al menos una meta positiva, todas las metas cubiertas con resultados verificados y ningún pendiente. El cuerpo asocia el UUID de cada actividad en rojo con su acción correctiva. Si no hay ninguna, el cuerpo puede omitirse.
       parameters:
         - name: periodo
           in: query

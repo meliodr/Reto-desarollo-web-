@@ -1704,6 +1704,38 @@ paths:
         '401': { $ref: '#/components/responses/SinSesion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { description: Recurso fuera del ámbito activo o inexistente }
+  /pei-versiones/{versionId}/seguimiento/aportes:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+      - {name: versionId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: indicadorId, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: periodo, in: query, required: true, schema: {type: string, format: date}}
+    get:
+      summary: Calcular los aportes verificados del POA sin modificar mediciones oficiales
+      responses:
+        '200': {description: Actividades alineadas y total calculado del período}
+        '403': {description: Requiere planificación y ambos módulos}
+        '404': {description: Indicador no publicado en esta versión}
+        '422': {description: Período inválido}
+    put:
+      summary: Reemplazar la selección del período sin duplicar aportes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [actividadId]
+                properties:
+                  actividadId: {type: string, format: uuid}
+                  metaAporte: {type: [number, 'null'], exclusiveMinimum: 0, description: Omitir para sumar unidades compatibles}
+      responses:
+        '200': {description: Selección guardada y total actualizado}
+        '403': {description: Sin autorización}
+        '404': {description: Indicador no disponible}
+        '422': {description: Actividad o meta no válida}
   /pei-versiones/{versionId}/seguimiento/mediciones:
     parameters:
       - $ref: '#/components/parameters/InstitucionActiva'

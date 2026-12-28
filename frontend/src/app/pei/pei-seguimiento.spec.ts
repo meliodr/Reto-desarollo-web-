@@ -1,3 +1,4 @@
+import { Session } from '../auth/session';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -43,5 +44,42 @@ it('filtra por estado del intento vigente sin perder las observaciones históric
   fixture.detectChanges();
   expect(root.textContent).toContain('No hay mediciones que coincidan con los filtros.');
   expect(root.textContent).not.toContain('Cobertura');
+  http.verify();
+});
+it('copia el total POA solo por acción explícita y limpia el cálculo al cambiar el período', async () => {
+  const paramMap = convertToParamMap({ id: 'plan', versionId: 'version' });
+  const indicador = {id:'i', nombre:'Atenciones', listoParaMedir:true, frecuencia:'Mensual', unidad:'unidad'};
+  const objetivo = {codigo:'O', activo:true, indicadores:[indicador]};
+  TestBed.configureTestingModule({
+    imports: [PeiSeguimiento],
+    providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: ActivatedRoute, useValue: { paramMap: of(paramMap), snapshot: { paramMap } } },
+      { provide: PeiMapaApi, useValue: { consultar: () => of({ ejes: [{activo:true, objetivos:[objetivo]}] }) } },
+    ],
+  });
+  TestBed.inject(Session).active.set({id:'inst',nombre:'Prueba',rol:'AnalistaPlanificacion',dependenciaId:null,modulos:{pei:true,poa:true}});
+  const fixture = TestBed.createComponent(PeiSeguimiento);
+  const c = fixture.componentInstance;
+  fixture.detectChanges();
+  const http = TestBed.inject(HttpTestingController);
+  const url = '/api/v1/pei-versiones/version/seguimiento';
+  http.expectOne(url).flush([]);
+  Object.assign(c.form,{indicadorId:'i', periodo:'2026-01-01', valor:'7'});
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const root: HTMLElement = fixture.nativeElement;
+  const boton = (texto:string) => Array.from(root.querySelectorAll('button')).find(b=>b.textContent?.includes(texto));
+  boton('Consultar actividades')!.click();
+  const req = http.expectOne(r=>r.url===url+'/aportes' && r.params.get('indicadorId')==='i' && r.params.get('periodo')==='2026-01-01');
+  req.flush({total:10,actividades:[{actividadId:'a',nombre:'Visitas',meta:2,verificado:2,seleccionada:true,metaAporte:10,aporte:10}]});
+  fixture.detectChanges();
+  expect(c.form.valor).toBe('7');
+  boton('Copiar total')!.click();
+  expect(c.form.valor).toBe('10');
+  const fecha = root.querySelector<HTMLInputElement>('#med-fecha')!;
+  fecha.value='2026-02-01';
+  fecha.dispatchEvent(new Event('input'));
+  fixture.detectChanges();
+  expect(boton('Copiar total')).toBeUndefined();
   http.verify();
 });

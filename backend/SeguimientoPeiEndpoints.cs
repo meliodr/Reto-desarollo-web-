@@ -18,6 +18,10 @@ internal static class SeguimientoPeiEndpoints
     {
         var group = api.MapGroup("/pei-versiones/{versionId:guid}/seguimiento");
         group.MapGet("", ListAsync);
+        group.MapGet("/aportes", (Guid versionId, Guid indicadorId, DateOnly periodo, SesionInstitucional s, CancellationToken ct) =>
+            Aportes(versionId, indicadorId, periodo, null, s, ct)).RequireAuthorization("EditarPei");
+        group.MapPut("/aportes", (Guid versionId, Guid indicadorId, DateOnly periodo, Aporte[] seleccion, SesionInstitucional s, CancellationToken ct) =>
+            Aportes(versionId, indicadorId, periodo, seleccion, s, ct)).RequireAuthorization("EditarPei");
         group.MapPost("/mediciones", CreateAsync).RequireAuthorization("EditarPei");
         group.MapPost("/mediciones/{id:guid}/revision", ReviewAsync).RequireAuthorization("ValidarMedicionPei");
     }
@@ -76,6 +80,73 @@ internal static class SeguimientoPeiEndpoints
         }
         await transaction.CommitAsync(ct);
         return Results.Ok(items);
+    }
+
+    private sealed record Aporte(Guid ActividadId, decimal? MetaAporte);
+    private sealed record Fuente(Guid ActividadId, string Nombre, string Unidad, decimal Meta, decimal Verificado,
+        bool Seleccionada, decimal? MetaAporte);
+
+    private static async Task<IResult> Aportes(Guid version, Guid indicador, DateOnly fecha, Aporte[]? seleccion,
+        SesionInstitucional s, CancellationToken ct)
+    {
+        await using var tx = await s.Conexion.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        await using var permiso = s.CreateCommand("SELECT sisplan.rol_modulo('poa') IS NOT NULL");
+        if (await permiso.ExecuteScalarAsync(ct) is not true) return Results.Forbid();
+        var ficha = await FindIndicatorAsync(version, indicador, s, ct);
+        if (ficha is null) return Results.NotFound();
+        if (!ficha.Medible || Months(ficha.Frecuencia)==0 || fecha < ficha.Inicio || fecha > ficha.Fin)
+            return FieldError("periodo", "Selecciona un período válido de un indicador medible.");
+        var (inicio, fin) = Period(ficha, fecha);
+        await using var cmd = s.CreateCommand("""
+            WITH saldos AS MATERIALIZED (
+              SELECT b.poa_id,b.producto_id,b.producto_version_id,b.actividad_id,
+                     sum(b.programado) meta,sum(b.reconocido) verificado
+              FROM sisplan.poa_saldo_mes b JOIN sisplan.poa p ON p.id=b.poa_id
+              WHERE p.pei_version_id=@version AND b.periodo BETWEEN date_trunc('month',@inicio::timestamp)::date AND @fin
+              GROUP BY b.poa_id,b.producto_id,b.producto_version_id,b.actividad_id
+            )
+            SELECT b.actividad_id,a->>'nombre',a->>'unidad',b.meta,b.verificado,c.id IS NOT NULL,c.meta_aporte
+            FROM saldos b JOIN sisplan.poa_producto_version v ON v.id=b.producto_version_id
+            CROSS JOIN LATERAL jsonb_array_elements(v.contenido->'actividades') a
+            JOIN sisplan.indicador i ON i.id=@indicador
+            LEFT JOIN sisplan.pei_poa_aporte c ON c.indicador_id=i.id AND c.inicio=@inicio AND c.actividad_id=(a->>'id')::uuid
+            WHERE (a->>'id')::uuid=b.actividad_id AND a->>'regla'='acumulativa' AND b.meta>0
+              AND EXISTS (SELECT FROM sisplan.alineacion_poa(b.poa_id) al WHERE al.producto_id=b.producto_id
+                AND al.objetivo_id=i.objetivo_id AND NOT al.pendiente AND coalesce(al.resolucion,'') NOT IN ('incompatible','sin_correspondencia','inaplicable'))
+            ORDER BY 2,1
+            """);
+        cmd.Parameters.AddWithValue("version",version); cmd.Parameters.AddWithValue("indicador",indicador);
+        cmd.Parameters.AddWithValue("inicio",inicio); cmd.Parameters.AddWithValue("fin",fin);
+        var filas = new List<Fuente>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) filas.Add(new(r.GetGuid(0),r.GetString(1),r.GetString(2),r.GetDecimal(3),r.GetDecimal(4),r.GetBoolean(5),r.IsDBNull(6)?null:r.GetDecimal(6)));
+        if (seleccion is not null)
+        {
+            var elegidas = new Dictionary<Guid,decimal?>();
+            foreach (var item in seleccion)
+            {
+                if (item is null || !elegidas.TryAdd(item.ActividadId,item.MetaAporte) ||
+                    item.MetaAporte is decimal meta && (meta<=0 || meta>=100000000000000m || decimal.Round(meta,4)!=meta) ||
+                    !filas.Any(x=>x.ActividadId==item.ActividadId && (item.MetaAporte!=null || string.Equals(x.Unidad,ficha.Unidad,StringComparison.OrdinalIgnoreCase))))
+                    return FieldError("seleccion","Revisa las actividades, las unidades y las metas de aporte. No repitas actividades.");
+            }
+            await using var guardar=s.CreateCommand("DELETE FROM sisplan.pei_poa_aporte WHERE indicador_id=@i AND inicio=@d");
+            guardar.Parameters.AddWithValue("i",indicador); guardar.Parameters.AddWithValue("d",inicio);
+            await guardar.ExecuteNonQueryAsync(ct);
+            guardar.CommandText="INSERT INTO sisplan.pei_poa_aporte(indicador_id,inicio,actividad_id,meta_aporte) VALUES(@i,@d,@a,@m)";
+            var actividad=guardar.Parameters.Add("a",NpgsqlDbType.Uuid);
+            var aporte=guardar.Parameters.Add("m",NpgsqlDbType.Numeric);
+            foreach (var item in seleccion)
+            {
+                actividad.Value=item.ActividadId; aporte.Value=(object?)item.MetaAporte??DBNull.Value;
+                await guardar.ExecuteNonQueryAsync(ct);
+            }
+            filas=filas.Select(x=>x with {Seleccionada=elegidas.ContainsKey(x.ActividadId),MetaAporte=elegidas.GetValueOrDefault(x.ActividadId)}).ToList();
+        }
+        var resultado=filas.Select(x=>new { x.ActividadId,x.Nombre,x.Unidad,x.Meta,x.Verificado,x.Seleccionada,x.MetaAporte,
+            aporte=!x.Seleccionada ? 0m : x.MetaAporte is decimal asignada ? decimal.Round(asignada*Math.Min(1m,x.Verificado/x.Meta),4) : x.Verificado }).ToArray();
+        await tx.CommitAsync(ct);
+        return Results.Ok(new {inicio,fin,actividades=resultado,total=resultado.Sum(x=>x.aporte)});
     }
 
     private static async Task<IResult> CreateAsync(Guid versionId, MedicionInput input, SesionInstitucional source, CancellationToken ct)

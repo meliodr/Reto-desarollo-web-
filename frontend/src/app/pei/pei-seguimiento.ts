@@ -9,6 +9,12 @@ import { Session } from '../auth/session';
 import { PeiMapaApi } from './pei-mapa-api';
 import { ES } from '../locale-es';
 
+interface Aportes {
+  total: number;
+  actividades: {actividadId: string; nombre: string; meta: number; verificado: number; unidad: string;
+    seleccionada: boolean; metaAporte: number | null; aporte: number}[];
+}
+
 interface Medicion {
   id: string;
   indicadorId: string;
@@ -146,6 +152,35 @@ export class PeiSeguimiento {
   readonly labels = { pendiente: 'Pendiente', validada: 'Validada', observada: 'Observada' };
 
   form = this.emptyForm();
+  readonly poa = this.session.poa;
+  readonly aportes = signal<Aportes | null>(null);
+  readonly modificado = signal(false);
+
+  calcular(guardar = false) {
+    if (this.busy() || !this.form.indicadorId || !this.form.periodo) return;
+    const url = this.url() + '/aportes';
+    const params = { indicadorId: this.form.indicadorId, periodo: this.form.periodo };
+    const seleccion = this.aportes()?.actividades.filter(a => a.seleccionada)
+      .map(({actividadId, metaAporte}) => ({actividadId, metaAporte}));
+    if (guardar && !seleccion) return;
+    this.busy.set(true);
+    this.error.set('');
+    const request = guardar ? this.http.put<Aportes>(url, seleccion, {params}) : this.http.get<Aportes>(url, {params});
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: data => {
+        this.busy.set(false);
+        if (url !== this.url() + '/aportes' || this.form.indicadorId !== params.indicadorId || this.form.periodo !== params.periodo) return;
+        this.aportes.set(data);
+        this.modificado.set(false);
+      },
+      error: () => {
+        this.busy.set(false);
+        this.error.set('No se pudieron calcular los aportes. Revisa la fecha y las unidades de las actividades seleccionadas.');
+      },
+    });
+  }
+
+  conSeleccion() { return this.aportes()?.actividades.some(a => a.seleccionada); }
   reviewReasons: Record<string, string> = {};
 
   constructor() {
@@ -159,6 +194,7 @@ export class PeiSeguimiento {
       if (page !== previousPage) {
         previousPage = page;
         this.form = this.emptyForm();
+        this.aportes.set(null);
         this.reviewReasons = {};
         this.axisFilter.set('');
         this.yearFilter.set('');
@@ -313,7 +349,7 @@ export class PeiSeguimiento {
         unidad: indicator.unidad,
       }),
       'Medición registrada para revisión.',
-      () => (this.form = this.emptyForm()),
+      () => { this.form = this.emptyForm(); this.aportes.set(null); },
     );
   }
 

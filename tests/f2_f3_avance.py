@@ -216,11 +216,10 @@ def test_poa(api, base, tokens):
     print("F2: tres POA autónomos publicados; permisos, corrección, concurrencia, auditoría y presupuesto comprobados.")
 
 
-def test_pei(api):
-    api("04", "/poas", 403)
+def publicar_indicadores(api, anio):
     draft, headers = api("04", "/peis", 201, "POST", {
-        "nombre": "PEI de seguimiento F3", "tipo": "ordinario", "fechaInicio": "2320-02-15",
-        "fechaFin": "2323-11-30", "mision": "Atender solicitudes.",
+        "nombre": "PEI de seguimiento F3", "tipo": "ordinario", "fechaInicio": f"{anio}-02-15",
+        "fechaFin": f"{anio+3}-11-30", "mision": "Atender solicitudes.",
         "vision": "Mejorar la atención.", "valores": "Responsabilidad.",
     })
     version = f"/pei-versiones/{draft['versionId']}"
@@ -272,6 +271,15 @@ def test_pei(api):
     ficha_variacion = indicators + '/' + ids['Variación']
     api('04', ficha_variacion, 409, 'PUT', dict(corregida, meta=999), revision_variacion)
     assert api('04', ficha_variacion, 200)[0] == ficha_corregida
+
+    return draft['versionId'], axis['id'], goal['id'], ids
+
+
+def test_pei(api):
+    api("04", "/poas", 403)
+    version_id, _, _, ids = publicar_indicadores(api, 2320)
+    version = f"/pei-versiones/{version_id}"
+    follow = version + '/seguimiento'
 
     def log(name, date, value, unit, denominator=None, status=201, who="04", **overrides):
         return api(who, follow + "/mediciones", status, "POST", {
@@ -354,6 +362,8 @@ def main():
         if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
             from incorporacion_srs import comprobar as comprobar_incorporacion
             comprobar_incorporacion(api)
+            from aportes_pei_srs import comprobar as comprobar_aportes
+            comprobar_aportes(api, publicar_indicadores)
             from participacion_srs import comprobar as comprobar_participacion
             comprobar_participacion(api, args.base, tokens["04"])
         if os.environ.get('SISPLAN_MATRIZ_POA'):

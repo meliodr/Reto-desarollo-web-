@@ -27,13 +27,17 @@ def comprobar(api):
     detalle,_=api('04',path+'/programacion',200); assert sorted(p['estado'] for p in detalle['productos'])==['aprobado_tecnico','borrador']; assert detalle['plan']['estado']=='borrador'
     version=next(p['versionId'] for p in detalle['productos'] if p['id']==principal)
     assert version and all(not p['versionId'] for p in detalle['productos'] if p['id']!=principal)
-    api('03',path+'/transiciones',422,'POST',{'accion':'enviar','versiones':[]},tag)
-    api('03',path+'/transiciones',409,'POST',{'accion':'enviar','versiones':[str(uuid4())]},tag)
-    for accion,actor,estado in [('enviar','03','en_revision'),('aprobar_area','08','aprobado_area'),('consolidar','03','consolidado'),('aprobar','08','aprobado'),('publicar','03','publicado')]:
-        if accion=='aprobar_area': api('06',path+'/transiciones',403,'POST',{'accion':accion},tag)
-        result,h=api(actor,path+'/transiciones',200,'POST',{'accion':accion,'versiones':[version] if accion=='enviar' else None},tag);tag=h['ETag'];assert result['estado']==estado
-        if estado=='en_revision':
-            assert any(t['id']==poa['id'] and t['accion']=='Decidir composición' for t in api('08','/bandeja',200)[0])
+    api('03',path+'/transiciones',403,'POST',{'accion':'enviar','versiones':[]},tag)
+    api('05',path+'/transiciones',422,'POST',{'accion':'enviar','versiones':[]},tag)
+    api('05',path+'/transiciones',409,'POST',{'accion':'enviar','versiones':[str(uuid4())]},tag)
+    _,h=api('05',path+'/transiciones',200,'POST',{'accion':'enviar','versiones':[version]},tag);tag=h['ETag']
+    assert any(t['id']==poa['id'] and t['accion']=='Decidir composición' for t in api('06','/bandeja',200)[0])
+    assert not any(t['id']==poa['id'] and t['accion']=='Decidir composición' for t in api('08','/bandeja',200)[0])
+    api('08',path+'/transiciones',403,'POST',{'accion':'aprobar_area'},tag)
+    _,h=api('06',path+'/transiciones',200,'POST',{'accion':'aprobar_area'},tag);tag=h['ETag']
+    assert any(t['id']==poa['id'] and t['accion']=='Consolidar POA' for t in api('03','/bandeja',200)[0])
+    for accion,actor,estado in [('consolidar','03','consolidado'),('aprobar','08','aprobado'),('publicar','03','publicado')]:
+        result,h=api(actor,path+'/transiciones',200,'POST',{'accion':accion,'versiones':None},tag);tag=h['ETag'];assert result['estado']==estado
     oficial,_=api('04',path+'/programacion',200)
     assert len(oficial['composiciones'])==1
     publicada=oficial['composiciones'][0]; assert (publicada['versionId'],publicada['poaVersion'],publicada['estado'])==(version,1,'publicada')

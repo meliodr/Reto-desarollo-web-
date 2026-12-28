@@ -80,18 +80,18 @@ interface Organizacion {
 }
 
 const nextSteps: Record<string, string> = {
-  borrador: 'Programa las actividades y envía el POA a revisión de área.',
-  formulacion: 'Programa las actividades y envía el POA a revisión de área.',
-  observado: 'Revisa el motivo de la devolución, corrige la programación y vuelve a enviarla.',
-  en_revision: 'La Máxima Autoridad debe decidir sobre las versiones seleccionadas.',
+  borrador: 'Programa las actividades y remite la composición al Director de Área.',
+  formulacion: 'Programa las actividades y remite la composición al Director de Área.',
+  observado: 'Revisa el motivo de la devolución, corrige la selección y vuelve a remitirla.',
+  en_revision: 'Pendiente de decisión del Director de Área.',
   aprobado_area: 'Pendiente de consolidación del Director de Planificación.',
   consolidado: 'Pendiente de aprobación de la Máxima Autoridad.',
   aprobado: 'Pendiente de publicación por el Director de Planificación.',
 };
 
 const actions = {
-  enviar: 'Presentar selección a la Máxima Autoridad',
-  aprobar_area: 'Autorizar composición de área',
+  enviar: 'Remitir a Dirección de Área',
+  aprobar_area: 'Aprobar composición de área',
   devolver: 'Devolver con motivo',
   rechazar: 'Rechazar con motivo',
   consolidar: 'Consolidar',
@@ -139,32 +139,22 @@ export class PoaProgramacion {
   readonly productosEditables = computed(() => (this.data()?.productos ?? [])
     .filter(producto => ['borrador', 'observado'].includes(producto.estado)));
   readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
-  readonly areaRevision = signal('');
-  cambiarAreaRevision(area: string) {
-    this.areaRevision.set(area);
-    this.seleccion.clear();
-    this.reason = '';
-  }
   readonly allowedActions = computed<Action[]>(() => {
     const role = this.session.active()?.rol;
     const detail = this.data();
     const state = detail?.plan.estado;
-    if (detail?.plan.multiArea && ['borrador','formulacion','observado'].includes(state ?? '')) {
-      const area = this.areaRevision();
+    if (detail && ['borrador','formulacion','observado','en_revision'].includes(state ?? '')) {
+      const area = detail.plan.multiArea ? this.session.active()?.dependenciaId : detail.plan.dependenciaId;
       const actual = detail.composiciones.find(c => c.dependenciaId === area && ['pendiente','aprobada'].includes(c.estado));
-      if (role === 'MaximaAutoridad' && actual?.estado === 'pendiente') return ['aprobar_area','devolver','rechazar'];
       const disponibles: Action[] = [];
+      if (role === 'ResponsableArea' && area && !actual) disponibles.push('enviar');
+      if (role === 'DirectorArea' && actual?.estado === 'pendiente') disponibles.push('aprobar_area','devolver','rechazar');
       if (role === 'DirectorPlanificacion') {
-        if (area && !actual) disponibles.push('enviar');
-        if (actual?.estado === 'aprobada') disponibles.push('devolver');
         if (detail.composiciones.some(c => c.estado === 'aprobada') && !detail.composiciones.some(c => c.estado === 'pendiente'))
           disponibles.push('consolidar');
       }
       return disponibles;
     }
-    if (this.editable() && role === 'DirectorPlanificacion') return ['enviar'];
-    if (role === 'MaximaAutoridad' && state === 'en_revision') return ['aprobar_area', 'devolver', 'rechazar'];
-    if (role === 'DirectorPlanificacion' && state === 'aprobado_area') return ['consolidar', 'devolver'];
     if (role === 'MaximaAutoridad' && state === 'consolidado') return ['aprobar', 'devolver', 'rechazar'];
     if (role === 'DirectorPlanificacion' && state === 'aprobado') return ['publicar'];
     return [];
@@ -253,9 +243,9 @@ export class PoaProgramacion {
         this.message.set('');
         this.savedAreaId = this.areaId = '';
         this.additionalAreaId = '';
+        this.seleccion.clear();
         this.clearProduct();
         this.reason = '';
-        this.cambiarAreaRevision('');
         this.clearActivity();
       }
       this.loading.set(true);
@@ -498,7 +488,7 @@ export class PoaProgramacion {
   }
 
   readonly composicionLabels: Record<string, string> = {
-    pendiente: 'Pendiente de aprobación', aprobada: 'Aprobada por Máxima Autoridad',
+    pendiente: 'Pendiente de Dirección de Área', aprobada: 'Aprobada por Dirección de Área',
     observada: 'Observada', rechazada: 'Rechazada', publicada: 'Publicada',
   };
   readonly estadoEnComposicion = computed(() => {
@@ -537,7 +527,7 @@ export class PoaProgramacion {
   transition(action: Action) {
     if (!this.allowedActions().includes(action) || this.busy()) return;
     this.write(
-      this.http.post(`${this.url()}/transiciones`, { accion: action, dependenciaId: this.data()?.plan.multiArea && action !== 'consolidar' && ['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '') ? this.areaRevision() : null, motivo: ['devolver','rechazar'].includes(action) ? this.reason : null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
+      this.http.post(`${this.url()}/transiciones`, { accion: action, dependenciaId: this.data()?.plan.multiArea && action !== 'consolidar' ? this.session.active()?.dependenciaId : null, motivo: ['devolver','rechazar'].includes(action) ? this.reason : null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
       'Estado actualizado.',
       () => {this.reason = ''; this.seleccion.clear();},
     );

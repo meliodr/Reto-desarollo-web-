@@ -1209,6 +1209,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       summary: Ejecutar una transición con el rol y la revisión correspondientes
+      description: Responsable remite y Director de Área aprueba, devuelve o rechaza en su dependenciaId sin cambiar el estado anual. Planificación consolida y publica; la Máxima Autoridad decide sobre el consolidado.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:

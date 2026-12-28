@@ -79,8 +79,8 @@ BEGIN
  UPDATE poa SET revision=6 WHERE id=op AND revision=1;
  INSERT INTO poa_transicion(id,poa_id,revision,accion,estado_anterior,estado_nuevo,emisor,sujeto,registrada_en)
  SELECT gen_random_uuid(),op,r,accion,desde,hasta,em,'30000000-0000-4000-8000-00000000000'||actor,date '2025-12-01'+r
- FROM (VALUES(2,'enviar','borrador','en_revision',3),(3,'aprobar_area','en_revision','aprobado_area',8),
- (4,'consolidar','aprobado_area','consolidado',3),(5,'aprobar','consolidado','aprobado',8),
+ FROM (VALUES(2,'enviar','borrador','borrador',5),(3,'aprobar_area','borrador','borrador',6),
+ (4,'consolidar','borrador','consolidado',3),(5,'aprobar','consolidado','aprobado',8),
  (6,'publicar','aprobado','publicado',3)) t(r,accion,desde,hasta,actor);
 END $demo$;
 -- Ampliación de la demostración: calendario trimestral aprobado, mediciones por revisar u observadas y evidencias

@@ -29,8 +29,10 @@ def comprobar_semaforo(api):
     for actor,accion in [('05','remitir'),('06','elevar'),('03','aprobar_tecnico')]:
         _,h=api(actor,path+'/productos/'+producto['id']+'/transiciones',200,'POST',dict(accion=accion),h['ETag'])
     version=api('04',path+'/programacion',200)[0]['productos'][0]['versionId']
-    for actor,accion in [('03','enviar'),('08','aprobar_area'),('03','consolidar'),('08','aprobar'),('03','publicar')]:
-        _,h=api(actor,path+'/transiciones',200,'POST',dict(accion=accion,versiones=[version] if accion=='enviar' else None),h['ETag'])
+    _,h=api('05',path+'/transiciones',200,'POST',dict(accion='enviar',versiones=[version]),h['ETag'])
+    _,h=api('06',path+'/transiciones',200,'POST',dict(accion='aprobar_area'),h['ETag'])
+    for actor,accion in [('03','consolidar'),('08','aprobar'),('03','publicar')]:
+        _,h=api(actor,path+'/transiciones',200,'POST',dict(accion=accion),h['ETag'])
     # Solo preparar declaraciones previas al vencimiento. Revisión, decisión y consulta son HTTP.
     for aid,(_,valor,_,_) in zip(ids,casos):
         if valor is None: continue

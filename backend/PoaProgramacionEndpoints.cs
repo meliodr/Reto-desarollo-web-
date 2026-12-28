@@ -31,17 +31,16 @@ internal static partial class PoaProgramacionEndpoints
 
     private static readonly Dictionary<string, Transition[]> Transitions = new(StringComparer.Ordinal)
     {
-        ["aprobar_area"] = [new("en_revision", "MaximaAutoridad", "aprobado_area")],
+        ["aprobar_area"] = [new("en_revision", "DirectorArea", "en_revision")],
         ["consolidar"] = [new("aprobado_area", "DirectorPlanificacion", "consolidado")],
         ["aprobar"] = [new("consolidado", "MaximaAutoridad", "aprobado")],
         ["publicar"] = [new("aprobado", "DirectorPlanificacion", "publicado")],
         ["devolver"] = [
-            new("en_revision", "MaximaAutoridad", "observado", true),
-            new("aprobado_area", "DirectorPlanificacion", "observado", true),
+            new("en_revision", "DirectorArea", "en_revision", true),
             new("consolidado", "MaximaAutoridad", "observado", true),
         ],
         ["rechazar"] = [
-            new("en_revision", "MaximaAutoridad", "rechazado", true),
+            new("en_revision", "DirectorArea", "en_revision", true),
             new("consolidado", "MaximaAutoridad", "rechazado", true),
         ],
     };
@@ -512,34 +511,59 @@ internal static partial class PoaProgramacionEndpoints
         if (action != "enviar" && !Transitions.ContainsKey(action))
             return FieldError("accion", "Selecciona una transición del POA.");
         var role = source.Activa!.Rol;
-        var rules = action == "enviar"
-            ? new[] { new Transition("borrador", role, "en_revision"), new("formulacion", role, "en_revision"), new("observado", role, "en_revision") }
-            : Transitions[action];
-        if (action == "enviar" ? role != "DirectorPlanificacion" : !rules.Any(r => r.Rol == role))
+        if (action == "enviar" && role != "ResponsableArea"
+            || action == "aprobar_area" && role != "DirectorArea"
+            || action == "consolidar" && role != "DirectorPlanificacion"
+            || action is not ("enviar" or "aprobar_area" or "consolidar") && !Transitions[action].Any(r => r.Rol == role))
             return Results.Problem(statusCode: 403, title: "El rol activo no puede realizar esta transición.");
 
         await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
         var (plan, error) = await LockedPlanAsync(id, request, source.Conexion, transaction, ct);
         if (error is not null)
             return error;
-        var rule = rules.FirstOrDefault(r => r.Estado == plan!.Estado && r.Rol == role);
+        if (plan is null) return Results.NotFound();
+        var rule = Transitions.GetValueOrDefault(action)?.FirstOrDefault(r => r.Estado == plan.Estado && r.Rol == role);
         var areaPlan = plan!;
-        // Una decisión de área no cambia el estado de las demás ni cierra la formulación.
-        if (plan!.MultiArea && Editable(plan.Estado)) {
-            if (action == "consolidar" && input.DependenciaId is null) {
+        Guid? selectedArea = null;
+        var areaDecision = false;
+        // La composición se tramita por área; solo consolidar cierra la revisión institucional.
+        if (Editable(plan.Estado) && action is ("enviar" or "aprobar_area" or "devolver" or "rechazar" or "consolidar")) {
+            if (action == "consolidar") {
+                if (input.DependenciaId is not null) return Conflict("La consolidación corresponde al expediente completo.");
                 rule = new Transition(plan.Estado, role, "consolidado");
+            } else if (action == "enviar") {
+                if (!plan.MultiArea && input.DependenciaId is not null) return Conflict("Esta transición corresponde al área activa.");
+                rule = new Transition(plan.Estado, role, plan.Estado);
+                selectedArea = plan.MultiArea ? input.DependenciaId : plan.DependenciaId;
             } else {
-                if (input.DependenciaId is not Guid area || action is not ("enviar" or "aprobar_area" or "devolver" or "rechazar"))
+                if (role != "DirectorArea") return Results.Problem(statusCode: 403, title: "La decisión de composición corresponde al Director de Área.");
+                if (!plan.MultiArea && input.DependenciaId is not null) return Conflict("Esta transición corresponde al área activa.");
+                selectedArea = plan.MultiArea ? input.DependenciaId : plan.DependenciaId;
+                if (selectedArea is not Guid area)
                     return Conflict("Selecciona el área cuya composición se tramitará.");
-                var previous = role == "DirectorPlanificacion" && action == "devolver" ? "aprobado_area" : "en_revision";
-                areaPlan = plan with { DependenciaId = area, Estado = previous };
+                areaPlan = plan with { DependenciaId = area };
                 rule = new Transition(plan.Estado, role, plan.Estado, action is "devolver" or "rechazar");
+                areaDecision = true;
             }
+        } else if (plan.Estado == "en_revision" && action is ("aprobar_area" or "devolver" or "rechazar") && role == "DirectorArea") {
+            if (!plan.MultiArea && input.DependenciaId is not null) return Conflict("Esta transición corresponde al área activa.");
+            selectedArea = plan.MultiArea ? input.DependenciaId : plan.DependenciaId;
+            if (selectedArea is null) return Conflict("Selecciona el área cuya composición se tramitará.");
+            areaPlan = plan with { DependenciaId = selectedArea };
+            rule = new Transition(plan.Estado, role, plan.Estado, action is "devolver" or "rechazar");
+            areaDecision = action != "aprobar_area";
         } else if (input.DependenciaId is not null) {
             return Conflict("Esta transición corresponde al expediente completo.");
         }
         if (rule is null)
             return Conflict("La transición no está disponible en el estado actual del POA.");
+        if (action is ("enviar" or "aprobar_area" or "devolver" or "rechazar") && role is ("ResponsableArea" or "DirectorArea")) {
+            var area = selectedArea ?? plan!.DependenciaId;
+            if (area is null || source.Activa!.DependenciaId != area)
+                return Results.Problem(statusCode: 403, title: "La composición pertenece a otra área.");
+            selectedArea = area;
+            areaPlan = plan with { DependenciaId = area };
+        }
         var reason = input.Motivo?.Trim();
         if ((rule.Motivo && string.IsNullOrEmpty(reason)) || reason is { Length: > 1000 } || reason?.Contains('\0') == true)
             return FieldError("motivo", "Indica un motivo de hasta 1.000 caracteres para la decisión.");
@@ -547,8 +571,10 @@ internal static partial class PoaProgramacionEndpoints
         if (action != "enviar" && input.Versiones is not null)
             return Conflict("Los cambios de selección deben enviarse como una nueva composición para aprobación.");
 
-        var compositionError = await ApplyCompositionAsync(areaPlan, action, input.Versiones, reason, transaction, ct, input.DependenciaId);
-        if (compositionError is not null) return compositionError;
+        if (action is "enviar" or "aprobar_area" or "consolidar" or "aprobar" or "publicar" || areaDecision) {
+            var compositionError = await ApplyCompositionAsync(areaPlan, action, input.Versiones, reason, transaction, ct, selectedArea, areaDecision);
+            if (compositionError is not null) return compositionError;
+        }
 
         var updated = await AdvanceAsync(plan!, rule.Destino, transaction, ct);
         await using var add = new NpgsqlCommand("""

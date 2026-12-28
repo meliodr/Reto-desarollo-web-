@@ -84,9 +84,10 @@ def comprobar(api):
     paso(a, 'retirar', esperado=403)
     assert datos()[0] == aprobada and producto(b) == independiente
     versiones = [producto(a)['versionId'], producto(b)['versionId']]
-    for accion, actor in (('enviar','03'), ('aprobar_area','08'), ('consolidar','03'), ('aprobar','08'), ('publicar','03')):
-        api(actor, ruta + '/transiciones', 200, 'POST',
-            dict(accion=accion, versiones=versiones if accion == 'enviar' else None), datos(actor)[1]['ETag'])
+    api('05', ruta + '/transiciones', 200, 'POST', dict(accion='enviar', versiones=versiones), datos('05')[1]['ETag'])
+    api('06', ruta + '/transiciones', 200, 'POST', dict(accion='aprobar_area'), datos('06')[1]['ETag'])
+    for accion, actor in (('consolidar','03'), ('aprobar','08'), ('publicar','03')):
+        api(actor, ruta + '/transiciones', 200, 'POST', dict(accion=accion), datos(actor)[1]['ETag'])
     publicada = datos()[0]
     paso(a, 'retirar', esperado=409)
     assert datos()[0] == publicada and not any(p['puedeRetirar'] for p in publicada['productos'])

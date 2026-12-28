@@ -7,22 +7,24 @@ ANIO = 2412
 
 
 def preparar(page):
-    with page.expect_response(sesion) as identidad, page.expect_response(
-        lambda r: r.url == WEB + '/api/v1/poas' and r.request.method == 'GET'
-    ) as consulta:
+    with page.expect_response(sesion) as identidad:
         page.goto(WEB + '/poas')
     comprobar_rol(identidad.value, A, 'AnalistaPlanificacion')
-    if not consulta.value.ok:
-        raise RuntimeError('No se pudo comprobar si ya existe el POA.')
-    existentes = [p for p in consulta.value.json() if p['anio'] == ANIO]
-    if not existentes:
-        page.get_by_role('button', name='Crear POA', exact=True).click()
+    # La lista completa y el estado vacío se excluyen entre sí. No escribir ante un fallo de carga.
+    tabla = page.get_by_role('table', name='Planes operativos registrados')
+    vacio = page.get_by_text('Aún no hay planes operativos registrados.', exact=True)
+    expect(tabla.or_(vacio)).to_be_visible()
+    enlace = tabla.get_by_role('link', name=str(ANIO), exact=True)
+    if enlace.count() == 0:
+        crear = page.get_by_role('button', name='Crear POA', exact=True)
+        expect(crear).to_be_enabled()
+        crear.click()
         page.get_by_label('Año del POA').fill(str(ANIO))
         page.get_by_label('Dependencia', exact=True).select_option(AREA_1)
         page.get_by_role('button', name='Guardar POA', exact=True).click()
-    enlace = page.get_by_role('link', name=str(ANIO), exact=True)
     expect(enlace).to_have_count(1)
     page.reload()
+    expect(enlace).to_have_count(1)
     expect(enlace).to_be_visible()
     print('POA 2412 disponible. Se conservaron los registros anteriores.')
 

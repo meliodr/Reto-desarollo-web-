@@ -266,6 +266,21 @@
             }
           </div>
         </div>
+        @if (operaciones.progreso().length) {
+          <p class="notice" role="status">{{ operaciones.progreso().join(' ') }}</p>
+        }
+        @for (item of operaciones.pendientes(); track item) {
+          <div class="notice notice-error" role="alert">
+            <strong>No pudimos confirmar el envío.</strong> Última operación «{{ item.accion }}».
+            @if (item.revisado) {
+              Comprueba si el cambio ya figura en el registro antes de repetirlo.
+              <button type="button" class="text-button" (click)="operaciones.reconocer(item)">Ya revisé el registro</button>
+            } @else {
+              Vuelve a consultar el expediente o su listado antes de repetir la operación.
+              Si recargas la página, los campos sin guardar y los adjuntos pueden perderse.
+            }
+          </div>
+        }
         @if (feedback.message()) {
           <div class="notice notice-success global-notice" role="status">
             <span><strong>Guardado correctamente.</strong> {{ feedback.message() }}</span>

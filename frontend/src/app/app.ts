@@ -1,3 +1,4 @@
+import { Operaciones } from './auth/operaciones';
 import { MemoriaVista } from './auth/memoria-vista';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -18,6 +19,7 @@ import { rolEtiqueta } from './cuenta/roles';
   styleUrl: './app.css',
 })
 export class App {
+  readonly operaciones = inject(Operaciones);
   readonly session = inject(Session);
   readonly feedback = inject(Feedback);
   readonly switchingInstitution = signal(false);

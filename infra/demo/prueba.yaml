@@ -1,0 +1,16 @@
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: sisplan_demo_flujos
+  keycloak:
+    ports: !override ['127.0.0.1:18083:8080']
+  api:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    network_mode: host
+    working_dir: /app
+    volumes: ['./backend:/src:ro']
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Sisplan__Oidc__Url: http://127.0.0.1:18083
+      ConnectionStrings__Sisplan: Host=127.0.0.1;Port=55432;Database=sisplan_demo_flujos;Username=sisplan_app;Password=${SISPLAN_APP_DB_PASSWORD:?}
+    command: [bash, -ec, 'cp -R /src/. .; rm -rf bin obj; exec dotnet run --project Sisplan.Api.csproj -c Release --no-launch-profile']

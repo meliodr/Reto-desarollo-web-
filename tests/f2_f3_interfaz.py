@@ -157,6 +157,32 @@ def programar(page, directory):
                 nivel.select_option('')
                 expect(corte.get_by_text('Acción correctiva al cierre: Verificar cobertura con la unidad responsable',exact=True)).to_have_count(1)
             comprobar_ancho(page)
+        with etapa_chromium('contrastar el informe de 2004 con las filas de la API y recuperar filtros'):
+            page.goto(WEB + '/poas/informe')
+            consultar = page.get_by_role('button', name='Consultar informe')
+            expect(consultar).to_be_enabled()
+            page.locator('#informe-anio').fill('2004')
+            page.locator('#informe-trimestre').select_option('1')
+            consultar.click()
+            expect(page.locator('.contexto-informe')).to_contain_text('POA 2004')
+            filtros = page.get_by_role('button', name='Más filtros')
+            filtros.click()
+            page.locator('#informe-agrupar').select_option('producto')
+            filtros.click()
+            with page.expect_response(lambda r: '/poas/informe?' in r.url and 'agruparPor=producto' in r.url) as respuesta:
+                consultar.click()
+            informe = respuesta.value.json()
+            filas = [r for a in informe['areas'] for g in a['grupos'] for r in g['resultados']]
+            assert filas and informe['trimestre'] == 1
+            expect(page.locator('.area-informe tbody tr')).to_have_count(len(filas))
+            expect(page.locator('.area-informe tbody tr').first).to_contain_text(filas[0]['actividad'])
+            page.locator('.area-informe tbody a').first.click()
+            expect(page.get_by_role('heading', name='Avances y evidencias')).to_be_visible()
+            page.go_back()
+            expect(page.locator('#informe-agrupar')).to_have_value('producto')
+            expect(page.locator('#informe-trimestre')).to_have_value('1')
+            expect(page.locator('.area-informe tbody tr')).to_have_count(len(filas))
+            comprobar_ancho(page)
         for ancho in (390,1280):
             page.set_viewport_size({'width':ancho,'height':844})
             page.goto(WEB+'/poas')

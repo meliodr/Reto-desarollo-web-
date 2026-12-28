@@ -324,7 +324,7 @@ export class PoaProgramacion {
 
   canLeave() {
     if (this.busy()) return false;
-    return !this.hasPendingChanges() || window.confirm('Se perderán los cambios que no tengan copia local. ¿Salir de este POA?');
+    return !this.hasPendingChanges() || window.confirm('¿Salir de este POA y descartar los cambios que no tengan copia local?');
   }
 
   beforeUnload(event: BeforeUnloadEvent) {

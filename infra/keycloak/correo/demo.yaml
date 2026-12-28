@@ -1,0 +1,12 @@
+# Complemento voluntario para compose.yaml de la raíz en una copia de demo.
+services:
+  buzon-sisplan:
+    profiles: [institucional]
+    image: axllent/mailpit:v1.27.9
+    ports: ['127.0.0.1:18025:8025']
+  keycloak:
+    image: sisplan-correo-demo:local
+    build: ./infra/keycloak/correo
+    depends_on: [buzon-sisplan]
+    environment:
+      SISPLAN_CORREO_VERIFICADO: f0-analista@example.invalid

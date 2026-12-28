@@ -65,11 +65,11 @@ def cliente_web():
     return next(c for c in realm["clients"] if c["clientId"] == CLIENTE)
 
 
-def flujo_totp(admin):
+def flujo_totp(admin, *, correo_demo=False):
     # El cliente de SISPLAN usa SSO o un formulario con sus dos pasos obligatorios.
     # Construir antes de enlazar permite reintentar si se interrumpe el aprovisionamiento.
-    raiz = "sisplan-f0-mfa"
-    formulario = "sisplan-f0-formulario"
+    raiz = "sisplan-correo-mfa" if correo_demo else "sisplan-f0-mfa"
+    formulario = "sisplan-correo-formulario" if correo_demo else "sisplan-f0-formulario"
     auth = ADMIN + "/authentication"
     flujos = auth + "/flows"
     existentes = {f["alias"]: f for f in consultar(flujos, token=admin)}
@@ -98,7 +98,7 @@ def flujo_totp(admin):
         consultar(ruta_raiz + "/flow", datos={"alias": formulario, "type": "basic-flow", "priority": 20}, token=admin)
         forms = subflujo()
     asegurar(formulario, forms["flowId"], "auth-username-password-form", "REQUIRED", 10)
-    asegurar(formulario, forms["flowId"], "auth-otp-form", "REQUIRED", 20)
+    asegurar(formulario, forms["flowId"], "sisplan-correo-demo" if correo_demo else "auth-otp-form", "REQUIRED", 20)
     if (len(pasos(raiz)), len(pasos(formulario))) != (2, 2):
         raise SystemExit("Revisa los pasos adicionales en el flujo de autenticación local de F0.")
     if forms["requirement"] != "ALTERNATIVE":
@@ -106,7 +106,7 @@ def flujo_totp(admin):
     return flujo_id
 
 
-def preparar_cliente_local(admin):
+def preparar_cliente_local(admin, *, correo_demo=False):
     # Keycloak conserva los realms existentes al arrancar con --import-realm.
     ficha, = consultar(ADMIN + "/clients?" + urlencode({"clientId": CLIENTE}), token=admin)
     ruta = ADMIN + "/clients/" + ficha["id"]
@@ -117,7 +117,7 @@ def preparar_cliente_local(admin):
     requeridas = cliente_web()["attributes"][atributo].split("##")
     faltantes = [uri for uri in requeridas if uri not in anteriores]
     bindings = cliente.setdefault("authenticationFlowBindingOverrides", {})
-    flujo = flujo_totp(admin)
+    flujo = flujo_totp(admin, correo_demo=correo_demo)
     if faltantes or bindings.get("browser") != flujo:
         bindings["browser"] = flujo
         atributos[atributo] = "##".join([uri for uri in anteriores if uri] + faltantes)
@@ -251,7 +251,7 @@ class RetornoInvalido(SystemExit):
     pass
 
 
-def login(navegador, cliente, nombre, password, semilla, *, probar_salida=False, probar_rechazo=False):
+def login(navegador, cliente, nombre, password, semilla, *, probar_salida=False, probar_rechazo=False, segundo_factor=completar_otp):
     verificador = secrets.token_urlsafe(48)
     estado = secrets.token_urlsafe(24)
     parametros = {"client_id": cliente, "redirect_uri": RETORNO, "response_type": "code",
@@ -279,7 +279,7 @@ def login(navegador, cliente, nombre, password, semilla, *, probar_salida=False,
                 if urlsplit(pagina.url).netloc != urlsplit(ORIGEN).netloc:
                     raise SystemExit("Keycloak aceptó el código incorrecto.")
         with paso_oidc(pagina, nombre, "formulario TOTP", probar_salida):
-            completar_otp(pagina, semilla)
+            segundo_factor(pagina, semilla)
         with paso_oidc(pagina, nombre, "retorno del código de autorización", probar_salida):
             pagina.wait_for_url(RETORNO + "?**")
         callback = parse_qs(urlsplit(pagina.url).query)
@@ -367,10 +367,24 @@ def emitir_tokens(destino, password, semilla):
     print("F0-08: TOTP, PKCE y sujetos verificados para las 15 cuentas. Código erróneo rechazado y salida verificada.")
 
 
+def habilitar_correo_local(host):
+    admin = token_admin()
+    perfil = consultar(ADMIN + '/users/' + sub(4), token=admin)
+    if perfil.get('email') != 'f0-analista@example.invalid' or not perfil.get('emailVerified'):
+        raise SystemExit('Falta la identidad de ensayo verificada. No se cambió el flujo.')
+    smtp = {'host': host, 'port': '1025', 'from': 'sisplan@example.invalid', 'auth': 'false'}
+    anterior = consultar(ADMIN, token=admin).get('smtpServer') or {}
+    if anterior and anterior != smtp:
+        raise SystemExit('El realm ya tiene otro servidor SMTP. No se reemplazó.')
+    consultar(ADMIN, metodo='PUT', token=admin, datos={'smtpServer': smtp})
+    preparar_cliente_local(admin, correo_demo=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     acciones = parser.add_subparsers(dest="accion", required=True)
     acciones.add_parser("usuarios")
+    acciones.add_parser("correo-local", help="Solo para la copia de demo con el proveedor de correo y Mailpit")
     nombres = [nombre for nombre, _ in CUENTAS]
     codigo = acciones.add_parser("codigo", help="Código personal de una cuenta ficticia en terminal local")
     codigo.add_argument("cuenta", choices=nombres)
@@ -381,6 +395,9 @@ def main():
     password = os.environ.get("SISPLAN_F0_PASSWORD")
     if not os.environ.get("SISPLAN_KEYCLOAK_PASSWORD"):
         parser.error("Define SISPLAN_KEYCLOAK_PASSWORD.")
+    if args.accion == "correo-local":
+        habilitar_correo_local("buzon-sisplan")
+        return
     if args.accion != "codigo" and not password:
         parser.error("Define SISPLAN_F0_PASSWORD.")
     semilla = os.environ.get("SISPLAN_F0_TOTP_SEED")

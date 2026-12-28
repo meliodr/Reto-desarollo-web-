@@ -2064,6 +2064,29 @@ paths:
                   id: { type: string, format: uuid }
                   estado: { type: string, enum: [aprobada, rechazada] }
                   accesoActualizado: { type: boolean }
+  /calendario/anual:
+    parameters:
+      - {$ref: '#/components/parameters/InstitucionActiva'}
+    post:
+      summary: Proponer cuatro trimestres de un año para aprobación por SuperAdministrador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [trimestres]
+              properties:
+                trimestres:
+                  type: array
+                  minItems: 4
+                  maxItems: 4
+                  items: {$ref: '#/components/schemas/PropuestaCalendario'}
+      responses:
+        '201': {description: Propuestas registradas sin aprobar}
+        '403': {description: Se requiere AdministradorInstitucional}
+        '409': {description: Conflicto de calendario}
+        '422': {description: Trimestres inválidos}
   /calendario:
     parameters:
       - {$ref: '#/components/parameters/InstitucionActiva'}

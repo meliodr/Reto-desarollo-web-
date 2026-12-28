@@ -5,6 +5,7 @@ namespace Sisplan.Api;
 internal static class CalendarioEndpoints
 {
     private sealed record Propuesta(DateOnly Periodo, string Zona, DateOnly[] Feriados, string? LimiteEntrega, string? InicioSolicitudes, string? LimiteSolicitudes);
+    private sealed record PropuestaAnual(Propuesta[] Trimestres);
 
     // Sin desplazamiento, DateTimeOffset asumiría la zona de la máquina que aloja la API.
     private static bool Instante(string? texto, out DateTimeOffset valor) => DateTimeOffset.TryParseExact(texto,
@@ -24,7 +25,8 @@ internal static class CalendarioEndpoints
             return Results.Ok(rows);
         });
         api.MapGet("/calendario/eventos", Eventos);
-        api.MapPost("/calendario", Proponer);
+        api.MapPost("/calendario", (Propuesta p, SesionInstitucional s, CancellationToken ct) => Proponer(p, s, ct));
+        api.MapPost("/calendario/anual", (PropuestaAnual p, SesionInstitucional s, CancellationToken ct) => ProponerAnual(p, s, ct));
         api.MapPost("/calendario/{id:guid}/aprobacion", async (Guid id,SesionInstitucional s,CancellationToken ct) => {
             if(s.Activa!.Rol!="SuperAdministrador")return Results.Forbid();
             await using var cmd=s.CreateCommand("INSERT INTO sisplan.calendario_aprobado(periodo,calendario_id) SELECT periodo,id FROM sisplan.calendario_trimestral WHERE id=@id RETURNING calendario_id");cmd.Parameters.AddWithValue("id",id);
@@ -33,7 +35,22 @@ internal static class CalendarioEndpoints
         });
     }
 
-    private static async Task<IResult> Proponer(Propuesta p,SesionInstitucional s,CancellationToken ct)
+    private static async Task<IResult> ProponerAnual(PropuestaAnual anual, SesionInstitucional s, CancellationToken ct)
+    {
+        if (anual.Trimestres is not { Length: 4 } trimestres ||
+            trimestres[0].Periodo.Year is 1 or 9999 || trimestres[0].Periodo.Month != 1 || trimestres[0].Periodo.Day != 1 ||
+            !trimestres.Select((p, i) => p.Periodo == trimestres[0].Periodo.AddMonths(i * 3)).All(ok => ok)) return Invalid();
+        await using var tx = await s.Conexion.BeginTransactionAsync(ct);
+        foreach (var trimestre in trimestres)
+        {
+            var resultado = await Proponer(trimestre, s, ct, tx);
+            if (resultado is not IStatusCodeHttpResult { StatusCode: 201 }) return resultado;
+        }
+        await tx.CommitAsync(ct);
+        return Results.Created("/api/v1/calendario", new { anio = trimestres[0].Periodo.Year, cantidad = 4 });
+    }
+
+    private static async Task<IResult> Proponer(Propuesta p,SesionInstitucional s,CancellationToken ct, NpgsqlTransaction? tx = null)
     {
         if(s.Activa!.Rol!="AdministradorInstitucional")return Results.Forbid();
         if (!Instante(p.LimiteEntrega, out var entrega) || !Instante(p.InicioSolicitudes, out var inicio) || !Instante(p.LimiteSolicitudes, out var limite)) return Invalid();
@@ -51,6 +68,7 @@ internal static class CalendarioEndpoints
             AND (@inicio AT TIME ZONE z.name)::date BETWEEN @periodo AND @fin
             AND (@limite AT TIME ZONE z.name)::date BETWEEN @periodo AND @fin AND @inicio<=@limite RETURNING id
             """);
+        if (tx is not null) cmd.Transaction = tx;
         cmd.Parameters.AddWithValue("id",Guid.NewGuid());cmd.Parameters.AddWithValue("periodo",p.Periodo);cmd.Parameters.AddWithValue("zona",p.Zona);cmd.Parameters.AddWithValue("feriados",feriados.Order().ToArray());cmd.Parameters.AddWithValue("apertura",apertura);cmd.Parameters.AddWithValue("cierre",fin.AddDays(-9));cmd.Parameters.AddWithValue("fin",fin);cmd.Parameters.AddWithValue("entrega",entrega.UtcDateTime);cmd.Parameters.AddWithValue("inicio",inicio.UtcDateTime);cmd.Parameters.AddWithValue("limite",limite.UtcDateTime);
         return await cmd.ExecuteScalarAsync(ct) is Guid id ? Results.Created("/api/v1/calendario",new {id,apertura,inicioCierre=fin.AddDays(-9)}) : Invalid();
     }

@@ -80,3 +80,18 @@ it('consulta el estado tras una desconexión y nunca reenvía automáticamente',
   expect(c.windows()).toHaveLength(1);
   http.verify();
 });
+
+it('vuelve al intervalo sin enviar y lo descarta solo a petición de la persona', () => {
+  const {f, c, http} = preparar();
+  c.tipo = 'pei'; c.inicio = 2501; c.fin = 2503;
+  f.destroy();
+  const vuelta = TestBed.createComponent(VentanasFormulacionPage);
+  http.expectOne({url, method:'GET'}).flush([]);
+  expect(vuelta.componentInstance.fin).toBe(2503);
+  vuelta.componentInstance.descartar();
+  vuelta.destroy();
+  const limpio = TestBed.createComponent(VentanasFormulacionPage);
+  http.expectOne({url, method:'GET'}).flush([]);
+  expect(limpio.componentInstance.tipo).toBe('poa');
+  http.verify();
+});

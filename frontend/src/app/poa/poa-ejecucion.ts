@@ -1,3 +1,4 @@
+import { recordar } from '../auth/memoria-vista';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
@@ -229,7 +230,31 @@ export class PoaEjecucion {
       const enlace=document.createElement('a');enlace.href=URL.createObjectURL(blob);enlace.download='evidencia-'+id+'.bin';enlace.click();setTimeout(()=>URL.revokeObjectURL(enlace.href),1000);
     },error:()=>this.error.set('No se pudo descargar el archivo de evidencia.')});
   }
-  constructor(){this.load();
+  constructor(){
+    recordar('ejecucion-' + this.poaId, () => ({
+      fPeriodo: this.fPeriodo(),
+      fArea: this.fArea(),
+      fResponsable: this.fResponsable(),
+      fProducto: this.fProducto(),
+      fNivel: this.fNivel(),
+      grupo: this.grupo(),
+      fActividad: this.fActividad(),
+      fMes: this.fMes(),
+      fEvidencia: this.fEvidencia(),
+      fSemaforo: this.fSemaforo()
+    }), previo => {
+      this.fPeriodo.set(previo.fPeriodo);
+      this.fArea.set(previo.fArea);
+      this.fResponsable.set(previo.fResponsable);
+      this.fProducto.set(previo.fProducto);
+      this.fNivel.set(previo.fNivel);
+      this.grupo.set(previo.grupo);
+      this.fActividad.set(previo.fActividad);
+      this.fMes.set(previo.fMes);
+      this.fEvidencia.set(previo.fEvidencia);
+      this.fSemaforo.set(previo.fSemaforo);
+    });
+    this.load();
     this.http.get<{actividades:{id:string;nombre:string}[]}>(this.planUrl+'/programacion').subscribe({next:p=>this.actividades.set((p?.actividades??[]).map(a=>({id:a.id,nombre:a.nombre}))),error:()=>this.actividades.set([])});this.http.get<Anual|null>(this.url+'/cierre-anual').subscribe({next:a=>this.anual.set(a),error:()=>this.error.set('No se pudo consultar el cierre anual.')});}
   consolidar(){if(this.busy())return;this.busy.set(true);this.http.post<Anual>(this.url+'/cierre-anual',{}).subscribe({next:a=>{this.anual.set(a);this.busy.set(false);this.message.set('Cierre anual consolidado.');},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo consolidar el año.');}});}
   declare(event:Event){event.preventDefault();const form=event.target as HTMLFormElement;const data=new FormData(form);this.busy.set(true);this.http.post(this.url+'/avances',{actividadId:data.get('actividadId'),periodo:data.get('periodo'),valor:Number(data.get('valor')),resultado:data.get('resultado'),desviacion:data.get('desviacion')||null,consecuencia:data.get('consecuencia')||null,accionCorrectiva:data.get('accionCorrectiva')||null}).subscribe({next:()=>{this.busy.set(false);form.reset();this.message.set('Avance registrado.');this.load();},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo registrar el avance.');}});}

@@ -1,3 +1,4 @@
+import { MemoriaVista } from './auth/memoria-vista';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -72,6 +73,9 @@ interface Ventana {
         <button class="button button-primary" type="submit" [disabled]="saving() || loading() || consultaFallida()">
           Proponer ventana
         </button>
+        @if (modificado() && !saving()) {
+          <button class="text-button descartar" type="button" (click)="descartar()">Descartar cambios</button>
+        }
         @if (validacion()) {
           <p role="alert" class="validacion" id="error-periodo">{{ validacion() }}</p>
         }
@@ -149,7 +153,24 @@ export class VentanasFormulacionPage {
     );
   }
 
+  private readonly memoria = inject(MemoriaVista).abrir<{
+    tipo: Ventana['tipo']; inicio: number; fin: number;
+  }>('propuesta-ventana');
+  private readonly original = this.periodo();
+
+  private periodo() {
+    return {tipo: this.tipo, inicio: this.inicio, fin: this.fin};
+  }
+
   constructor() {
+    if (this.puedeProponer) {
+      const anterior = this.memoria.leer();
+      if (anterior) Object.assign(this, anterior);
+      this.destroy.onDestroy(() => {
+        if (!this.saving() && this.puedeProponer && this.modificado()) this.memoria.guardar(this.periodo());
+        else this.memoria.eliminar();
+      });
+    }
     this.load();
   }
   load() {
@@ -166,6 +187,18 @@ export class VentanasFormulacionPage {
       },
     });
   }
+  modificado() {
+    return this.tipo !== this.original.tipo || this.inicio !== this.original.inicio || this.fin !== this.original.fin;
+  }
+
+  descartar() {
+    Object.assign(this, this.original);
+    this.memoria.eliminar();
+    this.validacion.set('');
+    this.error.set('');
+    this.notice.set('');
+  }
+
   proponer() {
     if (!this.puedeProponer || this.saving() || this.loading() || this.consultaFallida()) return;
     this.notice.set('');
@@ -179,12 +212,13 @@ export class VentanasFormulacionPage {
       this.validacion.set('El año final debe ser igual o posterior al inicial.');
       return;
     }
+    const enviado = this.periodo();
     this.send('Enviando propuesta…', 'Propuesta registrada. Pendiente de autorización.', () =>
       this.http.post<Ventana>('/api/v1/ventanas-formulacion', {
         tipo: this.tipo,
         anioInicio: this.inicio,
         anioFin: this.fin,
-      }),
+      }), enviado,
     );
   }
   comentar(w: Ventana) {
@@ -198,7 +232,7 @@ export class VentanasFormulacionPage {
     if (this.session.active()?.rol !== 'DirectorPlanificacion') return;
     this.send('Autorizando ventana…', 'Ventana autorizada.', () => this.http.post<Ventana>(`/api/v1/ventanas-formulacion/${w.id}/autorizar`, {}));
   }
-  private send(progreso: string, mensaje: string, request: () => Observable<Ventana>) {
+  private send(progreso: string, mensaje: string, request: () => Observable<Ventana>, enviado?: typeof this.original) {
     if (this.loading() || this.saving() || this.consultaFallida()) return;
     this.progreso = progreso;
     this.error.set('');
@@ -215,6 +249,10 @@ export class VentanasFormulacionPage {
             ? rows.map((x) => (x.id === row.id ? row : x))
             : [row, ...rows],
         );
+        if (enviado) {
+          Object.assign(this.original, enviado);
+          this.memoria.eliminar();
+        }
         this.notice.set(mensaje);
         this.saving.set(false);
       },

@@ -1,3 +1,4 @@
+import { recordar } from '../auth/memoria-vista';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso, BandejaService, esPendiente } from './bandeja';
@@ -128,6 +129,15 @@ export class Avisos {
   readonly bandeja = inject(BandejaService);
   readonly texto = signal('');
   readonly tipo = signal('');
+  constructor() {
+    recordar('avisos', () => ({
+      texto: this.texto(),
+      tipo: this.tipo()
+    }), previo => {
+      this.texto.set(previo.texto);
+      this.tipo.set(previo.tipo);
+    });
+  }
   readonly tipos = computed(() =>
     [...new Set((this.bandeja.avisos() ?? []).map((a) => a.accion))].sort((a, b) =>
       a.localeCompare(b, 'es'),

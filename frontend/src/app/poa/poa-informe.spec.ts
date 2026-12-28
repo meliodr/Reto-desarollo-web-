@@ -167,3 +167,20 @@ it('plegar los criterios mantiene la selección y no vuelve a consultar', () => 
   expect(component.estado).toBe('pendiente');
   http.verify();
 });
+
+it('al volver vuelve a consultar las opciones del rol antes de aplicar el producto', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url.endsWith('/informe')).flush(informe([fila({})]));
+  component.expandido = true;
+  component.producto = 'producto';
+  component.version = '2';
+  component.trimestre = '1';
+  fixture.destroy();
+  const vuelta = TestBed.createComponent(PoaInforme);
+  vuelta.detectChanges();
+  http.expectOne(r => r.params.get('version') === '2' && !r.params.has('productoId')).flush(informe([fila({})]));
+  http.expectOne(r => r.params.get('productoId') === 'producto' && r.params.get('trimestre') === '1').flush(informe([fila({})]));
+  expect(vuelta.componentInstance.expandido).toBe(true);
+  expect(vuelta.componentInstance.filas()).toHaveLength(1);
+  http.verify();
+});

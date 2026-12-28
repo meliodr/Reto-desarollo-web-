@@ -41,3 +41,4 @@ li > .button { width: auto; margin-left: auto; }
   form, .propuesta { grid-template-columns: minmax(0, 1fr); }
   li > .button { width: 100%; }
 }
+.descartar { grid-column: 1 / -1; justify-self: start; min-height: 44px; }

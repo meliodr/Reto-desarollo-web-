@@ -100,6 +100,7 @@ export class Operaciones {
 export const operacionesInterceptor: HttpInterceptorFn = (req, next) => {
   // Ventanas reconcilia inmediatamente con su propia lista, sin recargar la página.
   if (!req.url.startsWith('/api/v1/') || req.url.startsWith('/api/v1/ventanas-formulacion') ||
+      req.url.endsWith('/continuidades/saldo-continuidad') ||
       req.url.includes('/previsualiz') || req.url.includes('/validar-excel')) return next(req);
   return inject(Operaciones).observar(req, () => next(req));
 };

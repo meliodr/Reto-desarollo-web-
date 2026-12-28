@@ -62,3 +62,14 @@ it('una sesión nueva no hereda envíos inciertos', () => {
   expect(operaciones.pendientes()).toEqual([]);
   control.verify();
 });
+
+it('la vista previa del saldo se puede volver a consultar tras un corte de red', () => {
+  const {http, operaciones, control} = iniciar();
+  const saldo = '/api/v1/poas/uno/continuidades/saldo-continuidad';
+  http.post(saldo, {productoId:'p'}).subscribe({error: vi.fn()});
+  control.expectOne(saldo).error(new ProgressEvent('error'));
+  expect(operaciones.pendientes()).toEqual([]);
+  http.post(saldo, {productoId:'p'}).subscribe();
+  control.expectOne(saldo).flush({saldoPorActividad: []});
+  control.verify();
+});

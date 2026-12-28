@@ -289,6 +289,11 @@ def main():
             active = next(m for m in session["instituciones"] if m["id"] == A)
             assert active["modulos"] == {"pei": args.modulo == "pei", "poa": args.modulo == "poa"}
             (programar if args.modulo == "poa" else medir)(page, args.capturas)
+        if args.modulo == 'poa' and os.environ.get('SISPLAN_CI_DESECHABLE') == '1':
+            from practica_ui import preparar
+            with etapa_chromium('preparar y reutilizar un borrador separado de los cierres'):
+                preparar(page)
+                preparar(page)
         if args.modulo == 'pei':
             with etapa_chromium('abrir desde la bandeja de Dirección la medición enviada por el analista'):
                 director = browser.new_page(viewport={'width':390,'height':844})

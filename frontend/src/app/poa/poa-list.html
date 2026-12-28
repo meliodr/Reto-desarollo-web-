@@ -151,6 +151,7 @@
           }
           <th scope="col" role="columnheader">Presupuesto</th>
           @if(session.canFormulatePoa()){<th scope="col" role="columnheader">Continuidad</th>}
+          @if(['ResponsableArea','DirectorArea','DirectorPlanificacion','MaximaAutoridad'].includes(session.active()?.rol ?? '')){<th scope="col" role="columnheader">Incorporaciones</th>}
         </tr>
       </thead>
       <tbody role="rowgroup">
@@ -212,6 +213,7 @@
               Por definir
             </td>
             @if(session.canFormulatePoa()){<td role="cell" class="poa-continuidad"><a [routerLink]="['/poas', poa.id, 'continuidad']">Continuidad entre años</a></td>}
+            @if(['ResponsableArea','DirectorArea','DirectorPlanificacion','MaximaAutoridad'].includes(session.active()?.rol ?? '')){<td role="cell"><a [routerLink]="['/poas', poa.id, 'incorporaciones']">Consultar incorporaciones</a></td>}
           </tr>
         }
       </tbody>

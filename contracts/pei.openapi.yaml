@@ -2545,6 +2545,81 @@ paths:
           description: La ventana, el estado o la versión impiden la operación
         '422':
           description: Datos inválidos o incompletos
+  /poas/{id}/incorporaciones:
+    get:
+      summary: Listar expedientes de incorporación del POA
+      operationId: listarIncorporacionesPoa
+      security: [{ AccesoInstitucional: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Expedientes dentro del ámbito RLS de la institución
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ExpedienteIncorporacion' }
+        '401': { description: Sesión requerida }
+        '403': { description: Rol o módulo POA no autorizado }
+        '404': { description: POA no disponible en el ámbito }
+    post:
+      summary: Formular un producto nuevo y crear el borrador de incorporación
+      operationId: crearIncorporacionPoa
+      security: [{ AccesoInstitucional: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaIncorporacion' }
+      responses:
+        '201': { description: Borrador creado; todavía no cambia la composición oficial }
+        '403': { description: Se requiere Responsable de Área o rol de Planificación autorizado }
+        '404': { description: POA fuera del ámbito }
+        '409': { description: POA no publicado o existe una incorporación activa del producto }
+        '422': { description: Ficha incompleta o inválida }
+  /poas/{id}/incorporaciones/{expediente}/decision:
+    post:
+      summary: Presentar, observar, corregir, autorizar, elevar, aprobar o publicar
+      operationId: decidirIncorporacionPoa
+      security: [{ AccesoInstitucional: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: expediente
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accion]
+              properties:
+                accion:
+                  type: string
+                  enum: [presentar, observar, remitir_correccion, autorizar_correccion, corregir, autorizar, elevar, aprobar, rechazar, publicar]
+                motivo: { type: [string, 'null'], maxLength: 1000 }
+                campo: { type: [string, 'null'], enum: [descripcion, nombre, actividad, medioVerificacion, null] }
+                valor: { type: [string, 'null'], maxLength: 2000 }
+      responses:
+        '200': { description: Estado actualizado; publicar responde con versionProducto y los campos versionPoa y numeroPoa }
+        '403': { description: Rol o dependencia o etapa sin autorización para decidir }
+        '404': { description: Expediente fuera del ámbito }
+        '409': { description: 'Ventana, versión o estado incompatible' }
+        '422': { description: 'Motivo, campo o valor no válido' }
   /poas/{id}/continuidades:
     parameters:
       - {$ref: '#/components/parameters/InstitucionActiva'}
@@ -2829,6 +2904,37 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    NuevaIncorporacion:
+      type: object
+      required: [nombre, descripcion, actividad, unidad, medioVerificacion, justificacion, meta, meses]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 250 }
+        descripcion: { type: string, minLength: 1, maxLength: 2000 }
+        actividad: { type: string, minLength: 1, maxLength: 250 }
+        unidad: { type: string, maxLength: 100 }
+        medioVerificacion: { type: string, minLength: 1, maxLength: 500 }
+        justificacion: { type: string, minLength: 1, maxLength: 1000 }
+        meta: { type: string, pattern: '^[0-9]{1,12}(\.[0-9]{1,4})?$' }
+        meses:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items: { type: [string, 'null'] }
+        ejeId: { type: [string, 'null'], format: uuid }
+    ExpedienteIncorporacion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        productoId: { type: string, format: uuid }
+        producto: { type: string }
+        justificacion: { type: string }
+        estado: { type: string }
+        propia: { type: boolean }
+        presentadaEn: { type: [string, 'null'], format: date-time }
+        correcciones: { type: array, items: { type: object } }
+        decisiones: { type: array, items: { type: object } }
+        versionProducto: { type: [string, 'null'], format: uuid }
+        versionPoa: { type: [string, 'null'], format: uuid }
     ResponsablePoa:
       type: object
       required: [emisor, sujeto]

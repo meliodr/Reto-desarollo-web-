@@ -352,6 +352,8 @@ def main():
             comprobar_ejecucion(api)
         test_poa(api, args.base, tokens)
         if os.environ.get('SISPLAN_CI_DESECHABLE')=='1':
+            from incorporacion_srs import comprobar as comprobar_incorporacion
+            comprobar_incorporacion(api)
             from participacion_srs import comprobar as comprobar_participacion
             comprobar_participacion(api, args.base, tokens["04"])
         if os.environ.get('SISPLAN_MATRIZ_POA'):

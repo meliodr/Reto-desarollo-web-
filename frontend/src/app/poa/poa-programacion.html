@@ -287,7 +287,19 @@
     <header class="form-section-heading"><h2 id="aprobacion">Revisión y publicación</h2></header>
     <div class="form-section-body detail-stack">
       @if (detail.composiciones.length) {
-        <div class="table-scroll" role="region" aria-label="Decisiones por área" tabindex="0">
+        <ul class="composiciones-movil" aria-label="Decisiones por área">
+          @for (entry of detail.composiciones; track entry.composicionId + entry.versionId + entry.poaVersion) {
+            <li>
+              <strong>{{ entry.producto }}</strong>
+              <div>{{ entry.area }} · Versión técnica {{ entry.numero }} aprobada</div>
+              <div>{{ composicionLabels[entry.estado] }}
+                @if (entry.poaVersion) { · POA oficial v{{ entry.poaVersion }} }
+              </div>
+              @if (entry.motivo) { <p>{{ entry.motivo }}</p> }
+            </li>
+          }
+        </ul>
+        <div class="table-scroll composiciones-tabla" role="region" aria-label="Decisiones por área" tabindex="0">
           <table>
             <thead><tr><th>Área</th><th>Producto</th><th>Versión</th><th>Revisión técnica</th><th>Decisión de la composición</th></tr></thead>
             <tbody>

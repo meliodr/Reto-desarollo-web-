@@ -53,6 +53,18 @@ def ejecutar(api):
     paso('03', 'consolidar', 409)
     paso('09', 'aprobar_area', dependenciaId=AREA_2)
     paso('03', 'consolidar')
+    # Retirar un área consolidada no invalida la autorización de su vecina.
+    def seleccion(area):
+        return next(c for c in api('04', programacion, 200)[0]['composiciones']
+                    if c['dependenciaId']==area and c['estado']=='aprobada')
+    otra_area = seleccion(AREA_2)
+    paso('05', 'retirar', composicionId=seleccion(AREA_1)['composicionId'])
+    assert seleccion(AREA_2)==otra_area
+    paso('08', 'aprobar', 409)
+    paso('05', 'enviar', dependenciaId=AREA_1, versiones=[versiones[AREA_1]])
+    paso('06', 'aprobar_area', dependenciaId=AREA_1)
+    paso('03', 'consolidar')
+    assert seleccion(AREA_2)==otra_area
     paso('08', 'aprobar')
     paso('03', 'publicar')
     oficial = api('04', programacion, 200)[0]

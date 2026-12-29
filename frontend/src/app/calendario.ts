@@ -82,17 +82,26 @@ export class Calendario {
   descartar(){this.zona='';this.limpiarAjuste();this.limpiarAnual();this.borrador.limpiar();}
   private limpiarAjuste(){this.periodo=this.feriados=this.entrega=this.inicio=this.limite='';}
   private limpiarAnual(){this.anio=new Date().getFullYear();this.trimestres=this.crearTrimestres();}
-  /** La zona es común a los dos formularios. Solo deja de estar pendiente si el otro está vacío. */
-  private enviado(anual:boolean){
-    if(anual)this.limpiarAnual();else this.limpiarAjuste();
-    const queda=anual?Object.values(this.ajuste()).some(Boolean):this.trimestres.some(t=>t.feriados||t.limiteEntrega||t.inicioSolicitudes||t.limiteSolicitudes);
-    if(!queda)this.borrador.limpiar();
+  /** Solo se limpia la versión enviada. La zona horaria se comparte entre los dos formularios. */
+  private alConfirmar(anual: boolean) {
+    const version = () => JSON.stringify([this.zona, anual ? [this.anio, this.trimestres] : this.ajuste()]);
+    const enviada = version();
+    return () => {
+      if (version() !== enviada) return;
+      if (anual) this.limpiarAnual();
+      else this.limpiarAjuste();
+      const queda = anual
+        ? Object.values(this.ajuste()).some(Boolean)
+        : this.anio !== new Date().getFullYear() ||
+          this.trimestres.some(t => t.feriados || t.limiteEntrega || t.inicioSolicitudes || t.limiteSolicitudes);
+      if (!queda) this.borrador.limpiar();
+    };
   }
   reintentar(){this.revision.update(v=>v+1);}
   constructor(){effect(cleanup=>{const active=this.session.active();this.revision();this.filas.set(null);this.consultaFallida.set(false);if(!active)return;this.borrador.recuperar();const sub=this.http.get<Trimestre[]>('/api/v1/calendario').subscribe({next:rows=>this.filas.set(rows),error:()=>this.consultaFallida.set(true)});cleanup(()=>sub.unsubscribe());});}
   local(value:string,zone:string){return new Intl.DateTimeFormat('es-DO',{timeZone:zone,dateStyle:'medium',timeStyle:'long'}).format(new Date(value));}
-  proponer(){const fechas=[this.entrega,this.inicio,this.limite];if(fechas.some(v=>!/(?:Z|[+-]\d\d:\d\d)$/.test(v))){this.error.set('Incluye el desplazamiento horario en los tres límites.');return;}this.enviar('',{periodo:this.periodo,zona:this.zona,feriados:this.feriados.split(',').map(v=>v.trim()).filter(Boolean),limiteEntrega:this.entrega,inicioSolicitudes:this.inicio,limiteSolicitudes:this.limite},'Ajuste propuesto. Queda pendiente de aprobación del Superadministrador.',()=>this.enviado(false));}
-  proponerAnual(){const propuestas=this.trimestres.map(q=>({periodo:q.periodo,zona:this.zona,feriados:q.feriados.split(',').map(v=>v.trim()).filter(Boolean),limiteEntrega:q.limiteEntrega,inicioSolicitudes:q.inicioSolicitudes,limiteSolicitudes:q.limiteSolicitudes}));if(propuestas.some(p=>[p.limiteEntrega,p.inicioSolicitudes,p.limiteSolicitudes].some(v=>!/(?:Z|[+-]\d\d:\d\d)$/.test(v)))){this.error.set('Incluye el desplazamiento horario en los tres límites de cada trimestre.');return;}this.enviar('/anual',{trimestres:propuestas},'Los cuatro trimestres quedaron propuestos, pendientes de aprobación del Superadministrador.',()=>this.enviado(true));}
+  proponer(){const fechas=[this.entrega,this.inicio,this.limite];if(fechas.some(v=>!/(?:Z|[+-]\d\d:\d\d)$/.test(v))){this.error.set('Incluye el desplazamiento horario en los tres límites.');return;}this.enviar('',{periodo:this.periodo,zona:this.zona,feriados:this.feriados.split(',').map(v=>v.trim()).filter(Boolean),limiteEntrega:this.entrega,inicioSolicitudes:this.inicio,limiteSolicitudes:this.limite},'Ajuste propuesto. Queda pendiente de aprobación del Superadministrador.',this.alConfirmar(false));}
+  proponerAnual(){const propuestas=this.trimestres.map(q=>({periodo:q.periodo,zona:this.zona,feriados:q.feriados.split(',').map(v=>v.trim()).filter(Boolean),limiteEntrega:q.limiteEntrega,inicioSolicitudes:q.inicioSolicitudes,limiteSolicitudes:q.limiteSolicitudes}));if(propuestas.some(p=>[p.limiteEntrega,p.inicioSolicitudes,p.limiteSolicitudes].some(v=>!/(?:Z|[+-]\d\d:\d\d)$/.test(v)))){this.error.set('Incluye el desplazamiento horario en los tres límites de cada trimestre.');return;}this.enviar('/anual',{trimestres:propuestas},'Los cuatro trimestres quedaron propuestos, pendientes de aprobación del Superadministrador.',this.alConfirmar(true));}
   aprobar(id:string){this.enviar('/'+id+'/aprobacion',{},'Trimestre aprobado.');}
   private enviar(path:string,body:object,mensaje:string,hecho?:()=>void){if(this.ocupado())return;this.ocupado.set(true);this.error.set('');this.mensaje.set('');this.http.post('/api/v1/calendario'+path,body).subscribe({next:()=>{hecho?.();this.ocupado.set(false);this.mensaje.set(mensaje);this.revision.update(v=>v+1);},error:(e:HttpErrorResponse)=>{this.ocupado.set(false);this.error.set(e.error?.title ?? 'No se confirmó el cambio. Consulta el calendario antes de reintentar.');}});}
 }

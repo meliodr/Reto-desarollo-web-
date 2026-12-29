@@ -27,6 +27,7 @@ export class PoaIncorporaciones {
   readonly url = `/api/v1/poas/${encodeURIComponent(this.id)}/incorporaciones`;
   readonly rows = signal<Expediente[]>([]);
   readonly loading = signal(true);
+  readonly consultaFallida = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -82,7 +83,7 @@ export class PoaIncorporaciones {
       .pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r=>this.axes.set(r.ejes.filter(e=>e.activo)),error:()=>this.axes.set([])});
   }
   load() {
-    this.loading.set(true); this.error.set('');
+    this.loading.set(true); this.consultaFallida.set(false); this.error.set('');
     this.http.get<Expediente[]>(this.url).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:rows=>{
         this.rows.set(rows);
@@ -95,7 +96,7 @@ export class PoaIncorporaciones {
         }
         if (!this.borradorDecisiones.hayCambios()) this.borradorDecisiones.limpiar();
       },
-      error:e=>{this.error.set(this.message(e));this.loading.set(false);},
+      error:e=>{this.consultaFallida.set(true);this.error.set(this.message(e));this.loading.set(false);},
     });
   }
   crear() {

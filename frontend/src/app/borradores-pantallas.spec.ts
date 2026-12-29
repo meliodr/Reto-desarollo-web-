@@ -79,6 +79,46 @@ it('calendario: corregir el año mantiene lo escrito y solo un envío confirmado
   expect(hay()).toBe(false);
 });
 
+it('calendario: una confirmación tardía no borra el texto escrito después del envío', () => {
+  const { http, abrir, hay } = preparar('AdministradorInstitucional');
+  const datos = { '/api/v1/calendario': [], '/api/v1/calendario/eventos': [] };
+  const f = abrir(Calendario, datos), c = f.componentInstance;
+  c.periodo = '2027-01-01';
+  c.zona = 'America/Santo_Domingo';
+  c.entrega = c.inicio = c.limite = '2027-03-21T16:00:00-04:00';
+  c.proponer();
+  const envio = http.expectOne({ url: '/api/v1/calendario', method: 'POST' });
+  c.feriados = '2027-01-21';
+  envio.flush({});
+  expect(c.feriados).toBe('2027-01-21');
+  expect(hay()).toBe(true);
+  f.destroy();
+  expect(abrir(Calendario, datos).componentInstance.feriados).toBe('2027-01-21');
+});
+
+it('calendario: mantiene el año pendiente y las ediciones posteriores al envío anual', () => {
+  const { http, abrir, hay } = preparar('AdministradorInstitucional');
+  const datos = { '/api/v1/calendario': [], '/api/v1/calendario/eventos': [] };
+  const f = abrir(Calendario, datos), c = f.componentInstance;
+  c.anio = new Date().getFullYear() + 1;
+  c.prepararTrimestres();
+  c.periodo = '2027-01-01';
+  c.zona = 'America/Santo_Domingo';
+  c.entrega = c.inicio = c.limite = '2027-03-21T16:00:00-04:00';
+  c.proponer();
+  http.expectOne({ url: '/api/v1/calendario', method: 'POST' }).flush({});
+  expect(hay()).toBe(true);
+  for (const t of c.trimestres) {
+    t.limiteEntrega = t.inicioSolicitudes = t.limiteSolicitudes = t.periodo + 'T16:00:00-04:00';
+  }
+  c.proponerAnual();
+  const envio = http.expectOne({ url: '/api/v1/calendario/anual', method: 'POST' });
+  c.trimestres[0].feriados = c.anio + '-01-21';
+  envio.flush({});
+  expect(c.trimestres[0].feriados).toBe(c.anio + '-01-21');
+  expect(hay()).toBe(true);
+});
+
 it('calendario: un fallo de consulta permite reintentar', () => {
   const { http, abrir, responder } = preparar('Auditor');
   const f = abrir(Calendario, {});
@@ -183,6 +223,28 @@ it('ventanas e incorporaciones: las decisiones se conservan sin preguntar al sal
   expect(abrir(PoaIncorporaciones, { ...datos, [inc]: [{ ...fila, estado: 'rechazada' }] }).componentInstance.ediciones.size).toBe(0);
   expect(confirmar).not.toHaveBeenCalled();
   confirmar.mockRestore();
+});
+
+it('incorporaciones: espera la consulta antes de abrir una propuesta y permite reintentar sin perder la copia', () => {
+  const { abrir, http } = preparar('ResponsableArea');
+  const url = '/api/v1/poas/plan/incorporaciones';
+  const ejes = { '/api/v1/poas/plan/alineacion': { ejes: [] } };
+  const primera = abrir(PoaIncorporaciones, { ...ejes, [url]: [] });
+  boton(primera, 'Formular producto').click();
+  primera.componentInstance.nombre = 'Plan de visitas';
+  primera.destroy();
+
+  const vuelta = abrir(PoaIncorporaciones, ejes);
+  expect(boton(vuelta, 'Formular producto')).toBeUndefined();
+  http.expectOne(url).flush({}, { status: 503, statusText: 'No disponible' });
+  vuelta.detectChanges();
+  expect(boton(vuelta, 'Formular producto')).toBeUndefined();
+  boton(vuelta, 'Reintentar').click();
+  http.expectOne(url).flush([]);
+  vuelta.detectChanges();
+  expect(vuelta.componentInstance.formOpen()).toBe(true);
+  expect(vuelta.componentInstance.nombre).toBe('Plan de visitas');
+  http.verify();
 });
 
 it('programación: volver a montar los formularios secundarios no borra lo escrito', () => {

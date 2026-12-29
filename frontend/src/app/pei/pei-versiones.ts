@@ -132,6 +132,14 @@ export class PeiHistorial {
   selector: 'app-pei-versiones',
   imports: [DatePipe, RouterLink, PeiHistorial],
   templateUrl: './pei-versiones.html',
+  styles: `
+    .version-difference { margin-block: .65rem; padding: .65rem; border-inline-start: .25rem solid currentColor; background: color-mix(in srgb, currentColor 5%, transparent); }
+    .comparison-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin-block: .5rem 0; }
+    .comparison-values > div { min-width: 0; padding: .5rem; border: 1px solid currentColor; overflow-wrap: anywhere; }
+    .comparison-values dt { font-weight: 700; }
+    .comparison-values dd { margin: .25rem 0 0; white-space: pre-wrap; }
+    .comparison-values .after { border-inline-start-width: .25rem; }
+  `,
 })
 export class PeiVersiones {
   private readonly api = inject(PeiWorkflowApi);
@@ -201,6 +209,10 @@ export class PeiVersiones {
 
   changeOf(version: PeiVersion) {
     return this.changes().find((change) => change.versionPropuesta.id === version.versionId) ?? null;
+  }
+
+  changeValue(value: unknown) {
+    return value == null ? 'Sin contenido' : typeof value === 'string' ? value : JSON.stringify(value);
   }
 
   revisionReady() {

@@ -102,20 +102,22 @@ export class PeiForm implements OnInit {
   private draftKey() {
     const scope = this.session.draftScope();
     return scope && this.session.canPlan()
-      ? 'sisplan.borrador.pei.' + JSON.stringify([...scope, this.id])
+      ? 'sisplan.borrador.pei.' + JSON.stringify([...scope, this.session.active()?.rol, this.session.active()?.dependenciaId, this.id])
       : null;
   }
   private remember(uncertain = this.requestUncertain()) {
-    if (!this.localKey || this.localKey !== this.draftKey() || this.isReadOnly()) return;
+    if (!this.localKey || this.localKey !== this.draftKey() || this.isReadOnly()) return false;
     try {
       sessionStorage.setItem(
         this.localKey,
         JSON.stringify({ fields: this.form.getRawValue(), etag: this.etag(), uncertain }),
       );
+      return true;
     } catch {
       this.recoveryNotice.set(
         'No hay almacenamiento disponible en esta pestaña. No la cierres sin guardar.',
       );
+      return false;
     }
   }
   private forget() {
@@ -519,9 +521,11 @@ export class PeiForm implements OnInit {
   }
   canLeave() {
     if (!this.navigationBlocked()) return true;
-    if (!window.confirm('Tienes cambios sin guardar. ¿Quieres salir y descartarlos?')) return false;
-    this.forget();
-    return true;
+    if (this.saving()) return false;
+    const conservado = this.form.dirty && this.remember();
+    return window.confirm(conservado
+      ? 'La ficha se conserva en esta pestaña mientras sigas en la misma sesión e institución. Se perderán otros cambios sin guardar. ¿Salir?'
+      : 'Hay cambios sin guardar que se pueden perder al salir. ¿Continuar?');
   }
   @HostListener('window:beforeunload', ['$event']) beforeUnload(event: BeforeUnloadEvent) {
     if (this.navigationBlocked()) {

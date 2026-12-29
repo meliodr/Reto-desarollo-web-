@@ -9,6 +9,7 @@ internal static class GestionInstitucional
 {
     private sealed record Configuracion(Guid Id, long? Revision, bool? Activa, bool? Pei, bool? Poa,
         DateOnly? Desde, DateOnly? Hasta, bool? Suspendida, string? Zona, string? Motivo);
+    private sealed record Generica(string? Nombre, string? Administrador, string[]? Areas);
     private sealed record Propuesta(string? Tipo, string? Codigo, string? Nombre, string? Valor,
         bool? Activo, long? Revision, string? Motivo);
     private sealed record Respuesta(string? Comentario, bool? Aprobar);
@@ -17,6 +18,7 @@ internal static class GestionInstitucional
     {
         var instituciones = api.MapGroup("/administracion/instituciones").RequireAuthorization("AprobarAccesos");
         instituciones.MapGet("", LeerInstitucion);
+        instituciones.MapPost("/generica", CrearGenerica);
         instituciones.MapPost("", (Configuracion input, SesionInstitucional s, CancellationToken ct) =>
             GuardarConfiguracion(input, s, true, ct));
         instituciones.MapPut("", (Configuracion input, SesionInstitucional s, CancellationToken ct) =>
@@ -47,11 +49,38 @@ internal static class GestionInstitucional
                 'activa',i.activa,'pei',i.pei_habilitado,'poa',i.poa_habilitado,'zona',i.zona,
                 'desde',i.suscripcion_desde,'hasta',i.suscripcion_hasta,'suspendida',i.suscripcion_suspendida,
                 'vigente',sisplan.institucion_vigente(i),'motivo',i.motivo),
+                'administradores',(SELECT coalesce(jsonb_agg(jsonb_build_object('sujeto',m.sujeto,
+                    'nombre',coalesce(l.nombre,m.sujeto)) ORDER BY l.nombre,m.sujeto),'[]')
+                    FROM sisplan.membresia m LEFT JOIN sisplan.directorio_laboral l USING(institucion_id,emisor,sujeto)
+                    LEFT JOIN sisplan.dependencia d ON d.institucion_id=l.institucion_id AND d.id=l.dependencia_id
+                    WHERE m.institucion_id=i.id AND m.emisor=current_setting('sisplan.emisor')
+                      AND m.rol='AdministradorInstitucional' AND m.activa AND NOT m.solo_lectura AND coalesce(l.activo AND d.activa, NOT m.desde_directorio)),
                 'disponibles',(SELECT coalesce(jsonb_agg(to_jsonb(f) ORDER BY f.nombre,f.id),'[]')
                     FROM sisplan.instituciones_disponibles() f))::text
             FROM sisplan.institucion i WHERE i.id=sisplan.institucion_actual()
             """);
         return Results.Content((string)(await cmd.ExecuteScalarAsync(ct))!, "application/json");
+    }
+
+    private static async Task<IResult> CrearGenerica(Generica c, SesionInstitucional s, CancellationToken ct)
+    {
+        if (!Valido(c.Nombre, 250) || !Valido(c.Administrador, 500) || c.Areas is not { Length: >= 1 and <= 30 }
+            || c.Areas.Any(a => !Valido(a, 150)))
+            return Invalid("Indica el nombre, una cuenta administradora activa y entre 1 y 30 áreas.");
+        using var cmd = s.CreateCommand("SELECT sisplan.crear_institucion_generica(@nombre,@admin,@areas)");
+        cmd.Parameters.AddWithValue("nombre", c.Nombre!.Trim());
+        cmd.Parameters.AddWithValue("admin", c.Administrador!);
+        cmd.Parameters.AddWithValue("areas", c.Areas.Select(a => a.Trim()).ToArray());
+        try
+        {
+            if (await cmd.ExecuteScalarAsync(ct) is not Guid id)
+                return Conflict("El nombre ya está registrado o la cuenta administradora no está disponible.");
+            return Results.Json(new { id, revision = 1 }, statusCode: 201);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InvalidParameterValue)
+        {
+            return Invalid("Revisa los nombres de las áreas. No pueden repetirse.");
+        }
     }
 
     private static async Task<IResult> GuardarConfiguracion(Configuracion c, SesionInstitucional s, bool alta, CancellationToken ct)

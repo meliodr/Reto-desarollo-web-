@@ -150,6 +150,56 @@ it('cancela las consultas al cambiar de ámbito y retira los datos de la vista',
   http.verify();
 });
 
+it('previsualiza saldo sin datos separado del cero y presenta solo distribución acumulativa confirmada', async () => {
+  const { f, c, http } = abrir();
+  c.propuesta = { ...propuesta };
+  c.consultarSaldo();
+  http.expectOne(url + '/continuidades/saldo-continuidad').flush({ saldoPorActividad: [
+    { actividadId: 'acum', nombre: 'Acumulada', unidad: 'unidad', regla: 'acumulativa', programado: 4, reconocido: 1, reservado: 1, saldoVerificado: 2, estadoSaldo: 'verificado' },
+    { actividadId: 'cero', nombre: 'Cero', unidad: 'unidad', regla: 'acumulativa', programado: 0, reconocido: 0, reservado: 0, saldoVerificado: 0, estadoSaldo: 'verificado' },
+    { actividadId: 'nada', nombre: 'Sin reporte', unidad: 'unidad', regla: 'acumulativa', programado: null, reconocido: null, reservado: null, saldoVerificado: null, estadoSaldo: 'sin_datos' },
+    { actividadId: 'otra', nombre: 'Sin fórmula acumulativa', unidad: 'unidad', regla: 'valor_final', programado: 2, reconocido: 0, reservado: 0, saldoVerificado: null, estadoSaldo: 'verificado' },
+  ] });
+  f.detectChanges();
+  expect(f.nativeElement.textContent).toContain('No hay datos de saldo');
+  expect(f.nativeElement.textContent).toContain('Saldo acumulativo verificado: 0');
+  expect(f.nativeElement.textContent).toContain('Programado 4 · reconocido 1 · reservado 1');
+  expect(f.nativeElement.textContent).toContain('La regla «valor_final» no tiene una distribución automática definida.');
+  expect(c.totalDe('acum')).toBe(2);
+  c.editarMes('acum', 0, '1');
+  c.propuesta.confirmarDistribucion = false;
+  f.detectChanges();
+  const form = f.nativeElement.querySelector('form') as HTMLFormElement;
+  const confirmacion = form.querySelector<HTMLInputElement>('[name="confirmarDistribucion"]')!;
+  confirmacion.click();
+  c.propuesta.confirmarDistribucion = true;
+  c.editarMes('acum', 1, '0.5');
+  expect(c.propuesta.confirmarDistribucion).toBe(false);
+  f.detectChanges();
+  confirmacion.click();
+  c.propuesta.confirmarDistribucion = true;
+  vi.spyOn(form, 'reportValidity').mockReturnValue(true);
+  f.detectChanges();
+  form.dispatchEvent(new Event('submit', { cancelable: true }));
+  const request = http.expectOne(url + '/continuidades');
+  expect(request.request.body.confirmarDistribucion).toBe(true);
+  expect(request.request.body.distribucionMensual).toEqual([
+    { actividadId: 'acum', meses: [1, 0.5, null, null, null, null, null, null, null, null, null, null] },
+    { actividadId: 'cero', meses: Array(12).fill(null) },
+  ]);
+  request.flush({ id: 'expediente' });
+  http.expectOne(url + '/programacion').flush({ plan: { anio: 2026, estado: 'publicado' }, productos: [], composiciones: [] });
+  http.expectOne(url + '/continuidades').flush([{
+    id: 'expediente', poa_id: 'plan', producto: 'Producto', estado: 'solicitada', anio_destino: 2027,
+    fecha: '2026-10-01', sujeto: 'Ana', decisiones: [], solicitud: {
+      distribucionMensual: [{ actividadId: 'acum', nombreActividad: 'Acumulada', meses: [1, 0.5, ...Array(10).fill(null)] }],
+    },
+  }]);
+  f.detectChanges();
+  expect(f.nativeElement.textContent).toContain('Distribución propuesta · Acumulada: 1 · 0.5');
+  http.verify();
+});
+
 it('mantiene visible una propuesta incompleta aunque no haya productos publicados', async () => {
   const inicial = abrir();
   inicial.c.propuesta = { ...propuesta, productoId: '' };

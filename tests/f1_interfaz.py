@@ -89,6 +89,11 @@ def consultar_pei_oficial(pagina: Page, password: str, semilla: str, carpeta: Pa
         expect(pagina.get_by_role("heading", name=REVISADO, exact=True)).to_be_visible()
         expect(pagina.get_by_text("Versión oficial", exact=True)).to_be_visible()
         expect(pagina.get_by_text("Ajustar la visión del plan oficial.")).to_be_visible()
+        pagina.go_back()
+        expect(buscar).to_have_value(REVISADO)
+        expect(pagina.get_by_label("Estado del plan")).to_have_value("publicado")
+        oficial.click()
+        expect(pagina.get_by_role("heading", name=REVISADO, exact=True)).to_be_visible()
     with etapa_chromium("navegar entre versiones y consultar el mapa histórico"):
         pagina.get_by_role("link", name="Ver versión anterior").click()
         expect(pagina.get_by_role("heading", name=ORIGINAL, exact=True)).to_be_visible()

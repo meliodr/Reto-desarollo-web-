@@ -1,3 +1,4 @@
+import { operacionesInterceptor } from './auth/operaciones';
 import {
   ApplicationConfig,
   inject,
@@ -15,6 +16,6 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideAppInitializer(() => inject(Session).initialize()),
     provideRouter(routes),
-    provideHttpClient(withInterceptors([sessionInterceptor])),
+    provideHttpClient(withInterceptors([operacionesInterceptor, sessionInterceptor])),
   ],
 };

@@ -5,6 +5,11 @@
   min-width: 0;
 }
 
+/* Sin este límite, una lista o un identificador largo ensancha la tarjeta y el texto queda cortado. */
+.detail-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .detail-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   align-items: end;
@@ -14,13 +19,13 @@
   min-width: 0;
 }
 
-.detail-fields :is(input, select, textarea) {
+.detail-fields :is(input:not([type='checkbox']), select, textarea) {
   width: 100%;
   min-width: 0;
 }
 
 .detail-item {
-  border-block-end: 1px solid var(--border, #2f3b4a);
+  border-block-end: 1px solid var(--line);
   padding-block-end: 0.75rem;
   overflow-wrap: anywhere;
 }

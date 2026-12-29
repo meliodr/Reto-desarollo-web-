@@ -125,3 +125,18 @@ if __name__ == "__main__":
     api = requests(args.base, json.loads(Path(args.tokens).read_text(encoding="utf8")))
     instituciones(api)
     catalogos(api)
+    ruta = INSTITUCIONES + '/generica'
+    admin = api('01', INSTITUCIONES, 200)[0]['administradores'][0]['sujeto']
+    alta = dict(nombre='Zona de ensayo', administrador=admin, areas=['Planificación', 'Finanzas'])
+    api('02', ruta, 403, 'POST', alta)
+    api('01', ruta, 409, 'POST', dict(alta, administrador='no-elegible'))
+    for areas in ([], ['  '], ['Finanzas', ' finanzas '], [None]):
+        api('01', ruta, 422, 'POST', dict(alta, areas=areas))
+    destino = api('01', ruta, 201, 'POST', alta)[0]['id']
+    api('01', ruta, 409, 'POST', dict(alta, nombre=' zona DE ensayo '))
+    api('04', '/sesion', 403, institution=destino)
+    assert api('02', '/administracion/accesos/miembros', 200, institution=destino)[0] == []
+    org = api('02', '/organizacion', 200, institution=destino)[0]
+    assert {a['nombre'] for a in org['dependencias']} == set(alta['areas'])
+    assert api('01', INSTITUCIONES, 200, institution=destino)[0]['actual']['nombre'] == alta['nombre']
+    print('Alta genérica: administrador existente, áreas y aislamiento sin perfiles copiados.')

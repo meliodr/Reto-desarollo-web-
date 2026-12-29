@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
+import { BorradorRecuperado, conTexto, conservarBorrador } from '../auth/borradores-memoria';
 import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
 import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
@@ -80,18 +81,18 @@ interface Organizacion {
 }
 
 const nextSteps: Record<string, string> = {
-  borrador: 'Programa las actividades y envía el POA a revisión de área.',
-  formulacion: 'Programa las actividades y envía el POA a revisión de área.',
-  observado: 'Revisa el motivo de la devolución, corrige la programación y vuelve a enviarla.',
-  en_revision: 'La Máxima Autoridad debe decidir sobre las versiones seleccionadas.',
+  borrador: 'Programa las actividades y remite la composición al Director de Área.',
+  formulacion: 'Programa las actividades y remite la composición al Director de Área.',
+  observado: 'Revisa el motivo de la devolución, corrige la selección y vuelve a remitirla.',
+  en_revision: 'Pendiente de decisión del Director de Área.',
   aprobado_area: 'Pendiente de consolidación del Director de Planificación.',
   consolidado: 'Pendiente de aprobación de la Máxima Autoridad.',
   aprobado: 'Pendiente de publicación por el Director de Planificación.',
 };
 
 const actions = {
-  enviar: 'Presentar selección a la Máxima Autoridad',
-  aprobar_area: 'Autorizar composición de área',
+  enviar: 'Remitir a Dirección de Área',
+  aprobar_area: 'Aprobar composición de área',
   devolver: 'Devolver con motivo',
   rechazar: 'Rechazar con motivo',
   consolidar: 'Consolidar',
@@ -102,7 +103,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
+  imports: [FormsModule, RouterLink, BorradorRecuperado, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
   styleUrls: ['../plan-detail.css', './poa-programacion.css'],
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -139,32 +140,22 @@ export class PoaProgramacion {
   readonly productosEditables = computed(() => (this.data()?.productos ?? [])
     .filter(producto => ['borrador', 'observado'].includes(producto.estado)));
   readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
-  readonly areaRevision = signal('');
-  cambiarAreaRevision(area: string) {
-    this.areaRevision.set(area);
-    this.seleccion.clear();
-    this.reason = '';
-  }
   readonly allowedActions = computed<Action[]>(() => {
     const role = this.session.active()?.rol;
     const detail = this.data();
     const state = detail?.plan.estado;
-    if (detail?.plan.multiArea && ['borrador','formulacion','observado'].includes(state ?? '')) {
-      const area = this.areaRevision();
+    if (detail && ['borrador','formulacion','observado','en_revision'].includes(state ?? '')) {
+      const area = detail.plan.multiArea ? this.session.active()?.dependenciaId : detail.plan.dependenciaId;
       const actual = detail.composiciones.find(c => c.dependenciaId === area && ['pendiente','aprobada'].includes(c.estado));
-      if (role === 'MaximaAutoridad' && actual?.estado === 'pendiente') return ['aprobar_area','devolver','rechazar'];
       const disponibles: Action[] = [];
+      if (role === 'ResponsableArea' && area && !actual) disponibles.push('enviar');
+      if (role === 'DirectorArea' && actual?.estado === 'pendiente') disponibles.push('aprobar_area','devolver','rechazar');
       if (role === 'DirectorPlanificacion') {
-        if (area && !actual) disponibles.push('enviar');
-        if (actual?.estado === 'aprobada') disponibles.push('devolver');
         if (detail.composiciones.some(c => c.estado === 'aprobada') && !detail.composiciones.some(c => c.estado === 'pendiente'))
           disponibles.push('consolidar');
       }
       return disponibles;
     }
-    if (this.editable() && role === 'DirectorPlanificacion') return ['enviar'];
-    if (role === 'MaximaAutoridad' && state === 'en_revision') return ['aprobar_area', 'devolver', 'rechazar'];
-    if (role === 'DirectorPlanificacion' && state === 'aprobado_area') return ['consolidar', 'devolver'];
     if (role === 'MaximaAutoridad' && state === 'consolidado') return ['aprobar', 'devolver', 'rechazar'];
     if (role === 'DirectorPlanificacion' && state === 'aprobado') return ['publicar'];
     return [];
@@ -187,6 +178,27 @@ export class PoaProgramacion {
   productEditingId = '';
   reason = '';
   activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
+
+  motivos: Record<string, string> = {};
+  readonly seleccion = new Set<string>();
+  private urlDecision = '';
+  /** Motivos, versiones elegidas y área por incorporar. Las fichas tienen su propia copia con revisión. */
+  readonly borradorDecision = conservarBorrador({
+    nombre: () => this.urlDecision + '/decision',
+    enCurso: () => this.busy(),
+    leer: () => ({ reason: this.reason, motivos: conTexto(this.motivos), seleccion: [...this.seleccion], additionalAreaId: this.additionalAreaId }),
+    restaurar: ({ seleccion, ...previo }) => {
+      Object.assign(this, previo);
+      for (const version of seleccion) this.seleccion.add(version);
+    },
+  });
+
+  descartarDecision() {
+    this.reason = this.additionalAreaId = '';
+    this.motivos = {};
+    this.seleccion.clear();
+    this.borradorDecision.limpiar();
+  }
 
   readonly draftMessage = signal('');
   private recoveryKey = '';
@@ -241,21 +253,23 @@ export class PoaProgramacion {
       const url = this.url();
       this.refresh();
       const scope=this.session.draftScope();
-      const key=scope ? JSON.stringify(['sisplan.actividad',...scope,url]) : '';
+      const key=scope ? JSON.stringify(['sisplan.actividad',...scope,this.session.active()?.rol,this.session.active()?.dependenciaId,url]) : '';
       if (url !== previousUrl || this.recoveryKey!==key) {
         this.productDraftLocal = this.drafts.abrir('ficha-producto', url);
         this.productDraftTag = ''; this.productRecovered = false;
         this.recoveryKey=key;
         this.pendingId=''; this.draftTag='';this.draftMessage.set('');
-        previousUrl = url;
+        this.borradorDecision.guardar();
+        this.urlDecision = previousUrl = url;
         this.data.set(null);
         this.error.set('');
         this.message.set('');
         this.savedAreaId = this.areaId = '';
         this.additionalAreaId = '';
+        this.seleccion.clear();
         this.clearProduct();
         this.reason = '';
-        this.cambiarAreaRevision('');
+        this.motivos = {};
         this.clearActivity();
       }
       this.loading.set(true);
@@ -269,11 +283,17 @@ export class PoaProgramacion {
           this.modificaciones.set(modificaciones);
           this.descartes.set(descartes);
           this.data.set(detail.body);
+          this.borradorDecision.recuperar();
+          for (const id of Object.keys(this.motivos)) {
+            const producto = detail.body?.productos.find(p => p.id === id);
+            if (!producto || !this.productActions(producto.estado).includes('observar')) delete this.motivos[id];
+          }
           const vigentes = new Set((detail.body?.productos ?? [])
             .filter(producto => producto.estado === 'aprobado_tecnico' && producto.versionId)
             .map(producto => producto.versionId));
           for (const version of this.seleccion) if (!vigentes.has(version)) this.seleccion.delete(version);
           const areaChanged = this.areaId !== this.savedAreaId;
+          if (!this.borradorDecision.hayCambios()) this.borradorDecision.limpiar();
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
           if (!areaChanged) this.areaId = this.savedAreaId;
           this.organization.set(organization);
@@ -334,7 +354,7 @@ export class PoaProgramacion {
 
   canLeave() {
     if (this.busy()) return false;
-    return !this.hasPendingChanges() || window.confirm('¿Salir y descartar los cambios de este POA?');
+    return !this.hasPendingChanges() || window.confirm('¿Salir de este POA y descartar los cambios que no tengan copia local?');
   }
 
   beforeUnload(event: BeforeUnloadEvent) {
@@ -345,7 +365,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return this.areaId !== this.savedAreaId || !!this.productName || !!this.productDescription || !!this.productResponsibleKey || !!this.reason ||
+    return this.areaId !== this.savedAreaId || !!this.productName || !!this.productDescription || !!this.productResponsibleKey ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 
@@ -498,7 +518,7 @@ export class PoaProgramacion {
   }
 
   readonly composicionLabels: Record<string, string> = {
-    pendiente: 'Pendiente de aprobación', aprobada: 'Aprobada por Máxima Autoridad',
+    pendiente: 'Pendiente de Dirección de Área', aprobada: 'Aprobada por Dirección de Área',
     observada: 'Observada', rechazada: 'Rechazada', publicada: 'Publicada',
   };
   readonly estadoEnComposicion = computed(() => {
@@ -512,7 +532,6 @@ export class PoaProgramacion {
     }
     return result;
   });
-  readonly seleccion = new Set<string>();
   productActions(state: string, puedeRetirar = false): string[] {
     if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];
     const role = this.session.active()?.rol;
@@ -524,20 +543,20 @@ export class PoaProgramacion {
     return [];
   }
   readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',retirar:'Retirar solicitud',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente',descartado:'Descartado'};
-  productTransition(id:string, accion:string, motivo:string) {
+  productTransition(id:string, accion:string, motivo = this.motivos[id] ?? '') {
     if (this.busy()) return;
     if (accion === 'retirar') {
       const producto = this.data()?.productos.find(p => p.id === id);
       if (!producto || !this.productActions(producto.estado, producto.puedeRetirar).includes('retirar') ||
           !window.confirm('¿Retirar esta solicitud de aprobación? El producto volverá a borrador y conservará su historial.')) return;
     }
-    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), accion === 'retirar' ? 'Solicitud retirada. El producto vuelve a borrador.' : 'Decisión registrada.');
+    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), accion === 'retirar' ? 'Solicitud retirada. El producto vuelve a borrador.' : 'Decisión registrada.', () => { delete this.motivos[id]; });
   }
 
   transition(action: Action) {
     if (!this.allowedActions().includes(action) || this.busy()) return;
     this.write(
-      this.http.post(`${this.url()}/transiciones`, { accion: action, dependenciaId: this.data()?.plan.multiArea && action !== 'consolidar' && ['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '') ? this.areaRevision() : null, motivo: ['devolver','rechazar'].includes(action) ? this.reason : null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
+      this.http.post(`${this.url()}/transiciones`, { accion: action, dependenciaId: this.data()?.plan.multiArea && action !== 'consolidar' ? this.session.active()?.dependenciaId : null, motivo: ['devolver','rechazar'].includes(action) ? this.reason : null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
       'Estado actualizado.',
       () => {this.reason = ''; this.seleccion.clear();},
     );

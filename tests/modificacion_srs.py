@@ -60,8 +60,10 @@ def comprobar(api):
         for actor, accion in [('05', 'remitir'), ('06', 'elevar'), ('03', 'aprobar_tecnico')]:
             _, h = api(actor, flujo, 200, 'POST', {'accion': accion}, tag); tag = h['ETag']
         versiones.append(next(p['versionId'] for p in api('03', path + '/programacion', 200)[0]['productos'] if p['id'] == producto['id']))
-    for accion, actor in [('enviar', '03'), ('aprobar_area', '08'), ('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
-        _, h = api(actor, path + '/transiciones', 200, 'POST', {'accion': accion, 'versiones': versiones if accion == 'enviar' else None}, tag); tag = h['ETag']
+    _, h = api('05', path + '/transiciones', 200, 'POST', {'accion': 'enviar', 'versiones': versiones}, tag); tag = h['ETag']
+    _, h = api('06', path + '/transiciones', 200, 'POST', {'accion': 'aprobar_area'}, tag); tag = h['ETag']
+    for accion, actor in [('consolidar', '03'), ('aprobar', '08'), ('publicar', '03')]:
+        _, h = api(actor, path + '/transiciones', 200, 'POST', {'accion': accion}, tag); tag = h['ETag']
     involucrado = lambda: {t['actividadId'] for t in api('sinMembresia', '/mis-actividades', 200)[0] if t['poaId'] == poa['id']}
     assert involucrado() == {b1}
     avance = path + '/ejecucion/avances'

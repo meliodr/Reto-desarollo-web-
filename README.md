@@ -1,5 +1,26 @@
 # SISPLAN
 
+## Demo local con correo (Linux)
+
+Desde la raíz de este repositorio, con Docker Compose 2.24.4 o superior, Python 3, Node, npm, curl y OpenSSL:
+
+```sh
+bash sisplan.sh iniciar
+```
+
+Deja esa terminal abierta hasta que Angular indique `Local: http://127.0.0.1:4200/`. Es normal esperar mientras se preparan Keycloak y .NET 10. Si interrumpes el arranque, repite el comando. En otra terminal, desde la misma carpeta:
+
+```sh
+bash sisplan.sh cuenta analista
+```
+
+Usa la contraseña en privado. El segundo factor del analista llega al buzón de prueba http://127.0.0.1:18025 (no se reenvía a Internet). Para `admin`, `super`, `responsable`, `director-area`, `director-plan`, `autoridad` y `auditor`, sustituye `analista` por la cuenta y pulsa Enter cuando se solicite el código. No compartas la terminal ni el buzón.
+
+- Opcional antes de crear planes: `bash sisplan.sh datos` importa las matrices de `~/Downloads` descritas en [la guía de datos](infra/demo/README.md). No usar si ya creaste un POA de 2026.
+- Diagnóstico: `bash sisplan.sh logs`. Para detener: Ctrl+C en Angular, después `bash sisplan.sh parar`. Los volúmenes se conservan.
+- La demo usa el proyecto Compose `sisplan-prueba-flujos`, con Keycloak en 18083, PostgreSQL en 55432 y API en 5080. Las claves locales se guardan en `~/.local/state/sisplan-prueba-flujos/env`, fuera del repositorio. Usa solo datos ficticios.
+
+
 Aplicación de planificación institucional con Angular, .NET, PostgreSQL y Keycloak.
 Permite formular y publicar PEI, programar y ejecutar POA, revisar evidencias y
 consultar resultados dentro del ámbito de cada institución y rol.

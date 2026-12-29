@@ -1,0 +1,53 @@
+<a class="back-link" routerLink="/poas">← Planes operativos</a>
+<header class="page-heading"><div><h1>Incorporaciones al POA publicado</h1><p>La solicitud requiere presentación dentro de una ventana trimestral. Las decisiones y correcciones quedan registradas.</p></div></header>
+@if (notice()) { <p role="status" class="notice notice-success">{{notice()}}</p> }
+@if (error()) { <p role="alert" class="notice notice-error">{{error()}}</p> }
+@if (role()==='ResponsableArea' && !loading() && !consultaFallida() && !formOpen()) {
+  <button type="button" class="button button-primary" (click)="formOpen.set(true)">Formular producto para incorporar</button>
+}
+@if (formOpen()) {
+  <form class="panel detail-fields" aria-labelledby="new-inc-title" [attr.inert]="busy() ? '' : null" (ngSubmit)="crear()">
+    <h2 id="new-inc-title">Formular producto para incorporar</h2>
+    @if (borrador.recuperado()) { <p>Verifica el eje y la programación antes de guardar.</p> }
+    <sisplan-borrador-recuperado [de]="borrador" (descartar)="descartar()" />
+    <p>El producto y su actividad quedan como borrador. La composición publicada no cambia hasta publicar una versión aprobada.</p>
+    <div class="field"><label for="inc-name">Producto</label><input id="inc-name" name="nombre" [(ngModel)]="nombre" maxlength="250" required></div>
+    <div class="field"><label for="inc-description">Descripción</label><textarea id="inc-description" name="descripcion" [(ngModel)]="descripcion" maxlength="2000" required></textarea></div>
+    <div class="field"><label for="inc-activity">Actividad</label><input id="inc-activity" name="actividad" [(ngModel)]="actividad" maxlength="250" required></div>
+    <div class="field"><label for="inc-unit">Unidad</label><input id="inc-unit" name="unidad" [(ngModel)]="unidad" maxlength="100" required></div>
+    @if(axes().length){<div class="field"><label for="inc-axis">Eje del PEI</label><select id="inc-axis" name="ejeId" [(ngModel)]="ejeId"><option value="">Sin alineación de eje</option>@for(axis of axes();track axis.id){<option [value]="axis.id">{{axis.nombre}}</option>}</select></div>}
+    <div class="field"><label for="inc-meta">Meta anual</label><input id="inc-meta" name="meta" inputmode="decimal" [(ngModel)]="meta" required></div>
+    <fieldset><legend>Programación mensual</legend>
+      @for (month of ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']; track month; let i=$index) {
+        <label [for]="'inc-month-'+i">{{month}}<input [id]="'inc-month-'+i" [name]="'mes-'+i" inputmode="decimal" [ngModel]="meses[i]" (ngModelChange)="meses[i]=$event || null"></label>
+      }
+    </fieldset>
+    <div class="field"><label for="inc-medium">Medio de verificación</label><textarea id="inc-medium" name="medio" [(ngModel)]="medio" maxlength="500" required></textarea></div>
+    <div class="field"><label for="inc-why">Justificación</label><textarea id="inc-why" name="justificacion" [(ngModel)]="justificacion" maxlength="1000" required></textarea></div>
+    <button class="button button-primary" type="submit" [disabled]="busy()">Guardar borrador</button>
+    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="descartar()">Cancelar</button>
+  </form>
+}
+@if (loading()) { <p role="status">Consultando expedientes…</p> }
+@else if (consultaFallida()) { <button type="button" class="button button-secondary" (click)="load()">Reintentar consulta</button> }
+@else if (!rows().length) { <p>No hay expedientes de incorporación.</p> }
+@if (rows().length) { <sisplan-borrador-recuperado [de]="borradorDecisiones" (descartar)="ediciones.clear(); borradorDecisiones.limpiar()" /> }
+@for (e of rows(); track e.id) {
+  <article class="panel detail-item"><h2>{{e.producto}}</h2><p>Estado: <strong>{{estados[e.estado]??e.estado}}</strong></p>
+    <p>Justificación: {{e.justificacion}}</p>
+    @for (d of e.decisiones; track $index) { <p>{{d.accion}} · {{d.fecha | slice:0:10}}@if(d.motivo){ · {{d.motivo}} }</p> }
+    @for (c of e.correcciones; track $index) { <p>Corrección {{c.campo}}: {{c.propuesto}}@if(c.valorCorregido){ → {{c.valorCorregido}} } · {{c.motivo}}</p> }
+    @if (acciones(e).length) {
+      @if (acciones(e).includes('rechazar')) { <div class="field"><label [for]="'inc-motivo-'+e.id">Motivo de observación o rechazo</label><textarea [id]="'inc-motivo-'+e.id" [(ngModel)]="edicion(e.id).motivo" maxlength="1000"></textarea></div> }
+      @if (acciones(e).includes('remitir_correccion')) {
+        <div class="field"><label [for]="'inc-field-'+e.id">Campo que se solicita corregir</label><select [id]="'inc-field-'+e.id" [(ngModel)]="edicion(e.id).campo"><option value="descripcion">Descripción del producto</option><option value="nombre">Nombre</option><option value="actividad">Actividad</option><option value="medioVerificacion">Medio de verificación</option></select></div>
+        <div class="field"><label [for]="'inc-value-'+e.id">Propuesta de corrección</label><textarea [id]="'inc-value-'+e.id" [(ngModel)]="edicion(e.id).valor" maxlength="2000"></textarea></div>
+        <div class="field"><label [for]="'inc-correction-reason-'+e.id">Motivo</label><textarea [id]="'inc-correction-reason-'+e.id" [(ngModel)]="edicion(e.id).motivo" maxlength="1000"></textarea></div>
+      }
+      @if (acciones(e).includes('autorizar_correccion')) { <div class="field"><label [for]="'inc-auth-reason-'+e.id">Motivo de autorización</label><textarea [id]="'inc-auth-reason-'+e.id" [(ngModel)]="edicion(e.id).motivo" maxlength="1000"></textarea></div> }
+      @if (acciones(e).includes('corregir')) { <div class="field"><label [for]="'inc-corrected-'+e.id">Valor corregido</label><textarea [id]="'inc-corrected-'+e.id" [(ngModel)]="edicion(e.id).valor" maxlength="2000"></textarea></div> }
+      @for (action of acciones(e); track action) { <button type="button" class="button button-secondary" [disabled]="busy()" (click)="decidir(e,action)">{{label(action)}}</button> }
+    }
+    @if(e.versionPoa){<p>Versión oficial del POA: {{e.versionPoa}}</p>}
+  </article>
+}

@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { BorradorRecuperado, conservarBorrador } from '../auth/borradores-memoria';
 
 interface Objetivo { id: string; codigo: string; nombre: string; activo: boolean }
 interface Eje { id: string; nombre: string; activo: boolean; orden: number; objetivos: Objetivo[] }
@@ -24,11 +25,14 @@ const resoluciones: Record<string, string> = {
 // RF-034/RF-035/RF-036: alineación de los productos con la versión del PEI del POA. Las sugerencias no se asignan solas.
 @Component({
   selector: 'sisplan-alineacion',
-  imports: [FormsModule],
+  imports: [FormsModule, BorradorRecuperado],
+  styleUrl: '../plan-detail.css',
+  styles: '.panel { padding: clamp(1rem, 1rem + 1vw, 1.75rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } label { display: grid; gap: .35rem; min-width: 0; font-weight: 600; } button { justify-self: start; }',
   template: `
     @if (datos()?.peiVersionId) {
       <section class="panel" aria-labelledby="alineacion-titulo">
         <h2 id="alineacion-titulo">Alineación con el PEI · {{ pendientes() }} pendiente(s)</h2>
+        <sisplan-borrador-recuperado [de]="borrador" (descartar)="formularios = {}; borrador.limpiar()" />
         @if (error()) { <p role="alert">{{ error() }}</p> }
         @for (p of datos()!.productos; track p.productoId) {
           <article class="detail-item">
@@ -95,7 +99,25 @@ export class PoaAlineacion implements OnInit {
   readonly datos = signal<Alineacion | null>(null);
   readonly error = signal('');
   readonly ocupado = signal(false);
-  private readonly formularios: Record<string, Formulario> = {};
+  formularios: Record<string, Formulario> = {};
+  readonly borrador = conservarBorrador({
+    nombre: () => this.url() + '/alineacion',
+    enCurso: () => this.ocupado(),
+    leer: () => (this.datos()?.productos ?? []).flatMap((p) => {
+      const f = this.formularios[p.productoId];
+      return f && JSON.stringify(f) !== JSON.stringify(this.enBlanco(p)) ? [[p.productoId, { ...f }] as [string, Formulario]] : [];
+    }),
+    restaurar: (previos) => {
+      for (const [id, f] of previos) {
+        // Un eje u objetivo retirado de la versión vigente tiene que elegirse de nuevo.
+        if (!this.activos().some((e) => e.id === f.eje)) f.eje = '';
+        if (!this.activos().some((e) => e.id === f.correcto)) f.correcto = '';
+        if (!this.objetivosDe(f.eje).some((o) => o.id === f.objetivo)) f.objetivo = '';
+        if (!this.objetivosDe(f.correcto).some((o) => o.id === f.objetivoCorrecto)) f.objetivoCorrecto = '';
+        this.formularios[id] = f;
+      }
+    },
+  });
   readonly resoluciones = resoluciones;
   readonly opciones = Object.keys(resoluciones);
   readonly activos = computed(() => (this.datos()?.ejes ?? []).filter((e) => e.activo));
@@ -105,7 +127,7 @@ export class PoaAlineacion implements OnInit {
 
   cargar() {
     this.http.get<Alineacion>(`${this.url()}/alineacion`).subscribe({
-      next: (datos) => this.datos.set(datos),
+      next: (datos) => { this.datos.set(datos); if (this.puedeVincular() || this.puedeResolver()) this.borrador.recuperar(); },
       error: () => this.error.set('No se pudo consultar la alineación con el PEI.'),
     });
   }
@@ -118,9 +140,10 @@ export class PoaAlineacion implements OnInit {
   }
   // Estado de los formularios por producto; el eje parte del vínculo actual y nada se elige en automático.
   f(p: ProductoAlineado): Formulario {
-    return (this.formularios[p.productoId] ??= {
-      eje: p.ejeId ?? '', objetivo: p.objetivoId ?? '', decision: 'equivalencia_confirmada', correcto: '', objetivoCorrecto: '', motivo: '',
-    });
+    return (this.formularios[p.productoId] ??= this.enBlanco(p));
+  }
+  private enBlanco(p: ProductoAlineado): Formulario {
+    return { eje: p.ejeId ?? '', objetivo: p.objetivoId ?? '', decision: 'equivalencia_confirmada', correcto: '', objetivoCorrecto: '', motivo: '' };
   }
   sugerencias(p: ProductoAlineado) { return p.sugerencias.map((s) => `${s.nombre} (${s.motivo})`).join('; '); }
   sugerido(p: ProductoAlineado, eje: string) { return p.sugerencias.some((s) => s.ejeId === eje); }
@@ -145,7 +168,7 @@ export class PoaAlineacion implements OnInit {
     this.ocupado.set(true);
     this.error.set('');
     this.http.post(`${this.url()}/alineacion/${ruta}`, cuerpo).subscribe({
-      next: () => { delete this.formularios[p.productoId]; this.ocupado.set(false); this.cargar(); },
+      next: () => { delete this.formularios[p.productoId]; if (!this.borrador.hayCambios()) this.borrador.limpiar(); this.ocupado.set(false); this.cargar(); },
       error: (e: HttpErrorResponse) => {
         this.ocupado.set(false);
         const campos = e.error?.errors as Record<string, string[]> | undefined;

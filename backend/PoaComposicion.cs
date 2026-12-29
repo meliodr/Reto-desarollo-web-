@@ -5,7 +5,7 @@ namespace Sisplan.Api;
 
 internal static partial class PoaProgramacionEndpoints
 {
-    private static async Task<IResult?> ApplyCompositionAsync(Plan plan, string action, Guid[]? versions, string? reason, NpgsqlTransaction tx, CancellationToken ct, Guid? selectedArea)
+    private static async Task<IResult?> ApplyCompositionAsync(Plan plan, string action, Guid[]? versions, string? reason, NpgsqlTransaction tx, CancellationToken ct, Guid? selectedArea, bool areaDecision = false)
     {
         await using var cmd = new NpgsqlCommand { Connection = tx.Connection, Transaction = tx };
         cmd.Parameters.AddWithValue("id",plan.Id);
@@ -35,7 +35,7 @@ internal static partial class PoaProgramacionEndpoints
             return await cmd.ExecuteNonQueryAsync(ct)==versions.Length ? null : Conflict("La selección incluye una versión que no está disponible para la dependencia de esta composición.");
         }
         if (action is "aprobar_area" or "consolidar" or "aprobar" or "publicar") {
-            cmd.Parameters.AddWithValue("estadoRequerido", action == "aprobar_area" ? "pendiente" : "aprobada");
+            cmd.Parameters.AddWithValue("estadoRequerido", action == "aprobar_area" || areaDecision ? "pendiente" : "aprobada");
             cmd.CommandText = """
                 SELECT EXISTS(SELECT FROM sisplan.poa_composicion_area WHERE poa_id=@id AND estado='aprobada')
                        AND NOT EXISTS (SELECT FROM sisplan.poa_composicion_area WHERE poa_id=@id AND estado='pendiente'),
@@ -59,7 +59,7 @@ internal static partial class PoaProgramacionEndpoints
         if (action=="aprobar_area" || action is "devolver" or "rechazar") {
             cmd.CommandText="UPDATE sisplan.poa_composicion_area SET estado=@estado, decision=@reason, revision=revision+1 WHERE poa_id=@id AND estado=@previo AND (@selectedArea IS NULL OR dependencia_id=@selectedArea)";
             cmd.Parameters.AddWithValue("estado",action switch {"aprobar_area"=>"aprobada","rechazar"=>"rechazada",_=>"observada"});
-            cmd.Parameters.AddWithValue("previo",plan.Estado=="en_revision" ? "pendiente":"aprobada");
+            cmd.Parameters.AddWithValue("previo", action == "aprobar_area" || areaDecision ? "pendiente":"aprobada");
             cmd.Parameters.AddWithValue("reason",NpgsqlDbType.Text,(object?)reason ?? DBNull.Value);
             return await cmd.ExecuteNonQueryAsync(ct)>0 ? null : Conflict("No hay una composición vigente para esta decisión.");
         }

@@ -2,7 +2,7 @@
   <header class="vista-encabezado">
     <div>
       <h1 id="accesos-titulo">Accesos institucionales</h1>
-      <p>El acceso cambia cuando el Superadministrador aprueba la solicitud.</p>
+      <p>Figurar en el directorio no da acceso a SISPLAN. El perfil se crea solo cuando el Superadministrador aprueba la solicitud.</p>
     </div>
   </header>
   @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
@@ -14,12 +14,13 @@
       <h2 id="solicitar-titulo">Solicitar un cambio</h2>
       @if (miembros().length) {
         <form (ngSubmit)="solicitar()">
+          <sisplan-borrador-recuperado [de]="borrador" (descartar)="elegir('')" />
           <label for="cuenta">Persona de la institución</label>
           <select #cuenta id="cuenta" name="cuenta" required [ngModel]="objetivo" (ngModelChange)="elegir($event)">
             <option value="">Selecciona una persona</option>
             @for (m of miembros(); track m.emisor + ':' + m.sujeto) {
               <option [value]="$index">
-                {{ m.nombre || m.sujeto }} · {{ m.rol ? rolEtiqueta(m.rol) : 'Sin acceso' }}
+                {{ m.nombre || m.sujeto }} · {{ m.rol ? rolEtiqueta(m.rol) : 'Sin perfil de SISPLAN' }}
                 {{ m.rol && !m.activa ? ' · Deshabilitada' : '' }}
               </option>
             }
@@ -32,7 +33,7 @@
             <label for="operacion">Acción</label>
             <select id="operacion" name="operacion" required [(ngModel)]="operacion">
               @if (!elegida.rol) {
-                <option value="asignar">Asignar acceso</option>
+                <option value="asignar">Crear perfil de acceso</option>
               } @else if (elegida.activa) {
                 <option value="">Selecciona una acción</option>
                 <option value="deshabilitar">Deshabilitar</option>
@@ -85,7 +86,7 @@
           }
         </form>
       } @else {
-        <p>No hay otras cuentas disponibles para administrar.</p>
+        <p>No hay otras personas disponibles. El directorio laboral debe registrar primero al empleado.</p>
       }
     </section>
   }
@@ -95,6 +96,8 @@
     @if (cargando()) { <p role="status">Cargando solicitudes…</p> }
     @else if (!solicitudes().length) { <p>No hay solicitudes de acceso.</p> }
     @else {
+      <sisplan-borrador-recuperado [de]="borradorObservaciones"
+        (descartar)="observaciones = {}; borradorObservaciones.limpiar()" />
       <ul class="lista-solicitudes">
         @for (item of solicitudes(); track item.id) {
           <li>
@@ -125,7 +128,8 @@
             @if (esSuperadmin() && puedeEscribir() && item.estado === 'pendiente') {
               <div class="decision">
                 <label [for]="'obs-' + item.id">Observación de la decisión</label>
-                <input [id]="'obs-' + item.id" #obs maxlength="1000" />
+                <input [id]="'obs-' + item.id" #obs maxlength="1000" [ngModel]="observaciones[item.id]"
+                  (ngModelChange)="observaciones[item.id] = $event" />
                 <button class="button button-primary" type="button" [disabled]="guardando()"
                   (click)="decidir(item.id, true, obs.value)">Aprobar y aplicar</button>
                 <button class="button button-secondary" type="button" [disabled]="guardando()"

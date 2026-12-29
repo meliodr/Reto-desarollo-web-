@@ -1,0 +1,26 @@
+services:
+  buzon:
+    image: axllent/mailpit:v1.27.9
+  keycloak:
+    build: .
+    network_mode: service:buzon
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${SISPLAN_KEYCLOAK_PASSWORD:?}
+      SISPLAN_CORREO_VERIFICADO: f0-analista@example.invalid
+      SISPLAN_PRUEBA_CORTA: 'true'
+    command: start-dev --import-realm
+    volumes:
+      - ../sisplan-realm.json:/opt/keycloak/data/import/sisplan-realm.json:ro
+  prueba:
+    image: ${SISPLAN_RUNNER:-sisplan-srs-check}
+    network_mode: service:buzon
+    environment:
+      SISPLAN_KEYCLOAK_PASSWORD: ${SISPLAN_KEYCLOAK_PASSWORD:?}
+      PYTHONPATH: /prueba
+    volumes:
+      - ..:/prueba:ro
+    command: python3 -B -u /prueba/correo/probar.py
+networks:
+  default:
+    internal: true

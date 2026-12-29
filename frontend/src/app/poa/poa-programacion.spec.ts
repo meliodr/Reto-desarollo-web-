@@ -105,13 +105,13 @@ it('conserva solo versiones técnicas vigentes y limpia la selección al cambiar
     providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
       {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}}],
   }).overrideComponent(PoaProgramacion, {set: {template: ''}});
-  TestBed.inject(Session).active.set({id: 'institucion', nombre: 'Institución', rol: 'DirectorPlanificacion', dependenciaId: null, modulos: {pei: false, poa: true}});
+  TestBed.inject(Session).active.set({id: 'institucion', nombre: 'Institución', rol: 'ResponsableArea', dependenciaId: 'area', modulos: {pei: false, poa: true}});
   const fixture = TestBed.createComponent(PoaProgramacion);
   const http = TestBed.inject(HttpTestingController);
   const component = fixture.componentInstance;
   const cargar = (id: string, productos: object[]) => {
     http.expectOne(`/api/v1/poas/${id}/programacion`).flush({
-      plan: {anio: 2026, estado: 'borrador', revision: 1, inicio: '2026-01-01', fin: '2026-12-31', dependenciaId: null},
+      plan: {anio: 2026, estado: 'borrador', revision: 1, inicio: '2026-01-01', fin: '2026-12-31', dependenciaId: null, multiArea: true},
       productos, actividades: [], responsables: [], composiciones: [], historial: [], participaciones: [], involucrados: [], unidades: [], cambiosParticipacion: [], participantesVigentes: [],
     }, {headers: {ETag: '"r1"'}});
     http.expectOne('/api/v1/organizacion').flush({unidadesMedida: [], dependencias: []});
@@ -257,21 +257,53 @@ it('limita las decisiones al área seleccionada y consolida solo sin trámites p
   http.expectOne('/api/v1/poas/multi/descartes').flush([]);
   expect(c.membersOf('sur')).toEqual([{emisor:'local',sujeto:'sur'}]);
   expect(c.membersOf('desconocida')).toEqual([]);
-  c.cambiarAreaRevision('sur');
-  expect(c.allowedActions()).toEqual(['enviar']);
-  c.seleccion.add('otra');
-  c.cambiarAreaRevision('norte');
-  expect(c.seleccion.size).toBe(0);
   expect(c.allowedActions()).toEqual([]);
-  sesion.active.set({...institucion, rol:'MaximaAutoridad'});
-  expect(c.allowedActions()).toContain('aprobar_area');
+  sesion.active.set({...institucion, rol:'DirectorArea', dependenciaId:'norte'});
+  expect(c.allowedActions()).toEqual(['aprobar_area','devolver','rechazar']);
   c.transition('aprobar_area');
   const req=http.expectOne('/api/v1/poas/multi/transiciones');
   expect(req.request.body.dependenciaId).toBe('norte');
   req.flush({}, {status:412, statusText:'Revisión anterior'});
-  c.cambiarAreaRevision('sur');
+  sesion.active.set({...institucion, rol:'DirectorArea', dependenciaId:'sur'});
+  expect(c.allowedActions()).toEqual([]);
+  sesion.active.set({...institucion, rol:'MaximaAutoridad'});
   expect(c.allowedActions()).toEqual([]);
   sesion.active.set({...institucion, rol:'DirectorPlanificacion'});
   c.data.update(data => ({...data!, composiciones:[{...area, estado:'aprobada'}]}));
-  expect(c.allowedActions()).toContain('consolidar');
+  expect(c.allowedActions()).toEqual(['consolidar']);
+});
+
+it('conserva motivos y versiones elegidas por POA, y retira los que ya no se pueden decidir', () => {
+  const params = new BehaviorSubject(convertToParamMap({id: 'uno'}));
+  TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+    {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}}]})
+    .overrideComponent(PoaProgramacion, {set: {template: ''}});
+  TestBed.inject(Session).active.set({id: 'inst', nombre: 'Institución', rol: 'DirectorArea', dependenciaId: 'area', modulos: {pei: false, poa: true}});
+  const http = TestBed.inject(HttpTestingController), confirmar = vi.spyOn(window, 'confirm');
+  const responder = (id: string, estado = 'en_revision_area') => {
+    http.expectOne(`/api/v1/poas/${id}/programacion`).flush({plan: {anio: 2026, estado: 'formulacion', dependenciaId: 'area'},
+      productos: [{id: 'p', nombre: 'P', estado, versionId: null}, {id: 'q', nombre: 'Q', estado: 'aprobado_tecnico', versionId: 'v'}],
+      actividades: [], composiciones: []}, {headers: {ETag: '"1"'}});
+    http.expectOne('/api/v1/organizacion').flush({dependencias: [], unidadesMedida: []});
+    http.expectOne(`/api/v1/poas/${id}/modificaciones`).flush([]);
+    http.expectOne(`/api/v1/poas/${id}/descartes`).flush([]);
+  };
+  const f = TestBed.createComponent(PoaProgramacion), c = f.componentInstance;
+  f.detectChanges(); responder('uno');
+  c.reason = 'Falta soporte'; c.motivos['p'] = 'Precisar la meta'; c.seleccion.add('v');
+  expect(c.canLeave()).toBe(true);
+  c.reload(); f.detectChanges(); responder('uno');
+  expect(c.motivos['p']).toBe('Precisar la meta');
+  params.next(convertToParamMap({id: 'dos'})); f.detectChanges(); responder('dos');
+  expect([c.reason, c.motivos, c.seleccion.size]).toEqual(['', {}, 0]);
+  params.next(convertToParamMap({id: 'uno'})); f.detectChanges(); responder('uno');
+  expect([c.reason, c.motivos['p'], c.seleccion.has('v')]).toEqual(['Falta soporte', 'Precisar la meta', true]);
+  f.destroy();
+  params.next(convertToParamMap({id: 'uno'}));
+  const vuelta = TestBed.createComponent(PoaProgramacion);
+  vuelta.detectChanges(); responder('uno', 'en_revision_tecnica');
+  expect(vuelta.componentInstance.reason).toBe('Falta soporte');
+  expect(vuelta.componentInstance.motivos).toEqual({});
+  expect(confirmar).not.toHaveBeenCalled(); confirmar.mockRestore();
+  http.verify();
 });

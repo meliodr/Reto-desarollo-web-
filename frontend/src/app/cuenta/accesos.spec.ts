@@ -76,7 +76,7 @@ describe('administración de acceso', () => {
     http.verify();
   });
 
-  it('propone alta y ámbito activos desde el directorio y consulta la segunda página', () => {
+  it('propone alta y ámbito activos desde el directorio y consulta la segunda página', async () => {
     TestBed.configureTestingModule({ imports: [Accesos], providers: [provideHttpClient(), provideHttpClientTesting()] });
     TestBed.inject(Session).active.set(active);
     const fixture = TestBed.createComponent(Accesos);
@@ -98,8 +98,25 @@ describe('administración de acceso', () => {
     http.expectOne(ruta + '?pagina=2').flush([]);
     expect(c.hayMas()).toBe(false);
     expect(c.pagina()).toBe(2);
-    c.elegir('0');
-    c.cambiarRol('DirectorArea');
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('details');
+    panel.open = true;
+    panel.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    http.expectOne('/api/v1/organizacion/directorio').flush([
+      { emisor: 'idp', sujeto: 'nueva', nombre: 'Ada', activo: true },
+    ]);
+    fixture.detectChanges();
+    const boton = panel.querySelector('button');
+    expect(boton.textContent).toContain('Solicitar creación de perfil');
+    boton.click();
+    fixture.detectChanges();
+    expect(c.operacion).toBe('asignar');
+    expect(c.rol).toBe('');
+    await fixture.whenStable();
+    const rol = fixture.nativeElement.querySelector('#rol');
+    rol.value = 'DirectorArea';
+    rol.dispatchEvent(new Event('change'));
     c.motivo = 'Alta de personal';
     c.responsabilidad = 'Revisión';
     fixture.detectChanges();

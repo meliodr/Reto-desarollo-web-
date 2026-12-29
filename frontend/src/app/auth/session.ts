@@ -91,6 +91,7 @@ export class Session {
   }
 
   async selectInstitution(id?: string) {
+    if (id && this.active() && id !== this.active()?.id) this.limpiarBorradores();
     const revision = ++this.revision;
     this.contextChanges.next();
     this.active.set(null);
@@ -184,7 +185,27 @@ export class Session {
     return 'sisplan.institucion.' + this.client?.tokenParsed?.iss + '.' + this.client?.subject;
   }
 
+  /** Retira exclusivamente las claves de borrador de la cuenta y el ámbito salientes. */
+  private limpiarBorradores() {
+    const scope = this.draftScope();
+    if (!scope) return;
+    const prefijos = [
+      'sisplan.borrador.pei.' + JSON.stringify(scope).slice(0, -1) + ',',
+      ...['sisplan.poa.nuevo', 'sisplan.actividad', 'sisplan.borrador.v1'].map(
+        nombre => JSON.stringify([nombre, ...scope]).slice(0, -1) + ',',
+      ),
+    ];
+    try {
+      for (const clave of Object.keys(sessionStorage)) {
+        if (prefijos.some(prefijo => clave.startsWith(prefijo))) sessionStorage.removeItem(clave);
+      }
+    } catch {
+      // El navegador puede impedir el acceso al almacenamiento de la pestaña.
+    }
+  }
+
   private clearSession() {
+    this.limpiarBorradores();
     this.revision++;
     this.contextChanges.next();
     this.active.set(null);

@@ -46,11 +46,12 @@ def ejecutar(api):
         if esperado == 200:
             tag = h['ETag']
 
-    for area in versiones:
-        paso('03', 'enviar', dependenciaId=area, versiones=[versiones[area]])
-    paso('08', 'aprobar_area', dependenciaId=AREA_1)
+    for area, autor, director in areas:
+        paso(autor, 'enviar', dependenciaId=area, versiones=[versiones[area]])
+        assert any(t['id']==plan and t['accion']=='Decidir composición' for t in api(director,'/bandeja',200)[0])
+    paso('06', 'aprobar_area', dependenciaId=AREA_1)
     paso('03', 'consolidar', 409)
-    paso('08', 'aprobar_area', dependenciaId=AREA_2)
+    paso('09', 'aprobar_area', dependenciaId=AREA_2)
     paso('03', 'consolidar')
     paso('08', 'aprobar')
     paso('03', 'publicar')

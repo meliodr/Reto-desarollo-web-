@@ -2,21 +2,22 @@ import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Session } from '../auth/session';
+import { BorradorRecuperado, FormularioConservado } from '../auth/borradores-memoria';
 
 interface Evento { expediente:string; paso:number; accion:string; detalle:string; sujeto:string; fecha:string; campo?:string|null; valor?:string|null }
 interface Grupo { id:string; eventos:Evento[]; acciones:string[]; campo?:string|null; valor?:string|null }
-@Component({selector:'app-poa-correcciones',imports:[DatePipe],template:`
+@Component({selector:'app-poa-correcciones',imports:[DatePipe,FormularioConservado,BorradorRecuperado],template:`
 <details (toggle)="alAbrir(panel.open)" #panel><summary>Correcciones de la evidencia</summary>
   @if(error()){<p role="alert">{{error()}}</p>}
   @if(listo()){
     @for(grupo of expedientes();track grupo.id){<h4>Expediente {{grupo.id}}</h4><ol>
       @for(e of grupo.eventos;track e.paso){<li>{{nombres[e.accion]}} · {{e.fecha | date:'dd/MM/yyyy, HH:mm'}} · {{e.sujeto}}: {{e.detalle}} @if(e.campo){· {{e.campo}} = {{e.valor}}}</li>}
     </ol>
-    @if(grupo.acciones.length){<form (submit)="enviar($event,grupo.id,grupo)"><label>Decisión<select name="accion">@for(a of grupo.acciones;track a){<option [value]="a">{{nombres[a]}}</option>}</select></label>
-      <label>{{grupo.acciones[0]==='corregir'?'Motivo de la corrección':'Motivo de la decisión'}}<textarea name="detalle" required maxlength="2048"></textarea></label><button [disabled]="ocupado()">Guardar en el expediente</button></form>}
+    @if(grupo.acciones.length){<form [conservar]="url() + '/' + grupo.id" #copia="conservado" (submit)="enviar($event,grupo.id,grupo)"><sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" /><label>Decisión<select name="accion">@for(a of grupo.acciones;track a){<option [value]="a">{{nombres[a]}}</option>}</select></label>
+      <label>{{grupo.acciones[0]==='corregir'?'Motivo de la corrección':'Motivo de la decisión'}}<textarea name="detalle" required maxlength="2048"></textarea></label><button class="button button-secondary" [disabled]="ocupado()">Guardar en el expediente</button></form>}
     } @empty {<p>No hay expedientes de corrección para esta evidencia.</p>}
-    @if(!cerrado() && rol()==='ResponsableArea'){<form (submit)="enviar($event,null,null)"><label>Campo autorizado<select name="campo"><option value="referencia">Referencia</option><option value="tipo">Tipo de soporte (sin archivo)</option></select></label><label>Valor corregido<input name="valor" required maxlength="2048"></label><label>Justificación<textarea required maxlength="2048" name="detalle"></textarea></label><button [disabled]="ocupado()">Solicitar corrección delimitada</button></form>}
-  } @else if(!ocupado() && error()){<button (click)="consultar()">Volver a consultar</button>}
+    @if(!cerrado() && rol()==='ResponsableArea'){<form [conservar]="url() + '/nueva'" #copia="conservado" (submit)="enviar($event,null,null)"><sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" /><label>Campo autorizado<select name="campo"><option value="referencia">Referencia</option><option value="tipo">Tipo de soporte (sin archivo)</option></select></label><label>Valor corregido<input name="valor" required maxlength="2048"></label><label>Justificación<textarea required maxlength="2048" name="detalle"></textarea></label><button class="button button-secondary" [disabled]="ocupado()">Solicitar corrección delimitada</button></form>}
+  } @else if(!ocupado() && error()){<button type="button" class="button button-secondary" (click)="consultar()">Volver a consultar</button>}
 </details>`})
 export class PoaCorrecciones {
   readonly cambioGuardado=output<void>();

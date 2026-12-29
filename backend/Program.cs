@@ -158,6 +158,7 @@ poa.MapPoaEjecucion();
 poa.MapPoaCorrecciones();
 poa.MapReprogramaciones();
 poa.MapContinuidad();
+poa.MapPoaIncorporaciones();
 poa.MapPoaPendientesCierre();
 poa.MapInformePoa();
 pei.MapFlujoPei();

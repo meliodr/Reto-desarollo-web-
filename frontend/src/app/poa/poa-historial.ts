@@ -37,6 +37,14 @@ const expedientes: Record<string, string> = { modificacion: 'Modificación', rep
 // RF-041: la ejecución por período y la historia de planificación se consultan por separado.
 @Component({
   selector: 'sisplan-historial-producto',
+  styles: `
+    .version-change { margin-block: .75rem; padding: .75rem; border-inline-start: .25rem solid currentColor; background: color-mix(in srgb, currentColor 5%, transparent); }
+    .change-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; }
+    .change-values > div { min-width: 0; padding: .5rem; border: 1px solid currentColor; overflow-wrap: anywhere; }
+    .change-values dt { font-weight: 700; }
+    .change-values dd { margin: .25rem 0 0; white-space: pre-wrap; }
+    .change-values .after { border-inline-start-width: .25rem; }
+  `,
   template: `
     @if (!datos()) {
       <button type="button" class="button button-secondary" (click)="cargar()" [disabled]="cargando()"
@@ -74,8 +82,16 @@ const expedientes: Record<string, string> = { modificacion: 'Modificación', rep
           }
         </ul>
         @for (d of datos()!.planificacion.diferencias; track d.hasta) {
-          <h4>De la versión {{ d.desde }} a la {{ d.hasta }}</h4>
-          <ul>@for (c of d.cambios; track $index) { <li>{{ cambio(c) }}</li> }</ul>
+          <section class="version-change" [attr.aria-label]="'Cambios entre versiones ' + d.desde + ' y ' + d.hasta">
+            <h4>Versión {{ d.desde }} → versión {{ d.hasta }}</h4>
+            <ul>@for (c of d.cambios; track $index) {
+              <li>
+                <strong>{{ c.actividad || 'Producto' }} · {{ cambioTipo(c.cambio) }}</strong>
+                @if (c.cambio === 'renombrado') { <dl class="change-values"><div><dt>Antes</dt><dd>{{ c.antes ?? '—' }}</dd></div><div class="after"><dt>Después</dt><dd>{{ c.despues ?? '—' }}</dd></div></dl> }
+                @for (x of c.campos ?? []; track x.campo) { <dl class="change-values"><div><dt>{{ x.campo }} · Antes</dt><dd>{{ x.antes ?? '—' }}</dd></div><div class="after"><dt>{{ x.campo }} · Después</dt><dd>{{ x.despues ?? '—' }}</dd></div></dl> }
+              </li>
+            } @empty { <li>Sin cambios registrados.</li> }</ul>
+          </section>
         }
         @if (datos()!.planificacion.revisiones?.length) {
           <h4>Revisión inicial del producto</h4>
@@ -122,6 +138,7 @@ export class PoaHistorial {
 
   mes(periodo: string) { return periodo.slice(0, 7); }
   fecha(valor: string) { return valor.slice(0, 10); }
+  cambioTipo(tipo: string) { return ({ modificada: 'modificada', renombrado: 'nombre modificado', excluida: 'excluida', agregada: 'agregada' } as Record<string, string>)[tipo] ?? tipo; }
   cambio(c: Cambio): string {
     if (c.cambio === 'renombrado') return `Producto renombrado: ${c.antes} → ${c.despues}`;
     if (c.cambio !== 'modificada') return `${c.actividad}: ${c.cambio}`;

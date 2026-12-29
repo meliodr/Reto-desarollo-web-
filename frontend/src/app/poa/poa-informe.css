@@ -5,8 +5,10 @@
 .filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.85rem 1rem;padding:1.25rem;align-items:end;border:1px solid var(--glass-border);border-radius:var(--radius-card);background:var(--surface)}
 .field,.field :is(input,select){min-width:0;width:100%}.field{margin:0}.field label{font-size:.9375rem}.field :is(input,select){min-height:44px;padding:.65rem .75rem;border:1px solid var(--control-border);border-radius:var(--radius-control);background:var(--surface);color:var(--ink);font-size:1rem}
 .button{font-size:.9375rem;min-height:44px}.filtros h2{grid-column:1/-1;font-size:1.125rem}
-.otros-filtros{grid-column:1/-1;border-block:1px solid var(--line)}
-.otros-filtros summary{cursor:pointer;min-height:44px;padding:.55rem 0;line-height:1.5;font-weight:650;color:var(--ink)}
+.otros-filtros { grid-column: 1 / -1; min-width: 0; }
+.otros-filtros button { flex-wrap: wrap; max-width: 100%; gap: .5rem; }
+.otros-filtros button[aria-expanded=true] { background: var(--soft); border-color: var(--blue); }
+.filtros-avanzados[hidden] { display: none; }
 .filtros-activos{display:inline-block;margin-inline-start:.5rem;color:var(--muted);font-size:.875rem;font-weight:500}.filtros-avanzados{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;padding-block:1rem .5rem}
 .acciones{display:flex;gap:.65rem;flex-wrap:wrap;grid-column:1/-1}.contexto-informe{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.5rem 1rem;margin-block:1.75rem .75rem;padding:.85rem 1rem;border:1px solid var(--line);background:var(--soft);border-radius:var(--radius-control)}.nota-informe{margin-block-end:1.5rem}.estado-consulta,.vacio{margin-block:1.5rem}.vacio{padding:1.5rem;border:1px solid var(--glass-border);border-radius:var(--radius-card);background:var(--surface)}.vacio p{margin:.75rem auto 0;max-width:65ch;line-height:1.6}.area-informe{margin-block:2rem}.area-informe>h2{margin-block-end:1rem}
 .grupo-informe{min-width:0;margin-block-end:1.5rem;background:var(--surface);border:1px solid var(--glass-border);border-radius:var(--radius-card)}.cabecera-grupo{display:grid;gap:.4rem;padding:1rem 1.25rem;background:var(--surface-2);border-radius:var(--radius-card) var(--radius-card) 0 0}.cabecera-grupo p,.detalle{color:var(--muted);font-size:.9375rem;line-height:1.5}

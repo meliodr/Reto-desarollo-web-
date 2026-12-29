@@ -69,6 +69,7 @@
       @if (editable()) {
         <p>El borrador admite datos pendientes. Antes de remitir, completa la descripción, el responsable principal y el medio de verificación de cada actividad.</p>
       }
+      <sisplan-borrador-recuperado [de]="borradorDecision" (descartar)="descartarDecision()" />
       @if (detail.productos.length === 0) { <p>Todavía no hay productos programados.</p> }
       @for (product of detail.productos; track product.id) {
         <div class="detail-item">
@@ -82,8 +83,8 @@
           }
           @if (productActions(product.estado, product.puedeRetirar); as actions) {
             @if (actions.length) {
-              <div><input #motivo [hidden]="!actions.includes('observar')" maxlength="1000" aria-label="Motivo de la decisión" placeholder="Motivo de observación o rechazo" />
-              @for (accion of actions; track accion) { <button type="button" class="button button-secondary" [disabled]="busy()" (click)="productTransition(product.id,accion,motivo.value)">{{ productLabels[accion] }}</button> }
+              <div class="poa-decision">@if (actions.includes('observar')) { <input maxlength="1000" [ngModel]="motivos[product.id]" (ngModelChange)="motivos[product.id] = $event" aria-label="Motivo de la decisión" placeholder="Motivo de observación o rechazo" /> }
+              @for (accion of actions; track accion) { <button type="button" class="button button-secondary" [disabled]="busy()" (click)="productTransition(product.id,accion)">{{ productLabels[accion] }}</button> }
               </div>
             }
           }
@@ -305,19 +306,10 @@
           </table>
         </div>
       }
-      @if (detail.plan.multiArea && ['borrador','formulacion','observado'].includes(detail.plan.estado)
-           && ['DirectorPlanificacion','MaximaAutoridad'].includes(session.active()?.rol ?? '')) {
-        <label class="field">Área de la composición
-          <select [ngModel]="areaRevision()" (ngModelChange)="cambiarAreaRevision($event)" [disabled]="busy()">
-            <option value="">Selecciona un área</option>
-            @for (area of detail.areasFormulacion; track area.id) { <option [value]="area.id">{{area.nombre}}</option> }
-          </select>
-        </label>
-      }
       @if (allowedActions().includes('enviar')) {
-        <fieldset><legend>Versiones técnicas que se presentarán a aprobación</legend>
+        <fieldset><legend>Versiones técnicas que se remitirán a Dirección de Área</legend>
           @for (product of detail.productos; track product.id) {
-            @if ((!detail.plan.multiArea || product.dependenciaId === areaRevision()) && product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
+            @if ((!detail.plan.multiArea || product.dependenciaId === session.active()?.dependenciaId) && product.estado === 'aprobado_tecnico' && product.versionId; as version) { <label><input type="checkbox" #box [checked]="seleccion.has(version)" (change)="box.checked ? seleccion.add(version) : seleccion.delete(version)" /> {{ product.nombre }}</label> }
           }
         </fieldset>
       }

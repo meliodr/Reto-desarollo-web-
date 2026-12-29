@@ -1,7 +1,8 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
+import { BorradorRecuperado, FormularioConservado } from '../auth/borradores-memoria';
 
 interface Aporte {
   id: string;
@@ -25,22 +26,24 @@ interface Asignacion {
 
 @Component({
   selector: 'app-mis-actividades',
+  imports: [FormularioConservado, BorradorRecuperado],
   template: `
-    <h1>Mis actividades</h1>
+    <header class="page-heading"><h1>Mis actividades</h1></header>
     @if (error()) {
-      <p role="alert">{{ error() }}</p>
-      <button (click)="cargar()" [disabled]="busy()">Actualizar</button>
+      <p class="notice notice-error" role="alert">{{ error() }}</p>
+      <button type="button" class="button button-secondary" (click)="cargar()" [disabled]="busy()">Actualizar</button>
     }
     @if (aviso()) {
-      <p role="status">{{ aviso() }}</p>
+      <p class="notice notice-success" role="status">{{ aviso() }}</p>
     }
     @for (a of actividades(); track a.actividadId) {
-      <section class="panel">
+      <section class="panel seccion">
         <h2>{{ a.nombre }}</h2>
         <p>{{ a.producto }} · POA {{ a.anio }}</p>
         @if (a.responsabilidad) { <p>Responsabilidad: {{ a.responsabilidad }}</p> }
         @if (a.puedeAvanzar) {
-          <form #avance (submit)="$event.preventDefault(); guardar(a, avance)">
+          <form #avance [conservar]="'aporte/' + a.actividadId" #copia="conservado" (submit)="$event.preventDefault(); guardar(a, avance)">
+            <sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" />
             <fieldset [disabled]="busy()">
               <legend>Registrar avance</legend>
               <label
@@ -63,7 +66,7 @@ interface Asignacion {
                 >Explicación de desviaciones
                 <textarea name="desviacion" maxlength="2000"></textarea>
               </label>
-              <button type="submit">Registrar avance</button>
+              <button class="button button-primary" type="submit">Registrar avance</button>
             </fieldset>
           </form>
         }
@@ -75,7 +78,8 @@ interface Asignacion {
               <p>{{ e.referencia }} · {{ e.estado }} {{ e.observacion }}</p>
             }
             @if (a.puedeEvidenciar) {
-              <form #soporte (submit)="$event.preventDefault(); guardar(a, soporte, x.id)">
+              <form #soporte [conservar]="'soporte/' + x.id" #copia="conservado" (submit)="$event.preventDefault(); guardar(a, soporte, x.id)">
+                <sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" />
                 <fieldset [disabled]="busy()">
                   <legend>Vincular evidencia</legend>
                   <label
@@ -90,7 +94,7 @@ interface Asignacion {
                     </select></label
                   >
                   <label>Referencia <input name="referencia" required maxlength="2048" /></label>
-                  <button type="submit">Guardar referencia</button>
+                  <button class="button button-secondary" type="submit">Guardar referencia</button>
                 </fieldset>
               </form>
             }
@@ -102,6 +106,18 @@ interface Asignacion {
         <p>No tienes actividades asignadas en esta institución.</p>
       }
     }
+  `,
+  styles: `
+    :host { display: block; min-width: 0; overflow-wrap: anywhere; }
+    .panel { margin-block-start: 1rem; }
+    .button { justify-self: start; }
+    fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-control); }
+    fieldset .button { grid-column: 1 / -1; }
+    legend { font-weight: 600; }
+    label { display: grid; gap: .35rem; align-content: start; min-width: 0; font-weight: 600; }
+    input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: .65rem .75rem; border: 1px solid var(--control-border); border-radius: var(--radius-control); font-weight: 400; }
+    textarea { min-height: 6rem; resize: vertical; }
+    article { display: grid; gap: .5rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
   `,
 })
 export class MisActividades {
@@ -125,8 +141,9 @@ export class MisActividades {
       )
       .subscribe({
         next: (rows) => this.actividades.set(rows),
-        error: () => {
-          this.actividades.set([]);
+        error: (e: HttpErrorResponse) => {
+          // Un fallo pasajero no debe borrar lo que se está escribiendo; sin permiso, la lista sí se retira.
+          if ([401, 403].includes(e.status)) this.actividades.set([]);
           this.error.set('No se pudieron consultar las asignaciones.');
         },
       });

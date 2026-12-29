@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { Session } from './auth/session';
 import { Directorio } from './cuenta/directorio';
 import { PeiApi } from './pei/pei-api';
@@ -48,9 +48,13 @@ export class InstitutionHome {
   readonly loading = signal(true);
   readonly pei = signal<PlanRow[] | null>(null);
   readonly poa = signal<PlanRow[] | null>(null);
-  readonly unavailable = computed(
-    () => (this.session.pei() && !this.pei()) || (this.session.poa() && !this.poa()),
-  );
+  readonly erroresPlanes = signal<string[]>([]);
+  readonly erroresDetalle = signal<string[]>([]);
+  readonly errores = computed(() => [...this.erroresPlanes(), ...this.erroresDetalle()]);
+  readonly unavailable = computed(() => this.erroresPlanes().length > 0);
+  readonly sinPei = computed(() => this.errores().some(x => x.includes('PEI')));
+  readonly sinPoa = computed(() => this.errores().some(x => x.includes('POA') && !x.includes('reprogramaciones')));
+  readonly refrescando = computed(() => this.retry() > 0 && this.loading());
   readonly hoy = new Date();
   readonly year = signal(this.hoy.getFullYear());
   readonly fechaHoy = this.hoy.toLocaleDateString('es-DO', { dateStyle: 'full' });
@@ -110,11 +114,10 @@ export class InstitutionHome {
     avances: Avance[];
     solicitudes: Solicitud[];
   } | null>(null);
-  readonly fallo = signal(false);
   readonly trimestres = computed(() => {
     const d = this.detalle();
     return [1, 2, 3, 4].map((q) =>
-      resumen(d?.actividades ?? [], d?.avances ?? [], d?.mediciones ?? [], this.year(), q),
+      resumen(this.sinPoa() ? [] : d?.actividades ?? [], d?.avances ?? [], d?.mediciones ?? [], this.year(), q),
     );
   });
   readonly hayResultados = computed(() =>
@@ -174,6 +177,8 @@ export class InstitutionHome {
       const active = this.session.active();
       this.retry();
 
+      const errores: string[] = [];
+      this.erroresPlanes.set([]);
       this.bandeja.set(null);
       this.pei.set(null);
       this.poa.set(null);
@@ -194,7 +199,7 @@ export class InstitutionHome {
                   route: ['/peis', x.id],
                 })),
               ),
-              catchError(() => of(null)),
+              this.registrarFallo('planes PEI', errores),
             )
           : of(null),
         poa: this.session.poa()
@@ -209,10 +214,11 @@ export class InstitutionHome {
                   route: ['/poas', x.id],
                 })),
               ),
-              catchError(() => of(null)),
+              this.registrarFallo('planes POA', errores),
             )
           : of(null),
       }).subscribe(({ pei, poa, tareas }) => {
+        this.erroresPlanes.set(errores);
         this.bandeja.set(tareas);
         this.pei.set(pei);
         this.poa.set(poa);
@@ -228,31 +234,39 @@ export class InstitutionHome {
       this.session.active();
       this.elegido.set(null);
       this.detalle.set(null);
-      this.fallo.set(false);
+      this.erroresDetalle.set([]);
+      const errores: string[] = [];
       if (this.loading()) return;
       const url = `/api/v1/poas/${po?.id}`;
       const sub = forkJoin({
         mediciones: pe
-          ? this.http.get<Medicion[]>(`/api/v1/pei-versiones/${pe.versionId}/seguimiento`)
+          ? this.http.get<Medicion[]>(`/api/v1/pei-versiones/${pe.versionId}/seguimiento`).pipe(this.registrarFallo('mediciones PEI', errores))
           : of([]),
         programa: po
-          ? this.http.get<{ actividades: Actividad[] }>(url + '/programacion')
+          ? this.http.get<{ actividades: Actividad[] }>(url + '/programacion').pipe(this.registrarFallo('programación POA', errores))
           : of({ actividades: [] }),
-        ejec: po ? this.http.get<{ avances: Avance[] }>(url + '/ejecucion') : of({ avances: [] }),
-        solicitudes: po ? this.http.get<Solicitud[]>(url + '/reprogramaciones') : of([]),
-      }).subscribe({
-        next: ({ mediciones, programa, ejec, solicitudes }) =>
-          this.detalle.set({
-            mediciones,
-            actividades: programa.actividades,
-            avances: ejec.avances,
-            solicitudes,
-          }),
-        error: () => this.fallo.set(true),
+        ejec: po ? this.http.get<{ avances: Avance[] }>(url + '/ejecucion').pipe(this.registrarFallo('ejecución POA', errores)) : of({ avances: [] }),
+        solicitudes: po ? this.http.get<Solicitud[]>(url + '/reprogramaciones').pipe(this.registrarFallo('reprogramaciones POA', errores)) : of([]),
+      }).subscribe(({ mediciones, programa, ejec, solicitudes }) => {
+        this.erroresDetalle.set(errores);
+        this.detalle.set({
+          mediciones: mediciones ?? [],
+          actividades: programa?.actividades ?? [],
+          avances: ejec?.avances ?? [],
+          solicitudes: solicitudes ?? [],
+        });
       });
       cleanup(() => sub.unsubscribe());
     });
   }
+  // Cada lote conserva sus propios fallos. Una respuesta cancelada no modifica la vista.
+  private registrarFallo(nombre: string, errores: string[]) {
+    return <T>(source: Observable<T>) => source.pipe(catchError(error => {
+      errores.push(error.status === 403 ? nombre + ' (sin permiso)' : nombre);
+      return of(null);
+    }));
+  }
+
   reload() {
     this.retry.update((x) => x + 1);
   }

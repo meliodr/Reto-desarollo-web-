@@ -146,3 +146,41 @@ it('separa dos ejes con la misma unidad en el detalle histórico y el consolidad
   http.expectOne(r => !r.params.has('agruparPor') && !r.params.has('version')).flush(datos);
   http.verify();
 });
+
+it('plegar los criterios mantiene la selección y no vuelve a consultar', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url.endsWith('/informe')).flush(informe([fila({})]));
+  fixture.detectChanges();
+  const button = fixture.nativeElement.querySelector('button[aria-controls]');
+  expect(button?.type).toBe('button');
+  const panel = fixture.nativeElement.querySelector('#' + button.getAttribute('aria-controls'));
+  expect(panel.hidden).toBe(true);
+  button.click();
+  component.estado = 'pendiente';
+  fixture.detectChanges();
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(panel.hidden).toBe(false);
+  button.click();
+  fixture.detectChanges();
+  expect(panel.hidden).toBe(true);
+  expect(button.textContent).toContain('1 seleccionado');
+  expect(component.estado).toBe('pendiente');
+  http.verify();
+});
+
+it('al volver vuelve a consultar las opciones del rol antes de aplicar el producto', () => {
+  const {fixture, component, http} = preparar();
+  http.expectOne(r => r.url.endsWith('/informe')).flush(informe([fila({})]));
+  component.expandido = true;
+  component.producto = 'producto';
+  component.version = '2';
+  component.trimestre = '1';
+  fixture.destroy();
+  const vuelta = TestBed.createComponent(PoaInforme);
+  vuelta.detectChanges();
+  http.expectOne(r => r.params.get('version') === '2' && !r.params.has('productoId')).flush(informe([fila({})]));
+  http.expectOne(r => r.params.get('productoId') === 'producto' && r.params.get('trimestre') === '1').flush(informe([fila({})]));
+  expect(vuelta.componentInstance.expandido).toBe(true);
+  expect(vuelta.componentInstance.filas()).toHaveLength(1);
+  http.verify();
+});

@@ -1,6 +1,7 @@
+import { recordar } from '../auth/memoria-vista';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '../auth/session';
 import { PoaCorrecciones } from './poa-correcciones';
@@ -42,10 +43,10 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
     <section class="panel execution-section" id="historial-ejecucion" aria-labelledby="historial-ejecucion-titulo" tabindex="-1"><h2 id="historial-ejecucion-titulo">Historial de ejecución</h2>
     @if (rows().length) {
       <div class="filtros ejec-filtros" role="group" aria-label="Filtrar avances">
-        <label>Actividad<select (change)="fActividad.set($any($event.target).value)"><option value="">Todas</option>@for (a of actividadesConAvance(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }</select></label>
-        <label>Mes<select (change)="fMes.set($any($event.target).value)"><option value="">Todos</option>@for (m of meses(); track m) { <option [value]="m">{{ m + '-01' | date:'MMMM y':'':es }}</option> }</select></label>
-        <label>Estado de la evidencia<select (change)="fEvidencia.set($any($event.target).value)"><option value="">Todos</option><option value="presentada">Por revisar</option><option value="observada">Observada</option><option value="validada">Validada</option><option value="sin">Sin evidencia</option></select></label>
-        <label>Semáforo declarado<select (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (desde 70 % hasta menos de 90 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option><option value="sin_regla">Sin regla validada</option></select></label>
+        <label>Actividad<select (change)="fActividad.set($any($event.target).value)"><option value="" [selected]="!fActividad()">Todas</option>@for (a of actividadesConAvance(); track a.id) { <option [value]="a.id" [selected]="fActividad() === a.id">{{ a.nombre }}</option> }</select></label>
+        <label>Mes<select (change)="fMes.set($any($event.target).value)"><option value="" [selected]="!fMes()">Todos</option>@for (m of meses(); track m) { <option [value]="m" [selected]="fMes() === m">{{ m + '-01' | date:'MMMM y':'':es }}</option> }</select></label>
+        <label>Estado de la evidencia<select [value]="fEvidencia()" (change)="fEvidencia.set($any($event.target).value)"><option value="">Todos</option><option value="presentada">Por revisar</option><option value="observada">Observada</option><option value="validada">Validada</option><option value="sin">Sin evidencia</option></select></label>
+        <label>Semáforo declarado<select [value]="fSemaforo()" (change)="fSemaforo.set($any($event.target).value)"><option value="">Todos</option><option value="verde">Verde (90 % o más)</option><option value="amarillo">Amarillo (desde 70 % hasta menos de 90 %)</option><option value="rojo">Rojo (menos de 70 %)</option><option value="sin_meta">Sin meta del mes</option><option value="sin_regla">Sin regla validada</option></select></label>
       </div>
       <p class="result-count" role="status">Mostrando {{ filasFiltradas().length }} de {{ rows().length }} avances</p>
     }
@@ -58,7 +59,7 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
         <div><span>Meta del mes</span><strong>{{ row.metaAlDeclarar ?? '—' }}</strong></div>
         <div><span>Cumplimiento declarado</span><strong class="ejec-pct">{{ row.regla !== 'acumulativa' && row.regla !== 'valor_final' ? 'Sin regla validada' : cumplimiento(row) === null ? 'Sin meta' : cumplimiento(row) + ' %' }}</strong></div>
       </div>
-      <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"></label><button type="submit" class="button button-secondary" [disabled]="busy()">Presentar evidencia</button></form>}
+      <p class="ejec-resultado">{{ row.resultado }}</p>@if (row.desviacion) { <p>Desviación: {{ row.desviacion }}</p> }@if(canWrite() && !cerrado(row.periodo)){<form aria-label="Presentar evidencia" (submit)="accion($event,'/evidencias',{ejecucionId:row.id})"><label>Tipo de evidencia<select name="tipo">@for(t of tipos; track t){<option [value]="t">{{t}}</option>}</select></label><label>Referencia del soporte<input name="referencia" required maxlength="2048"></label><label>Archivo opcional (hasta 5 MiB; no se admite para URL)<input type="file" name="archivo"><small>Si sales antes de enviar, tendrás que seleccionar el archivo de nuevo.</small></label><button type="submit" class="button button-secondary" [disabled]="busy()">Presentar evidencia</button></form>}
     @if(row.consecuencia){<p>Consecuencias: {{row.consecuencia}}</p>}@if(row.accionCorrectiva){<p>Acción propuesta: {{row.accionCorrectiva}}</p>}
     <details><summary>Planificación al declarar</summary>@if(row.poaVersionId){<p>Versión POA: {{row.poaVersionId}}</p><p>Versión del producto: {{row.productoVersionId}}</p>}@else{<p>El registro histórico no identifica las versiones de origen.</p>}@if(row.metaAlDeclarar!=null){<p>Meta mensual al declarar: {{row.metaAlDeclarar}}</p>}</details>
     @for (item of row.evidencias; track item.id) { <p class="ejec-evidencia">Evidencia v{{ item.version }} · {{ item.tipo }} · {{ item.estado }} · {{ item.referencia }} @if(item.observacion){— {{item.observacion}}}</p>
@@ -72,12 +73,12 @@ interface Row { id: string; consecuencia:string|null; accionCorrectiva:string|nu
     @if(puedeRevisar() && !cerrado(row.periodo)){<form aria-label="Revisar evidencia" (submit)="accion($event,'/evidencias/'+item.id+'/revision')"><label>Decisión<select name="estado" #decision (change)="0"><option value="observada">Observar</option><option value="validada">Validar</option></select></label><label>Motivo de la observación<textarea name="observacion" maxlength="1000" [required]="decision.value==='observada'"></textarea></label><button type="submit" class="button button-secondary" [disabled]="busy()">Guardar revisión</button></form>}
     @if(puedeCerrar()){ @if(cierrePendiente(item.id);as c){<form aria-label="Regularizar evidencia" (submit)="accion($event,'/regularizaciones',{cierreId:c.id,evidenciaId:item.id})"><label>Decisión<select name="decision"><option value="validada">Validar</option><option value="rechazada">Rechazar</option></select></label><label>Período de resolución (primer día del mes)<input type="date" name="periodoResolucion" required></label><label>Motivo<textarea name="motivo" required maxlength="1000"></textarea></label><button type="submit" class="button button-secondary" [disabled]="busy()">Registrar sin modificar el cierre</button></form>} } }</li> }</ul> } @else { <p class="vacio">{{ rows().length ? 'No hay avances que coincidan con los filtros.' : 'Aún no hay avances registrados.' }}</p> }</section>
     <section class="panel execution-section" id="cierres-ejecucion" aria-labelledby="cierres-ejecucion-titulo" tabindex="-1"><h2 id="cierres-ejecucion-titulo">Cierres</h2>@if(puedeCerrar()){<p>El trimestre actual puede cerrarse antes de tiempo solo cuando todas sus metas tienen resultados verificados y no quedan pendientes. Los cierres habituales al terminar el trimestre no cambian.</p><form aria-label="Cerrar trimestre" (submit)="cerrar($event,trimestre.value)"><label>Primer día del trimestre <input type="date" required #trimestre [readOnly]="busy()" (input)="rojos.set([])"></label>@for(r of rojos(); track r.id){<label>Acción correctiva para {{r.nombre}}<textarea [name]="r.id" required maxlength="2000"></textarea></label>}<button type="submit" class="button button-secondary" [disabled]="busy()">Cerrar trimestre</button></form>}@if (closures().length) {
-      <fieldset><legend>Filtrar resultados históricos</legend><label>Trimestre del cierre<select #periodo (change)="fPeriodo.set(periodo.value)"><option value="">Todos</option>@for(c of closures();track c.id){<option [value]="c.periodo">{{c.periodo}}</option>}</select></label>
-      <label>Área del cierre<select id="area-cierre" #areaCierre (change)="fArea.set(areaCierre.value)"><option value="">Todas</option>@for(a of areas();track a){<option [value]="a">{{a}}</option>}</select></label>
-      <label>Responsable del cierre<select id="responsable-cierre" #respCierre (change)="fResponsable.set(respCierre.value)"><option value="">Todos</option>@for(r of responsables();track r){<option [value]="r">{{r}}</option>}</select></label>
-      <label>Versión del producto<select #prod (change)="fProducto.set(prod.value)"><option value="">Todas</option>@for(p of productos();track p){<option [value]="p">{{p}}</option>}</select></label>
-      <label for="nivel-cierre">Nivel de cumplimiento</label><select id="nivel-cierre" #nivel (change)="fNivel.set(nivel.value)"><option value="">Todos</option><option value="rojo">Rojo</option><option value="amarillo">Amarillo</option><option value="verde">Verde</option><option value="no_aplica">No aplica</option><option value="sin_dato">Sin clasificación histórica</option></select></fieldset>
-      <label>Agrupar resultados por<select id="agrupar-cierre" #agrupar (change)="grupo.set(agrupar.value)">
+      <fieldset><legend>Filtrar resultados históricos</legend><label>Trimestre del cierre<select #periodo (change)="fPeriodo.set(periodo.value)"><option value="" [selected]="!fPeriodo()">Todos</option>@for(c of closures();track c.id){<option [value]="c.periodo" [selected]="fPeriodo() === c.periodo">{{c.periodo}}</option>}</select></label>
+      <label>Área del cierre<select id="area-cierre" #areaCierre (change)="fArea.set(areaCierre.value)"><option value="" [selected]="!fArea()">Todas</option>@for(a of areas();track a){<option [value]="a" [selected]="fArea() === a">{{a}}</option>}</select></label>
+      <label>Responsable del cierre<select id="responsable-cierre" #respCierre (change)="fResponsable.set(respCierre.value)"><option value="" [selected]="!fResponsable()">Todos</option>@for(r of responsables();track r){<option [value]="r" [selected]="fResponsable() === r">{{r}}</option>}</select></label>
+      <label>Versión del producto<select #prod (change)="fProducto.set(prod.value)"><option value="" [selected]="!fProducto()">Todas</option>@for(p of productos();track p){<option [value]="p" [selected]="fProducto() === p">{{p}}</option>}</select></label>
+      <label for="nivel-cierre">Nivel de cumplimiento</label><select id="nivel-cierre" #nivel [value]="fNivel()" (change)="fNivel.set(nivel.value)"><option value="">Todos</option><option value="rojo">Rojo</option><option value="amarillo">Amarillo</option><option value="verde">Verde</option><option value="no_aplica">No aplica</option><option value="sin_dato">Sin clasificación histórica</option></select></fieldset>
+      <label>Agrupar resultados por<select id="agrupar-cierre" #agrupar [value]="grupo()" (change)="grupo.set(agrupar.value)">
         <option value="">Sin agrupar</option><option value="periodo">Trimestre</option><option value="areaId">Área</option>
         <option value="responsable">Responsable</option><option value="productoVersionId">Versión de producto</option>
         <option value="semaforo">Nivel de cumplimiento</option><option value="estado">Estado de reporte</option>
@@ -229,9 +230,58 @@ export class PoaEjecucion {
       const enlace=document.createElement('a');enlace.href=URL.createObjectURL(blob);enlace.download='evidencia-'+id+'.bin';enlace.click();setTimeout(()=>URL.revokeObjectURL(enlace.href),1000);
     },error:()=>this.error.set('No se pudo descargar el archivo de evidencia.')});
   }
-  constructor(){this.load();
+  constructor(){
+    recordar('ejecucion-' + this.poaId, () => ({
+      fPeriodo: this.fPeriodo(),
+      fArea: this.fArea(),
+      fResponsable: this.fResponsable(),
+      fProducto: this.fProducto(),
+      fNivel: this.fNivel(),
+      grupo: this.grupo(),
+      fActividad: this.fActividad(),
+      fMes: this.fMes(),
+      fEvidencia: this.fEvidencia(),
+      fSemaforo: this.fSemaforo()
+    }), previo => {
+      this.fPeriodo.set(previo.fPeriodo);
+      this.fArea.set(previo.fArea);
+      this.fResponsable.set(previo.fResponsable);
+      this.fProducto.set(previo.fProducto);
+      this.fNivel.set(previo.fNivel);
+      this.grupo.set(previo.grupo);
+      this.fActividad.set(previo.fActividad);
+      this.fMes.set(previo.fMes);
+      this.fEvidencia.set(previo.fEvidencia);
+      this.fSemaforo.set(previo.fSemaforo);
+    });
+    this.load();
     this.http.get<{actividades:{id:string;nombre:string}[]}>(this.planUrl+'/programacion').subscribe({next:p=>this.actividades.set((p?.actividades??[]).map(a=>({id:a.id,nombre:a.nombre}))),error:()=>this.actividades.set([])});this.http.get<Anual|null>(this.url+'/cierre-anual').subscribe({next:a=>this.anual.set(a),error:()=>this.error.set('No se pudo consultar el cierre anual.')});}
   consolidar(){if(this.busy())return;this.busy.set(true);this.http.post<Anual>(this.url+'/cierre-anual',{}).subscribe({next:a=>{this.anual.set(a);this.busy.set(false);this.message.set('Cierre anual consolidado.');},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo consolidar el año.');}});}
-  declare(event:Event){event.preventDefault();const form=event.target as HTMLFormElement;const data=new FormData(form);this.busy.set(true);this.http.post(this.url+'/avances',{actividadId:data.get('actividadId'),periodo:data.get('periodo'),valor:Number(data.get('valor')),resultado:data.get('resultado'),desviacion:data.get('desviacion')||null,consecuencia:data.get('consecuencia')||null,accionCorrectiva:data.get('accionCorrectiva')||null}).subscribe({next:()=>{this.busy.set(false);form.reset();this.message.set('Avance registrado.');this.load();},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo registrar el avance.');}});}
+  private readonly formularios = new Set<HTMLFormElement>();
+
+  @HostListener('input', ['$event.target'])
+  registrarCambio(control: EventTarget | null) {
+    if (!(control instanceof HTMLElement)) return;
+    const form = control.closest('form');
+    if (form && form.querySelector('button[type=submit], button:not([type])')) this.formularios.add(form);
+  }
+
+  @HostListener('reset', ['$event.target'])
+  olvidar(form: EventTarget | null) { if (form instanceof HTMLFormElement) this.formularios.delete(form); }
+
+  canLeave() {
+    if (this.busy()) return false;
+    return ![...this.formularios].some(form => form.isConnected) ||
+      window.confirm('Se perderán los datos sin enviar y tendrás que volver a seleccionar los archivos. ¿Salir?');
+  }
+
+  declare(event:Event){
+    event.preventDefault();
+    if (this.busy()) return;
+    const form=event.target as HTMLFormElement;
+    const data=new FormData(form);
+    this.error.set(''); this.message.set('');
+    this.busy.set(true);
+    this.http.post(this.url+'/avances',{actividadId:data.get('actividadId'),periodo:data.get('periodo'),valor:Number(data.get('valor')),resultado:data.get('resultado'),desviacion:data.get('desviacion')||null,consecuencia:data.get('consecuencia')||null,accionCorrectiva:data.get('accionCorrectiva')||null}).subscribe({next:()=>{this.busy.set(false);form.reset();this.message.set('Avance registrado.');this.load();},error:(e:HttpErrorResponse)=>{this.busy.set(false);this.error.set(e.error?.title??'No se pudo registrar el avance.');}});}
   protected load(){this.http.get<{avances:Row[];cierres:Cierre[];regularizaciones:Regularizacion[]}>(this.url).subscribe({next:r=>{this.rows.set(r.avances);this.closures.set(r.cierres);this.regularizations.set(r.regularizaciones);},error:(e:HttpErrorResponse)=>this.error.set(e.error?.title??'No se pudo cargar la ejecución.')});}
 }

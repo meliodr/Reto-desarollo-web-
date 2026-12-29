@@ -1,7 +1,9 @@
+import { Operaciones } from './auth/operaciones';
+import { MemoriaVista } from './auth/memoria-vista';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map, tap } from 'rxjs';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationStart, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import type { PendingChanges } from './app.routes';
 import { Session } from './auth/session';
 import { MisActividades } from './poa/mis-actividades';
@@ -17,6 +19,7 @@ import { rolEtiqueta } from './cuenta/roles';
   styleUrl: './app.css',
 })
 export class App {
+  readonly operaciones = inject(Operaciones);
   readonly session = inject(Session);
   readonly feedback = inject(Feedback);
   readonly switchingInstitution = signal(false);
@@ -51,6 +54,33 @@ export class App {
     const partes = base.split(/[\s._-]+/).filter(Boolean);
     return ((partes[0]?.[0] ?? '?') + (partes[1]?.[0] ?? '')).toUpperCase();
   });
+
+  constructor() {
+    const memoria = inject(MemoriaVista);
+    const posicion = () => memoria.abrir<number>('posicion-' + this.router.url);
+    let cancelar = () => {};
+    this.router.events.pipe(takeUntilDestroyed()).subscribe(event => {
+      if (event instanceof NavigationStart) {
+        cancelar();
+        posicion().guardar(window.scrollY);
+      }
+      if (!(event instanceof NavigationEnd) || this.router.url.includes('#')) return;
+      const y = posicion().leer();
+      if (!y || typeof ResizeObserver === 'undefined') return;
+      // Los listados recuperan su altura al terminar la consulta. Cede ante interacción manual.
+      const controlador = new AbortController();
+      const observer = new ResizeObserver(() => {
+        if (document.documentElement.scrollHeight < y + window.innerHeight) return;
+        window.scrollTo({top: y, behavior: 'instant'});
+        cancelar();
+      });
+      cancelar = () => { observer.disconnect(); controlador.abort(); };
+      for (const tipo of ['wheel', 'pointerdown', 'keydown', 'touchstart']) {
+        window.addEventListener(tipo, cancelar, {once:true, signal: controlador.signal});
+      }
+      observer.observe(document.body);
+    });
+  }
 
   async logout() {
     const outlet = this.outlet();

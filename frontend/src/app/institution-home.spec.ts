@@ -87,3 +87,61 @@ it('distingue una bandeja sin respuesta de cero avisos y mantiene la selección 
   expect(avisos()).toBe('0');
   http.verify();
 });
+
+it('no anticipa un fallo durante la carga y permite recuperar solo los datos vigentes', () => {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: PeiApi, useValue: { list: () => of([]) } }],
+  });
+  const session = TestBed.inject(Session), http = TestBed.inject(HttpTestingController);
+  session.active.set({ id: 'a', nombre: 'Centro', rol: 'Auditor', dependenciaId: null,
+    modulos: { pei: true, poa: true } });
+  const f = TestBed.createComponent(InstitutionHome);
+  const alert = () => f.nativeElement.querySelector('[role=alert]');
+  f.detectChanges();
+  expect(alert()).toBeNull();
+  http.expectOne('/api/v1/bandeja').flush([]);
+  http.expectOne('/api/v1/poas').flush(null, { status: 503, statusText: 'Error' });
+  f.detectChanges();
+  expect(alert().textContent).toContain('POA');
+  expect(f.nativeElement.textContent).not.toContain('No hay planes');
+  alert().querySelector('button').click();
+  f.detectChanges();
+  expect(alert()).toBeNull();
+  http.expectOne('/api/v1/bandeja').flush([]);
+  http.expectOne('/api/v1/poas').flush([]);
+  f.detectChanges();
+  expect(alert()).toBeNull();
+  expect(f.nativeElement.textContent).toContain('No hay planes');
+  http.verify();
+});
+
+it('aísla errores de detalle y cancela consultas al cambiar de año', () => {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+  });
+  const session = TestBed.inject(Session), http = TestBed.inject(HttpTestingController);
+  session.active.set({ id: 'a', nombre: 'Centro', rol: 'Auditor', dependenciaId: null,
+    modulos: { pei: false, poa: true } });
+  const f = TestBed.createComponent(InstitutionHome);
+  const year = f.componentInstance.year();
+  f.detectChanges();
+  http.expectOne('/api/v1/bandeja').flush([]);
+  http.expectOne('/api/v1/poas').flush([year, year - 1].map(anio =>
+    ({ id: String(anio), anio, estado: 'publicado' })));
+  f.detectChanges();
+  const anteriores = http.match(r => r.url.includes('/' + year + '/'));
+  expect(anteriores).toHaveLength(3);
+  f.componentInstance.year.set(year - 1);
+  f.detectChanges();
+  expect(anteriores.every(r => r.cancelled)).toBe(true);
+  const base = '/api/v1/poas/' + (year - 1);
+  http.expectOne(base + '/programacion').flush({ actividades: [] });
+  http.expectOne(base + '/ejecucion').flush({ avances: [] });
+  http.expectOne(base + '/reprogramaciones').flush(null, { status: 403, statusText: 'Denegado' });
+  f.detectChanges();
+  expect(f.nativeElement.querySelector('[role=alert]').textContent).toContain('reprogramaciones POA (sin permiso)');
+  expect(f.nativeElement.textContent).toContain('Estado operativo');
+  expect(f.nativeElement.textContent).toContain('No hay avisos');
+  http.verify();
+});

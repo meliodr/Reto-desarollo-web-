@@ -48,9 +48,9 @@
 @if (estrategico()?.id === 'dea00000-0000-4000-8000-000000002026') {
   <p class="demo">Datos de demostración: metas, avances y decisiones simulados.</p>
 }
-@if (fallo() || unavailable()) {
+@if (errores().length) {
   <p role="alert" class="notice notice-error">
-    No se pudieron consultar todos los datos.
+    No se pudieron consultar los siguientes datos de {{ year() }} · {{ errores().join(', ') }}.
     <button type="button" class="text-button" (click)="reload()">Reintentar</button>
   </p>
 }
@@ -65,8 +65,8 @@
       </p>
     </section>
   </div>
-} @else if (loading() || (!detalle() && !fallo())) {
-  <p role="status">Consultando planes…</p>
+} @else if (loading() || !detalle()) {
+  <p role="status">{{ refrescando() ? 'Actualizando planes…' : 'Consultando planes…' }}</p>
 } @else if (!actuales().length && !unavailable()) {
   <div class="layout">
     <section class="box">
@@ -85,7 +85,10 @@
           }}<small>{{ corte().pei === null ? '' : '%' }}</small></strong
         >
         <span class="kpi-nota"
-          >T{{ quarter() }} {{ year() }} · {{ corte().total }} mediciones validadas</span
+          >
+          @if (sinPei()) { Mediciones no disponibles }
+          @else { T{{ quarter() }} {{ year() }} · {{ corte().total }} mediciones validadas }
+        </span
         >
         @if (estrategico()) {
           <a class="link" [routerLink]="seguimiento()">Ver mediciones del PEI</a>
@@ -101,7 +104,7 @@
         >
         <span class="kpi-nota"
           >T{{ quarter() }} ·
-          @if (corte().poa === null) {
+          @if (sinPoa()) { Datos no disponibles } @else if (corte().poa === null) {
             Sin actividades con meta
           } @else {
             {{ estados()[0] }} de {{ corte().valores.length }} actividades con meta
@@ -135,7 +138,7 @@
           }
         </span>
       </header>
-      @if (!hayResultados()) {
+      @if (!hayResultados() && !sinPei() && !sinPoa()) {
         <p class="nota sin-resultados">Aún no hay resultados trimestrales para {{ year() }}.</p>
       }
       <div
@@ -191,7 +194,7 @@
           <h2 id="estado-titulo">Estado operativo</h2>
           <span class="sub">T{{ quarter() }}</span>
         </header>
-        @if (corte().valores.length) {
+        @if (sinPoa()) { <p class="nota">Estado operativo no disponible.</p> } @else if (corte().valores.length) {
           <div class="strip" aria-hidden="true">
             @for (count of estados(); track $index) {
               <i [style.flex]="count"></i>
@@ -226,7 +229,7 @@
               >
             </li>
           } @empty {
-            <li class="nota">Sin actividades que finalicen en los próximos 30 días.</li>
+            <li class="nota">{{ sinPoa() ? 'Vencimientos no disponibles.' : 'Sin actividades que finalicen en los próximos 30 días.' }}</li>
           }
         </ul>
         @if (operativo(); as plan) {
@@ -247,7 +250,7 @@
             >
           </li>
         } @empty {
-          <li class="nota">No hay mediciones, avances ni solicitudes para este año.</li>
+          <li class="nota">{{ errores().length ? 'Consulta de movimientos incompleta.' : 'No hay mediciones, avances ni solicitudes para este año.' }}</li>
         }
       </ul>
     </section>
@@ -267,7 +270,9 @@
       <span class="sub">{{ items.length }} {{ items.length === 1 ? 'aviso' : 'avisos' }}</span>
     }
   </header>
-  @if (bandeja(); as items) {
+  @if (loading()) {
+    <p role="status">Consultando la bandeja…</p>
+  } @else if (bandeja(); as items) {
     <ul class="filas desplazable" tabindex="0" aria-label="Avisos recientes">
       @for (item of items.slice(0, 8); track item.ruta + item.id + item.accion) {
         <li>

@@ -1,3 +1,4 @@
+import { MemoriaVista } from '../auth/memoria-vista';
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -52,6 +53,7 @@ export class PoaInforme {
     verificada: 'Verificada', rechazada: 'Rechazada',
   };
   readonly opcionesEstado = Object.entries(this.estados);
+  expandido = false;
   agruparPor = '';
   readonly agrupacionConsultada = signal('');
   nombreGrupo(grupo: GrupoInforme) {
@@ -87,7 +89,17 @@ export class PoaInforme {
   readonly responsables = computed(() => [...new Set(this.filasOpciones().map(r => r.responsable))].sort());
   readonly ejes = computed(() => [...new Map(this.filasOpciones().filter(r => r.ejeId).map(r => [r.ejeId!, r.eje ?? 'Eje vinculado'])).entries()]);
 
+  private criterios() {
+    return { anio: this.anio, trimestre: this.trimestre, version: this.version,
+      estado: this.estado, agruparPor: this.agruparPor, area: this.area, producto: this.producto,
+      responsable: this.responsable, eje: this.eje, semaforo: this.semaforo, expandido: this.expandido };
+  }
+  private readonly memoria = inject(MemoriaVista).abrir<ReturnType<PoaInforme['criterios']>>('informe');
+
   constructor() {
+    this.destroy.onDestroy(() => {
+      if (this.contexto && this.session.poa()) this.memoria.guardar(this.criterios());
+    });
     this.session.contextChanged.pipe(takeUntilDestroyed()).subscribe(() => this.limpiarContexto());
     effect(() => {
       const activa = this.session.active();
@@ -96,24 +108,29 @@ export class PoaInforme {
         if (!permitido || !activa) { this.limpiarContexto(); return; }
         const contexto = JSON.stringify([activa.id, activa.rol, activa.dependenciaId]);
         if (contexto !== this.contexto) {
-          this.limpiarContexto(); this.contexto = contexto; this.consultar();
+          this.limpiarContexto(); this.contexto = contexto;
+          const previo = this.memoria.leer();
+          if (previo) Object.assign(this, previo);
+          this.consultar(Boolean(previo));
         }
       });
     });
   }
 
-  consultar() {
+  consultar(recuperar = false) {
     this.request?.unsubscribe();
     this.error.set(''); this.data.set(null);
     if (!this.session.poa()) return;
     if (this.anio === null || !Number.isInteger(this.anio) || this.anio < 1 || this.anio > 9999) {
       this.loading.set(false); this.error.set('Indica un año entero entre 1 y 9999.'); return;
     }
-    if (this.anio !== this.opciones()?.anio) this.version = '';
+    if (!recuperar && this.anio !== this.opciones()?.anio) this.version = '';
     const version = this.version;
     const agruparPor = this.agruparPor;
     const periodo = JSON.stringify([this.anio, this.trimestre, version]);
     const nuevasOpciones = periodo !== this.periodoOpciones;
+    // Reconstruye opciones autorizadas sin conservar resultados ni ampliar el ámbito.
+    const previo = recuperar ? this.criterios() : null;
     if (nuevasOpciones) this.limpiarFiltros();
     const sinFiltros = !this.area && !this.producto && !this.responsable && !this.eje && !this.semaforo && !this.estado;
     let params = new HttpParams().set('anio', this.anio);
@@ -126,6 +143,19 @@ export class PoaInforme {
     this.request = this.http.get<InformePoa>('/api/v1/poas/informe', { params })
       .pipe(takeUntil(this.session.contextChanged), takeUntilDestroyed(this.destroy)).subscribe({
         next: informe => {
+          if (previo && nuevasOpciones) {
+            this.opciones.set(informe);
+            this.periodoOpciones = periodo;
+            if (informe.areas.some(a => a.dependenciaId === previo.area)) this.area = previo.area;
+            if (this.productos().some(([id]) => id === previo.producto)) this.producto = previo.producto;
+            if (this.responsables().includes(previo.responsable)) this.responsable = previo.responsable;
+            if (this.ejes().some(([id]) => id === previo.eje)) this.eje = previo.eje;
+            this.semaforo = previo.semaforo;
+            if (this.area || this.producto || this.responsable || this.eje || this.semaforo) {
+              this.consultar();
+              return;
+            }
+          }
           this.agrupacionConsultada.set(agruparPor);
           this.versionConsultada.set(version);
           this.data.set(informe); this.loading.set(false);
@@ -133,6 +163,7 @@ export class PoaInforme {
         },
         error: (error: HttpErrorResponse) => {
           this.loading.set(false);
+          if (previo) Object.assign(this, previo);
           const fields = error.error?.errors as Record<string, string[]> | undefined;
           this.error.set(Object.values(fields ?? {}).flat().join(' ') || error.error?.title || 'No se pudo consultar el informe. Conservamos los filtros para que puedas reintentar.');
         },
@@ -142,6 +173,7 @@ export class PoaInforme {
   restablecer() { this.agruparPor = ''; this.version = ''; this.estado = ''; this.limpiarFiltros(); this.consultar(); }
   private limpiarFiltros() { this.area = ''; this.producto = ''; this.responsable = ''; this.eje = ''; this.semaforo = ''; }
   private limpiarContexto() {
+    this.expandido = false;
     this.request?.unsubscribe(); this.contexto = ''; this.periodoOpciones = '';
     this.agruparPor = ''; this.agrupacionConsultada.set('');
     this.version = ''; this.estado = ''; this.versionConsultada.set('');

@@ -1,3 +1,4 @@
+import { MemoriaVista } from '../auth/memoria-vista';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
@@ -102,6 +103,8 @@ export class Accesos {
   soloLectura = false;
   responsabilidad = '';
 
+  private readonly ultimaPagina = inject(MemoriaVista).abrir<number>('solicitudes');
+
   constructor() {
     effect((cleanup) => {
       this.objetivo = this.motivo = '';
@@ -125,7 +128,7 @@ export class Accesos {
         });
         cleanup(() => { miembros.unsubscribe(); areas.unsubscribe(); });
       }
-      this.cargarSolicitudes();
+      this.cargarSolicitudes(this.ultimaPagina.leer() ?? 1);
     });
   }
 
@@ -239,6 +242,7 @@ export class Accesos {
         next: (response) => {
           this.solicitudes.set(response.body ?? []);
           this.hayMas.set(response.headers.get('X-Hay-Mas') === 'true');
+          this.ultimaPagina.guardar(pagina);
           this.pagina.set(pagina);
           this.cargando.set(false);
         },

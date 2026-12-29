@@ -1,3 +1,4 @@
+import { recordar } from '../auth/memoria-vista';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso, BandejaService, esPendiente } from './bandeja';
@@ -80,10 +81,10 @@ import { Aviso, BandejaService, esPendiente } from './bandeja';
             /></label>
             <label
               >Tipo de aviso
-              <select [value]="tipo()" (change)="tipo.set($any($event.target).value)">
-                <option value="">Todos los tipos</option>
+              <select (change)="tipo.set($any($event.target).value)">
+                <option value="" [selected]="!tipo()">Todos los tipos</option>
                 @for (t of tipos(); track t) {
-                  <option [value]="t">{{ t }}</option>
+                  <option [value]="t" [selected]="t === tipo()">{{ t }}</option>
                 }
               </select></label
             >
@@ -128,6 +129,15 @@ export class Avisos {
   readonly bandeja = inject(BandejaService);
   readonly texto = signal('');
   readonly tipo = signal('');
+  constructor() {
+    recordar('avisos', () => ({
+      texto: this.texto(),
+      tipo: this.tipo()
+    }), previo => {
+      this.texto.set(previo.texto);
+      this.tipo.set(previo.tipo);
+    });
+  }
   readonly tipos = computed(() =>
     [...new Set((this.bandeja.avisos() ?? []).map((a) => a.accion))].sort((a, b) =>
       a.localeCompare(b, 'es'),

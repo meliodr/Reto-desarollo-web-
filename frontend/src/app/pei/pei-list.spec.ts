@@ -47,6 +47,18 @@ describe('búsqueda de PEI', () => {
     fixture.detectChanges();
   });
 
+  it('restaura el valor visible del selector junto con la consulta de publicaciones', () => {
+    list.state.set('publicado');
+    list.query.set('2170');
+    fixture.destroy();
+    fixture = TestBed.createComponent(PeiList);
+    fixture.detectChanges();
+    const selector = fixture.nativeElement.querySelector('select[aria-label="Estado del plan"]');
+    expect(selector.value).toBe('publicado');
+    expect(fixture.componentInstance.query()).toBe('2170');
+    expect(api.list).toHaveBeenLastCalledWith(true);
+  });
+
   it('busca los planes publicados por año de vigencia, incluidos ambos extremos', () => {
     list.state.set('publicado');
     fixture.detectChanges();

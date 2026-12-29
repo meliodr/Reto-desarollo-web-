@@ -231,7 +231,7 @@ export class PoaProgramacion {
       const url = this.url();
       this.refresh();
       const scope=this.session.draftScope();
-      const key=scope ? JSON.stringify(['sisplan.actividad',...scope,url]) : '';
+      const key=scope ? JSON.stringify(['sisplan.actividad',...scope,this.session.active()?.rol,this.session.active()?.dependenciaId,url]) : '';
       if (url !== previousUrl || this.recoveryKey!==key) {
         this.productDraftLocal = this.drafts.abrir('ficha-producto', url);
         this.productDraftTag = ''; this.productRecovered = false;
@@ -324,7 +324,7 @@ export class PoaProgramacion {
 
   canLeave() {
     if (this.busy()) return false;
-    return !this.hasPendingChanges() || window.confirm('¿Salir y descartar los cambios de este POA?');
+    return !this.hasPendingChanges() || window.confirm('¿Salir de este POA y descartar los cambios que no tengan copia local?');
   }
 
   beforeUnload(event: BeforeUnloadEvent) {

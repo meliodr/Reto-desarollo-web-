@@ -1,3 +1,4 @@
+import { recordar } from '../auth/memoria-vista';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Pei, PeiApi, PeiState, peiStateLabels } from './pei-api';
@@ -34,6 +35,16 @@ export class PeiList {
     });
   });
   constructor() {
+    recordar('lista-pei', () => ({
+      query: this.query(),
+      type: this.type(),
+      state: this.state()
+    }), previo => {
+      this.query.set(previo.query);
+      this.type.set(previo.type);
+      this.state.set(previo.state);
+    });
+
     effect((cleanup) => {
       const officialOnly = this.officialOnly();
       this.retry();

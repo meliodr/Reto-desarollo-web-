@@ -13,18 +13,24 @@
     </select></div>
   <div class="field"><label for="informe-version">Versión oficial</label>
     <select id="informe-version" name="version" [(ngModel)]="version" [disabled]="opciones()?.anio !== anio">
-      <option value="">Vigente · ejecución acumulada</option>
+      <option value="">Vigente · acumulada</option>
       @for (numero of opciones()?.versiones ?? []; track numero) {
-        <option [value]="numero">Versión {{ numero }} · solo sus declaraciones</option>
+        <option [value]="numero">Versión {{ numero }}</option>
       }
     </select></div>
-  <details class="otros-filtros"><summary>
+  <div class="otros-filtros">
+    <button type="button" class="button button-secondary" aria-controls="criterios-informe"
+      [attr.aria-expanded]="expandido" (click)="expandido = !expandido">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="M3 4h18v2l-7 8v5l-4 2v-7L3 6z" />
+      </svg>
     Más filtros
     @if (filtrosAvanzadosActivos; as total) {
       <span class="filtros-activos">{{ total }} {{ total === 1 ? 'seleccionado' : 'seleccionados' }}</span>
     }
-  </summary>
-  <div class="filtros-avanzados">
+    </button>
+  <div id="criterios-informe" class="filtros-avanzados" [hidden]="!expandido">
   <div class="field"><label for="informe-estado">Estado de verificación</label>
     <select id="informe-estado" name="estado" [(ngModel)]="estado">
       <option value="">Todos los estados</option>
@@ -46,7 +52,7 @@
     </select></div>
   <div class="field"><label for="informe-producto">Producto</label>
     <select id="informe-producto" name="producto" [(ngModel)]="producto">
-      <option value="">Todos los productos publicados</option>
+      <option value="">Todos los publicados</option>
       @for (p of productos(); track p[0]) { <option [value]="p[0]">{{ p[1] }}</option> }
     </select></div>
   <div class="field"><label for="informe-responsable">Responsable de seguimiento</label>
@@ -66,7 +72,7 @@
       <option value="amarillo">Amarillo · De 70 % a menos de 90 %</option><option value="rojo">Rojo · Menos de 70 %</option>
       <option value="no_aplica">No aplica · Sin meta positiva</option>
     </select></div>
-  </div></details>
+  </div></div>
   <div class="acciones"><button class="button button-primary" type="submit" [disabled]="loading()">{{ loading() ? 'Consultando…' : 'Consultar informe' }}</button>
     <button class="button button-secondary" type="button" [disabled]="loading()" (click)="restablecer()">Limpiar filtros</button></div>
 </form>

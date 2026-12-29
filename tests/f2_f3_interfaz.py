@@ -157,6 +157,42 @@ def programar(page, directory):
                 nivel.select_option('')
                 expect(corte.get_by_text('Acción correctiva al cierre: Verificar cobertura con la unidad responsable',exact=True)).to_have_count(1)
             comprobar_ancho(page)
+        with etapa_chromium('contrastar el informe de 2004 con las filas de la API y recuperar filtros'):
+            page.goto(WEB + '/poas/informe')
+            consultar = page.get_by_role('button', name='Consultar informe')
+            expect(consultar).to_be_enabled()
+            page.locator('#informe-anio').fill('2004')
+            page.locator('#informe-trimestre').select_option('1')
+            consultar.click()
+            expect(page.locator('.contexto-informe')).to_contain_text('POA 2004')
+            filtros = page.get_by_role('button', name='Más filtros')
+            filtros.click()
+            page.locator('#informe-agrupar').select_option('producto')
+            filtros.click()
+            with page.expect_response(lambda r: r.request.method == 'GET' and
+                                      r.url.startswith(WEB + '/api/v1/poas/informe?') and
+                                      'agruparPor=producto' in r.url) as respuesta:
+                consultar.click()
+            assert respuesta.value.ok
+            # Chromium puede liberar el cuerpo de red. Contrastar la tabla con otra lectura
+            # de la misma consulta autorizada, sin interceptar ni sustituir la respuesta de Angular.
+            lectura = page.request.fetch(respuesta.value.request, max_redirects=0)
+            assert lectura.ok
+            informe = lectura.json()
+            lectura.dispose()
+            filas = [r for a in informe['areas'] for g in a['grupos'] for r in g['resultados']]
+            assert filas and informe['trimestre'] == 1
+            expect(page.locator('.area-informe tbody tr')).to_have_count(len(filas))
+            expect(page.locator('.area-informe tbody tr').first).to_contain_text(filas[0]['actividad'])
+            actividades = page.locator('.area-informe tbody th a').all_inner_texts()
+            assert sorted(a.strip() for a in actividades) == sorted(r['actividad'] for r in filas)
+            page.locator('.area-informe tbody a').first.click()
+            expect(page.get_by_role('heading', name='Avances y evidencias')).to_be_visible()
+            page.go_back()
+            expect(page.locator('#informe-agrupar')).to_have_value('producto')
+            expect(page.locator('#informe-trimestre')).to_have_value('1')
+            expect(page.locator('.area-informe tbody tr')).to_have_count(len(filas))
+            comprobar_ancho(page)
         for ancho in (390,1280):
             page.set_viewport_size({'width':ancho,'height':844})
             page.goto(WEB+'/poas')
@@ -263,6 +299,11 @@ def main():
             active = next(m for m in session["instituciones"] if m["id"] == A)
             assert active["modulos"] == {"pei": args.modulo == "pei", "poa": args.modulo == "poa"}
             (programar if args.modulo == "poa" else medir)(page, args.capturas)
+        if args.modulo == 'poa' and os.environ.get('SISPLAN_CI_DESECHABLE') == '1':
+            from practica_ui import preparar
+            with etapa_chromium('preparar y reutilizar un borrador separado de los cierres'):
+                preparar(page)
+                preparar(page)
         if args.modulo == 'pei':
             with etapa_chromium('abrir desde la bandeja de Dirección la medición enviada por el analista'):
                 director = browser.new_page(viewport={'width':390,'height':844})

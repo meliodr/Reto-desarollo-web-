@@ -1,4 +1,4 @@
-<a class="back-link" href="/poas">← Planes operativos</a>
+<a class="back-link" routerLink="/poas">← Planes operativos</a>
 <header><h1>Incorporaciones al POA publicado</h1><p>La solicitud requiere presentación dentro de una ventana trimestral. Las decisiones y correcciones quedan registradas.</p></header>
 @if (notice()) { <p role="status" class="notice notice-success">{{notice()}}</p> }
 @if (error()) { <p role="alert" class="notice notice-error">{{error()}}</p> }
@@ -21,7 +21,7 @@
     <div class="field"><label for="inc-medium">Medio de verificación</label><textarea id="inc-medium" name="medio" [(ngModel)]="medio" maxlength="500" required></textarea></div>
     <div class="field"><label for="inc-why">Justificación</label><textarea id="inc-why" name="justificacion" [(ngModel)]="justificacion" maxlength="1000" required></textarea></div>
     <button class="button button-primary" type="submit" [disabled]="busy()">Guardar borrador</button>
-    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="formOpen.set(false)">Cancelar</button>
+    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="descartar()">Cancelar</button>
   </form>
 }
 @if (loading()) { <p role="status">Consultando expedientes…</p> } @else if (!rows().length) { <p>No hay expedientes de incorporación.</p> }

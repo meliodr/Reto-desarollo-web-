@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { Session } from '../auth/session';
 import { TestBed } from '@angular/core/testing';
 import { PoaIncorporaciones } from './poa-incorporaciones';
@@ -8,7 +8,7 @@ import { PoaIncorporaciones } from './poa-incorporaciones';
 function montar() {
   TestBed.configureTestingModule({
     imports: [PoaIncorporaciones],
-    providers: [provideHttpClient(), provideHttpClientTesting(),
+    providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'poa-1' } } } }],
   });
   const fixture = TestBed.createComponent(PoaIncorporaciones);

@@ -133,6 +133,7 @@ interface Propuesta {
             <label
               >Ventana trimestral<select
                 name="periodo"
+                aria-describedby="ayuda-periodo"
                 [(ngModel)]="propuesta.periodo"
                 (ngModelChange)="cambioPropuesta()"
               >
@@ -141,8 +142,9 @@ interface Propuesta {
                     Trimestre {{ $index + 1 }}
                   </option>
                 }
-              </select></label
-            >
+              </select>
+              <small id="ayuda-periodo">Envía la solicitud dentro de la ventana autorizada, antes del cierre del trimestre.</small>
+            </label>
             @for (c of campos; track c[0]) {
               <label
                 >{{ c[1]
@@ -476,7 +478,9 @@ export class PoaContinuidad {
             err.status === 0 || err.status >= 500
               ? 'No se pudo confirmar el envío. La propuesta se conserva; comprueba el expediente antes de reintentar.'
               : err.error?.title ||
-                  'No se guardó. Revisa la ventana, tu asignación, el estado y las metas del producto.',
+                  (!e && err.status === 409
+                    ? 'No se guardó la solicitud. Comprueba que la ventana esté abierta y el trimestre siga sin cerrar. Revisa también el saldo del producto.'
+                    : 'No se guardó. Revisa la ventana, tu asignación, el estado y las metas del producto.'),
           );
         },
       });

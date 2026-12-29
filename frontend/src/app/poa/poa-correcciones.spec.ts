@@ -76,6 +76,35 @@ it('mantiene la retirada tras el cierre y la desactiva al leer el acto terminal'
   http.verify();
 });
 
+it('conserva la captura y exige consultar antes de repetir un envío incierto', () => {
+  const { fixture, component, http } = montar('ResponsableArea');
+  const url = component.url();
+  component.consultar();
+  http.expectOne(url).flush([]);
+  fixture.detectChanges();
+  const root: HTMLElement = fixture.nativeElement;
+  const form = root.querySelector('form')!;
+  const valor = form.querySelector<HTMLInputElement>('input[name="valor"]')!;
+  valor.value = 'Acta revisada';
+  enviar(form, 'Corregir la referencia');
+  http.expectOne(url).error(new ProgressEvent('error'));
+  fixture.detectChanges();
+  expect(root.querySelector('[role=alert]')?.textContent).toContain('No pudimos confirmar el envío');
+  expect(form.querySelector('button')?.getAttribute('aria-disabled')).toBe('true');
+  expect(valor.value).toBe('Acta revisada');
+  enviar(form, 'Corregir la referencia');
+  http.expectNone(url);
+  const consultar = Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes('Volver a consultar'))!;
+  consultar.click();
+  const req = http.expectOne(url);
+  expect(req.request.method).toBe('GET');
+  req.flush([]);
+  fixture.detectChanges();
+  expect(valor.value).toBe('Acta revisada');
+  expect(form.querySelector('button')?.getAttribute('aria-disabled')).toBeNull();
+  http.verify();
+});
+
 it('solicita referencia o tipo con valor explícito aun si el formulario tiene explicación', () => {
   const { fixture, component, http } = montar('ResponsableArea');
   component.consultar();

@@ -29,6 +29,9 @@ template:`
 <details (toggle)="alAbrir(panel.open)" #panel><summary #titulo>Correcciones de la evidencia</summary>
   <p class="feedback" role="status" aria-atomic="true">{{ progreso() }}</p>
   <p class="feedback" role="alert" aria-atomic="true">{{ error() }}</p>
+  @if (requiereConsulta() || (!listo() && error())) {
+    <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="volverAConsultar()">Volver a consultar</button>
+  }
   @if(listo()){
     @for(grupo of expedientes();track grupo.id){
       <h4>Corrección {{ $index + 1 }}</h4>
@@ -47,14 +50,14 @@ template:`
         <sisplan-borrador-recuperado [de]="retiro" (descartar)="retiro.descartar()" />
         <input type="hidden" name="accion" value="retirar">
         <label>Motivo de la retirada<textarea name="detalle" required maxlength="2048"></textarea></label>
-        <button class="button button-secondary" [attr.aria-disabled]="ocupado() ? true : null">Retirar solicitud de corrección</button>
+        <button class="button button-secondary" [attr.aria-disabled]="(ocupado() || requiereConsulta()) ? true : null">Retirar solicitud de corrección</button>
       </form>
     }
     @if(grupo.acciones.length){<form [conservar]="url() + '/' + grupo.id" #copia="conservado" (submit)="enviar($event,grupo.id,grupo)"><sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" /><label>Decisión<select name="accion">@for(a of grupo.acciones;track a){<option [value]="a">{{nombres[a]}}</option>}</select></label>
-      <label>{{grupo.acciones[0]==='corregir'?'Motivo de la corrección':'Motivo de la decisión'}}<textarea name="detalle" required maxlength="2048"></textarea></label><button class="button button-secondary" [attr.aria-disabled]="ocupado() ? true : null">Guardar en el expediente</button></form>}
+      <label>{{grupo.acciones[0]==='corregir'?'Motivo de la corrección':'Motivo de la decisión'}}<textarea name="detalle" required maxlength="2048"></textarea></label><button class="button button-secondary" [attr.aria-disabled]="(ocupado() || requiereConsulta()) ? true : null">Guardar en el expediente</button></form>}
     } @empty {<p>No hay expedientes de corrección para esta evidencia.</p>}
-    @if(!cerrado() && !hayAbierta() && rol()==='ResponsableArea'){<form [conservar]="url() + '/nueva'" #copia="conservado" (submit)="enviar($event,null,null)"><sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" /><label>Campo autorizado<select name="campo"><option value="referencia">Referencia</option><option value="tipo">Tipo de soporte (sin archivo)</option></select></label><label>Valor corregido<input name="valor" required maxlength="2048"></label><label>Justificación<textarea required maxlength="2048" name="detalle"></textarea></label><button class="button button-secondary" [attr.aria-disabled]="ocupado() ? true : null">Solicitar corrección delimitada</button></form>}
-  } @else if(!ocupado() && error()){<button type="button" class="button button-secondary" (click)="consultar()">Volver a consultar</button>}
+    @if(!cerrado() && !hayAbierta() && rol()==='ResponsableArea'){<form [conservar]="url() + '/nueva'" #copia="conservado" (submit)="enviar($event,null,null)"><sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" /><label>Campo autorizado<select name="campo"><option value="referencia">Referencia</option><option value="tipo">Tipo de soporte (sin archivo)</option></select></label><label>Valor corregido<input name="valor" required maxlength="2048"></label><label>Justificación<textarea required maxlength="2048" name="detalle"></textarea></label><button class="button button-secondary" [attr.aria-disabled]="(ocupado() || requiereConsulta()) ? true : null">Solicitar corrección delimitada</button></form>}
+  }
 </details>`})
 export class PoaCorrecciones {
   readonly cambioGuardado=output<void>();
@@ -63,6 +66,7 @@ export class PoaCorrecciones {
   readonly rol=computed(()=>this.sesion.active()?.rol); readonly eventos=signal<Evento[]>([]);
   private readonly titulo = viewChild<ElementRef<HTMLElement>>('titulo');
   readonly progreso = signal('');
+  readonly requiereConsulta = signal(false);
   readonly listo=signal(false); readonly ocupado=signal(false); readonly error=signal('');
   readonly actos:Record<string,string>={
     solicitar:'Solicitud presentada', retirar:'Solicitud retirada', remitir:'Remitida a Planificación',
@@ -81,6 +85,10 @@ export class PoaCorrecciones {
   });
   readonly hayAbierta=computed(()=>this.expedientes().some(g=>g.abierta));
   alAbrir(abierto:boolean){if(abierto && !this.ocupado())this.consultar();}
+  volverAConsultar() {
+    this.titulo()?.nativeElement.focus();
+    this.consultar();
+  }
   consultar(confirmacion = '') {
     if (this.ocupado() && !confirmacion) return;
     this.ocupado.set(true);
@@ -89,13 +97,14 @@ export class PoaCorrecciones {
     this.http.get<Evento[]>(this.url()).subscribe({
       next: eventos => {
         this.eventos.set(eventos);
+        this.requiereConsulta.set(false);
         this.listo.set(true);
         this.ocupado.set(false);
         this.progreso.set(confirmacion);
       },
       error: () => {
         this.ocupado.set(false);
-        this.listo.set(false);
+        if (!this.requiereConsulta()) this.listo.set(false);
         this.progreso.set('');
         this.error.set(confirmacion
           ? `${confirmacion} No se pudo actualizar el historial. Vuelve a consultarlo.`
@@ -103,7 +112,7 @@ export class PoaCorrecciones {
       },
     });
   }
-  enviar(event:Event,expediente:string|null,grupo:Grupo|null){event.preventDefault();const form=event.target as HTMLFormElement;if(this.ocupado()||!form.reportValidity())return;
+  enviar(event:Event,expediente:string|null,grupo:Grupo|null){event.preventDefault();const form=event.target as HTMLFormElement;if(this.ocupado() || this.requiereConsulta() || !form.reportValidity())return;
     const datos=new FormData(form);const accion=String(datos.get('accion')??'solicitar');const campo=accion==='corregir'?grupo?.campo:accion==='solicitar'?String(datos.get('campo')??'referencia'):null;const valor=accion==='corregir'?grupo?.valor:accion==='solicitar'?String(datos.get('valor')??'').trim():null;
     if(accion==='retirar'){
       if(!this.expedientes().some(g=>g.id===expediente && g.puedeRetirar)) return;
@@ -125,6 +134,7 @@ export class PoaCorrecciones {
       error: (err: HttpErrorResponse) => {
         this.ocupado.set(false);
         this.progreso.set('');
+        this.requiereConsulta.set(err.status === 0);
         this.error.set(err.status === 0
           ? 'No pudimos confirmar el envío. Consulta el historial antes de repetir la operación.'
           : err.error?.title ?? 'No se guardó la operación.');

@@ -81,3 +81,39 @@ El inventario de rutas está en [app.routes.ts](../frontend/src/app/app.routes.t
 **Límites.** El guion completo combina pasos de navegador, pruebas HTTP y comprobaciones manuales. No se ha recorrido cada combinación de rol y pantalla de principio a fin en una misma sesión. El zoom nativo se comprobó en Chrome. Edge pasó después la comprobación de 24 rutas con perfil aislado, incluida la ampliación nativa al 200 %. Falta la sesión manual con lector de pantalla. Los adjuntos nunca se conservan y hay que volver a seleccionarlos. Los datos del cierre trimestral requieren confirmación antes de salir. Las propuestas y decisiones en memoria no sobreviven a una recarga completa, y el navegador avisa antes de cerrar o recargar la pestaña. También se pide confirmación al cerrar sesión o cambiar de institución, porque en ambos casos se eliminan. Las fichas con recuperación local conservan sus controles de versión. La protección de envíos en una pestaña no garantiza idempotencia entre dispositivos. No se modificaron contratos, permisos, persistencia del servidor ni cálculos.
 
 **Repetición.** En frontend ejecuta `npm test -- --watch=false` y `npm run build`. No hay tarea lint en package.json. Desde la raíz ejecuta `python contracts/verificar_f0.py`. Para PostgreSQL, Keycloak y Chromium usa la [verificación de SISPLAN](../.github/workflows/f0.yml) en un ejecutor desechable con los puertos libres. El comando de integración es `bash infra/ci/verificar-f0.sh`. Consulta el resultado del PR para el estado de esa ejecución. No uses una instalación compartida.
+
+## Cierre de las comprobaciones del ZIP
+
+El ensayo en Edge usó una sesión de navegador, cuentas ficticias, la API
+de SISPLAN y PostgreSQL desechable. Se prepararon calendarios para los períodos
+de prueba y planes publicados para la evaluación final, la incorporación y
+los cierres. El guion por rol contiene los datos para repetir cada etapa.
+
+| Control | Perfil y condición de prueba | Resultado comprobado |
+| --- | --- | --- |
+| Proponer los cuatro trimestres | Administración institucional, año 2361 con fechas y zona completas | Se propusieron cuatro trimestres. Superadministración aprobó cada uno por separado. |
+| Guardar ajuste | Administración institucional, primer trimestre de 2362 y tres límites con desplazamiento horario | Se presentó el ajuste y el Auditor no vio el formulario. Cada formulario tiene nombre y las fechas anuales están asociadas a la ayuda de formato. |
+| Guardar configuración | Superadministración con suscripción vigente y motivo de ensayo | La API guardó la revisión y la interfaz confirmó el cambio. |
+| Anterior | Administración institucional, búsqueda de Rosa con más de una página | Se avanzó a la segunda página y se volvió a la primera. |
+| Registrar medición | Analista, indicador mensual de un PEI publicado, marzo de 2008 y valor 76,25 | Se guardó la medición y quedó disponible para Dirección de Planificación. |
+| Registrar evaluación final | Analista, PEI concluido con balance por objetivo | Se registró y se volvió a consultar como Auditor. |
+| Consultar saldo verificado y preparar borrador | Responsable de área, producto publicado con saldo pendiente en el POA de 2002 | Se consultó el saldo y Planificación autorizó la continuidad. Después se consolidaron los cuatro cierres. |
+
+También se ensayaron la publicación del PEI con devolución y corrección, la
+publicación del POA vinculado, una incorporación con nueva versión, la consulta
+del informe como Auditor y el aislamiento entre instituciones. En un trimestre
+vigente, la interfaz mostró el rechazo del cierre con un acta pendiente y
+permitió cerrar tras validarla. La API confirmó el cierre persistido.
+
+En Correcciones de la evidencia se recorrieron seis perfiles y un acceso de
+otra área. Se comprobaron los nombres de las acciones, la cancelación con teclado,
+el regreso del foco al encabezado y el aviso de retirada. Al interrumpir un
+envío, se conservó el texto y se exigió consultar el historial antes de enviarlo
+otra vez. Se probó que el formulario se habilita de nuevo tras la consulta.
+
+**Comprobación manual pendiente.** El teclado y el árbol de accesibilidad
+se comprobaron en Edge. La sesión de escritorio disponible no pudo abrir
+el entorno aislado con Narrador. La prueba manual con Narrador o NVDA debe
+comprobar el foco, la ayuda, los errores y las confirmaciones. Queda la
+aceptación conjunta del equipo y cualquier combinación de datos, permisos y
+estados que no figure en la matriz del ensayo.

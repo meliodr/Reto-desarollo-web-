@@ -85,6 +85,20 @@ def programar(page, directory):
     expect(page.get_by_role("button", name="Remitir a Área", exact=True)).to_have_count(0)
     page.reload()
     expect(page.get_by_text(re.compile(r"Formar al equipo · 3\.2500"))).to_be_visible()
+    with etapa_chromium('comprobar el enlace de regreso y desplegar el cronograma con teclado'):
+        enlace = page.locator('main .back-link')
+        expect(enlace).to_be_visible()
+        assert 'underline' in enlace.evaluate('(a) => getComputedStyle(a).textDecorationLine')
+        cronograma = page.locator('main summary').filter(has_text='Cronograma mensual').first
+        expect(cronograma).to_be_visible()
+        assert cronograma.evaluate('(el) => el.getBoundingClientRect().height >= 44')
+        cronograma.focus()
+        cronograma.press('Enter')
+        expect(cronograma).to_be_focused()
+        expect(cronograma.locator('..')).to_have_js_property('open', True)
+        comprobar_ancho(page)
+        cronograma.press('Space')
+        expect(cronograma.locator('..')).to_have_js_property('open', False)
     with etapa_chromium('cancelar y confirmar la retirada de la aprobación inicial'):
         retirada=page.get_by_role('button',name='Retirar solicitud',exact=True)
         expect(retirada).to_be_visible()

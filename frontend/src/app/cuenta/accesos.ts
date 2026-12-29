@@ -56,6 +56,7 @@ const base = '/api/v1/administracion/accesos';
   templateUrl: './accesos.html',
   styles: `
     :host, .vista, .seccion, form, .decision { min-width: 0; overflow-wrap: anywhere; }
+    .vista, .seccion { grid-template-columns: minmax(0, 1fr); }
     form, .decision, fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; max-width: 42rem; }
     select, textarea, input:not([type=checkbox]) { min-width: 0; width: 100%; }
     fieldset { border: 1px solid var(--line); border-radius: .8rem; padding: 1rem; margin: 0; min-width: 0; }
@@ -68,7 +69,7 @@ const base = '/api/v1/administracion/accesos';
     .lista-solicitudes li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .8fr); gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); }
     .lista-solicitudes p { margin: .45rem 0; }
     small { display: block; color: var(--muted); }
-    @media (max-width: 700px) { .lista-solicitudes li { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) { .lista-solicitudes li { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
 export class Accesos {

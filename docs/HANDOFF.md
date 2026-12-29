@@ -1,13 +1,15 @@
 # SISPLAN · entrega al equipo
 
-## Continuación · retirada de la aprobación inicial
+## Entrega del 29 de diciembre de 2026
 
-RF-029 vuelve a parcial al cotejar su cláusula común de retirada. El
-[caso de producto](auditoria/RF-029-RETIRADA-PRODUCTO.md) incorpora la retirada
-por el último solicitante antes de aprobación técnica, con ETag y confirmación,
-sin borrar historial ni modificar otros productos. La matriz cuenta 61 hechos y
-un parcial. Quedan por cerrar los otros expedientes iniciales y las correcciones;
-las entregas históricas de 62 hechos no certificaban esta cláusula completa.
+La [matriz vigente](GAPS.md) registra los 62 criterios principales del flujo del equipo.
+RF-024 y RF-026 mantienen la distribución de aprobaciones del PR #51. Revisar esa diferencia
+con el evaluador antes de afirmar conformidad literal con el SRS. Los cortes anteriores son históricos.
+
+El [ensayo de RF-029](auditoria/RF-029-RETIRADAS.md) incluye las dos retiradas, la comprobación
+de Edge y los pasos para la aceptación en grupo. Al actualizar la instalación, aplicar las
+migraciones 0091 y 0092 con el migrador habitual antes de usar la nueva interfaz.
+Para la demo local, seguir el [README](../README.md) y el [recorrido](RECORRIDO-UI.md).
 
 ## Continuación · POA en móvil y escritorio sin matrices privadas
 

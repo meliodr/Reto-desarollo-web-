@@ -37,8 +37,8 @@ interface Trimestre {
   } @else { <p role="status">Consultando calendario…</p> }
   @if (session.active()?.rol === 'AdministradorInstitucional') {
     <sisplan-borrador-recuperado [de]="borrador" (descartar)="descartar()" />
-    <form class="panel form-section form-section-body detail-fields" #form="ngForm" (ngSubmit)="proponer()">
-      <h2>Ajustar un trimestre</h2>
+    <form class="panel form-section form-section-body detail-fields" aria-labelledby="cal-ajuste-titulo" #form="ngForm" (ngSubmit)="proponer()">
+      <h2 id="cal-ajuste-titulo">Ajustar un trimestre</h2>
       <div class="field"><label for="cal-periodo">Primer día del trimestre</label><input id="cal-periodo" type="date" required name="periodo" [(ngModel)]="periodo" /></div>
       <div class="field"><label for="cal-zona">Zona horaria institucional</label><input id="cal-zona" required name="zona" placeholder="America/Santo_Domingo" [(ngModel)]="zona" /></div>
       <div class="field calendario-ancho"><label for="cal-feriados">Feriados del trimestre</label><input id="cal-feriados" name="feriados" aria-describedby="cal-feriados-ayuda" [(ngModel)]="feriados" />
@@ -49,16 +49,17 @@ interface Trimestre {
       <div class="field"><label for="cal-limite">Límite de solicitudes</label><input id="cal-limite" required name="limite" aria-describedby="cal-horas-ayuda" [(ngModel)]="limite" /></div>
       <div class="calendario-ancho"><button class="button button-primary" [disabled]="!form.valid || ocupado()">Guardar ajuste</button></div>
     </form>
-    <form class="panel form-section form-section-body detail-fields" #anualForm="ngForm" (ngSubmit)="proponerAnual()">
-      <h2>Proponer calendario anual</h2>
+    <form class="panel form-section form-section-body detail-fields" aria-labelledby="cal-anual-titulo" #anualForm="ngForm" (ngSubmit)="proponerAnual()">
+      <h2 id="cal-anual-titulo">Proponer calendario anual</h2>
       <div class="field"><label for="cal-anio">Año</label><input id="cal-anio" type="number" min="2000" max="9998" required name="anio" [(ngModel)]="anio" (ngModelChange)="prepararTrimestres()" /></div>
       <div class="field"><label for="cal-anual-zona">Zona horaria institucional</label><input id="cal-anual-zona" required name="zona" [(ngModel)]="zona" /></div>
+      <p id="cal-anual-horas" class="field-hint calendario-ancho">Incluye el desplazamiento horario en cada fecha, como en 2026-03-21T16:00:00-04:00.</p>
       @for (q of trimestres; track $index) {
         <fieldset class="calendario-ancho calendario-propuesta"><legend>Trimestre {{ $index + 1 }} · {{q.periodo}}</legend>
           <label>Feriados (AAAA-MM-DD, separados por coma)<input [name]="'feriados'+$index" [(ngModel)]="q.feriados" /></label>
-          <label>Límite de entrega<input required [name]="'entrega'+$index" [(ngModel)]="q.limiteEntrega" /></label>
-          <label>Inicio de solicitudes<input required [name]="'inicio'+$index" [(ngModel)]="q.inicioSolicitudes" /></label>
-          <label>Límite de solicitudes<input required [name]="'limite'+$index" [(ngModel)]="q.limiteSolicitudes" /></label>
+          <label>Límite de entrega<input required aria-describedby="cal-anual-horas" [name]="'entrega'+$index" [(ngModel)]="q.limiteEntrega" /></label>
+          <label>Inicio de solicitudes<input required aria-describedby="cal-anual-horas" [name]="'inicio'+$index" [(ngModel)]="q.inicioSolicitudes" /></label>
+          <label>Límite de solicitudes<input required aria-describedby="cal-anual-horas" [name]="'limite'+$index" [(ngModel)]="q.limiteSolicitudes" /></label>
         </fieldset>
       }
       <div class="calendario-ancho"><button class="button button-primary" [disabled]="!anualForm.valid || ocupado()">Proponer los cuatro trimestres</button></div>

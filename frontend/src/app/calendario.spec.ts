@@ -17,6 +17,10 @@ describe('calendario anual', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/v1/calendario').flush([]);
     http.match(r => r.url === '/api/v1/calendario/eventos').forEach(r => r.flush([]));
+    const anual = fixture.nativeElement.querySelector('form[aria-labelledby="cal-anual-titulo"]') as HTMLFormElement;
+    const ayuda = anual.querySelector('#cal-anual-horas')!;
+    expect(ayuda.textContent).toContain('desplazamiento horario');
+    expect(anual.querySelectorAll('fieldset input[required][aria-describedby="cal-anual-horas"]')).toHaveLength(12);
     const component = fixture.componentInstance;
     component.zona = 'America/Santo_Domingo';
     component.anio = 2027;

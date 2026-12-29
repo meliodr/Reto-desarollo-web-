@@ -20,13 +20,13 @@ internal static partial class PoaProgramacionEndpoints
         Responsable Responsable, DateOnly Inicio, DateOnly Fin, string?[] Meses, string? Regla, bool Excluida = false,
         string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
     private sealed record Evento(string Accion, string EstadoAnterior, string EstadoNuevo, long Revision,
-        string? Motivo, string Sujeto, DateTime Fecha);
+        string? Motivo, string Sujeto, DateTime Fecha, Guid? ComposicionId);
     private sealed record AreaInput(Guid DependenciaId);
     private sealed record ProductInput(string? Nombre, string? Descripcion, Responsable? ResponsablePrincipal, Guid? DependenciaId);
     private sealed record ActivityInput(Guid ProductoId, string? Nombre, string? Meta, string? Unidad,
         Responsable? Responsable, DateOnly? Inicio, DateOnly? Fin, string?[]? Meses, string? Regla = "acumulativa",
         string? IndicadorOperativo = null, string? MedioVerificacion = null, string? Tareas = null);
-    private sealed record TransitionInput(string? Accion, string? Motivo, Guid[]? Versiones = null, Guid? DependenciaId = null);
+    private sealed record TransitionInput(string? Accion, string? Motivo, Guid[]? Versiones = null, Guid? DependenciaId = null, Guid? ComposicionId = null);
     private sealed record Transition(string Estado, string Rol, string Destino, bool Motivo = false);
 
     private static readonly Dictionary<string, Transition[]> Transitions = new(StringComparer.Ordinal)
@@ -161,11 +161,11 @@ internal static partial class PoaProgramacionEndpoints
                     JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=ANY(ov.composiciones) AND cp.producto_id=a.producto_id
                     JOIN sisplan.poa_producto_version v ON v.id=cp.version_id) o ON true
                 WHERE a.poa_id=@id ORDER BY 8, 3, a.id;
-            SELECT accion, estado_anterior, estado_nuevo, revision, motivo, sujeto, registrada_en
+            SELECT accion, estado_anterior, estado_nuevo, revision, motivo, sujeto, registrada_en, composicion_id
                 FROM sisplan.poa_transicion WHERE poa_id=@id ORDER BY revision DESC;
             SELECT emisor, sujeto FROM sisplan.responsables_poa(@area);
             SELECT c.id,c.estado,c.decision,v.id,v.numero,v.contenido->>'nombre',o.numero,
-                   d.nombre,c.dependencia_id
+                   d.nombre,c.dependencia_id,sisplan.puede_retirar_composicion(c.id)
             FROM sisplan.poa_composicion_area c
             JOIN sisplan.dependencia d ON d.id=c.dependencia_id AND d.institucion_id=c.institucion_id
             JOIN sisplan.poa_composicion_producto cp ON cp.composicion_id=c.id
@@ -211,14 +211,15 @@ internal static partial class PoaProgramacionEndpoints
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 historial.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3),
-                    reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5), reader.GetDateTime(6)));
+                    reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5), reader.GetDateTime(6),
+                    reader.IsDBNull(7) ? null : reader.GetGuid(7)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 responsables.Add(new(reader.GetString(0), reader.GetString(1)));
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 composiciones.Add(new { composicionId=reader.GetGuid(0), estado=reader.GetString(1), motivo=reader.IsDBNull(2)?null:reader.GetString(2), versionId=reader.GetGuid(3), numero=reader.GetInt32(4), producto=reader.GetString(5), poaVersion=reader.IsDBNull(6)?(int?)null:reader.GetInt32(6),
-                    area=reader.GetString(7), dependenciaId=reader.GetGuid(8) });
+                    area=reader.GetString(7), dependenciaId=reader.GetGuid(8), puedeRetirar=reader.GetBoolean(9) });
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 participaciones.Add(ReadParticipation(reader));
@@ -508,13 +509,13 @@ internal static partial class PoaProgramacionEndpoints
         HttpResponse response, SesionInstitucional source, CancellationToken ct)
     {
         var action = input.Accion ?? "";
-        if (action != "enviar" && !Transitions.ContainsKey(action))
+        if (action is not ("enviar" or "retirar") && !Transitions.ContainsKey(action))
             return FieldError("accion", "Selecciona una transición del POA.");
         var role = source.Activa!.Rol;
-        if (action == "enviar" && role != "ResponsableArea"
+        if (action is ("enviar" or "retirar") && role != "ResponsableArea"
             || action == "aprobar_area" && role != "DirectorArea"
             || action == "consolidar" && role != "DirectorPlanificacion"
-            || action is not ("enviar" or "aprobar_area" or "consolidar") && !Transitions[action].Any(r => r.Rol == role))
+            || action is not ("enviar" or "retirar" or "aprobar_area" or "consolidar") && !Transitions[action].Any(r => r.Rol == role))
             return Results.Problem(statusCode: 403, title: "El rol activo no puede realizar esta transición.");
 
         await using var transaction = await source.Conexion.BeginTransactionAsync(ct);
@@ -526,8 +527,16 @@ internal static partial class PoaProgramacionEndpoints
         var areaPlan = plan!;
         Guid? selectedArea = null;
         var areaDecision = false;
+        if ((action == "retirar") != input.ComposicionId.HasValue)
+            return FieldError("composicionId", "Identifica la composición únicamente para retirarla.");
         // La composición se tramita por área; solo consolidar cierra la revisión institucional.
-        if (Editable(plan.Estado) && action is ("enviar" or "aprobar_area" or "devolver" or "rechazar" or "consolidar")) {
+        if (action == "retirar") {
+            if (input.DependenciaId is not null && input.DependenciaId != source.Activa.DependenciaId)
+                return Results.Problem(statusCode: 403, title: "La composición pertenece a otra área.");
+            if (!Editable(plan.Estado) && plan.Estado is not ("en_revision" or "aprobado_area" or "consolidado"))
+                return Conflict("El POA ya tiene una resolución definitiva.");
+            rule = new Transition(plan.Estado, role, Editable(plan.Estado) ? plan.Estado : "formulacion");
+        } else if (Editable(plan.Estado) && action is ("enviar" or "aprobar_area" or "devolver" or "rechazar" or "consolidar")) {
             if (action == "consolidar") {
                 if (input.DependenciaId is not null) return Conflict("La consolidación corresponde al expediente completo.");
                 rule = new Transition(plan.Estado, role, "consolidado");
@@ -576,11 +585,24 @@ internal static partial class PoaProgramacionEndpoints
             if (compositionError is not null) return compositionError;
         }
 
+        if (action == "retirar") {
+            await using var withdraw = new NpgsqlCommand("""
+                UPDATE sisplan.poa_composicion_area SET estado='retirada',revision=revision+1
+                WHERE poa_id=@id AND id=@solicitud AND sisplan.puede_retirar_composicion(id)
+                """, source.Conexion, transaction);
+            withdraw.Parameters.AddWithValue("id", id);
+            withdraw.Parameters.AddWithValue("solicitud", input.ComposicionId!.Value);
+            if (await withdraw.ExecuteNonQueryAsync(ct) != 1)
+                return Conflict("Solo quien presentó la composición vigente puede retirarla antes de la decisión definitiva.");
+            if (string.IsNullOrEmpty(reason)) reason = "Composición retirada por quien la presentó.";
+        }
+
         var updated = await AdvanceAsync(plan!, rule.Destino, transaction, ct);
         await using var add = new NpgsqlCommand("""
-            INSERT INTO sisplan.poa_transicion(id, poa_id, revision, accion, estado_anterior, estado_nuevo, motivo)
-            VALUES (@evento, @id, @revision, @accion, @previo, @nuevo, @motivo)
+            INSERT INTO sisplan.poa_transicion(id, poa_id, revision, accion, estado_anterior, estado_nuevo, motivo, composicion_id)
+            VALUES (@evento, @id, @revision, @accion, @previo, @nuevo, @motivo, @composicion)
             """, source.Conexion, transaction);
+        add.Parameters.AddWithValue("composicion", NpgsqlDbType.Uuid, (object?)input.ComposicionId ?? DBNull.Value);
         add.Parameters.AddWithValue("evento", Guid.NewGuid());
         add.Parameters.AddWithValue("id", id);
         add.Parameters.AddWithValue("revision", updated.Revision);

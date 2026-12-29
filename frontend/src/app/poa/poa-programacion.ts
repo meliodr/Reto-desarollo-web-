@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -66,8 +67,8 @@ interface Programacion {
   actividades: Actividad[];
   responsables: Responsable[];
   areasFormulacion?: { id: string; nombre: string; responsables: Responsable[] }[];
-  composiciones: {composicionId:string; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string; dependenciaId:string}[];
-  historial: { revision: number; accion: string; estadoNuevo: string; motivo: string | null }[];
+  composiciones: {composicionId:string; puedeRetirar?:boolean; estado:string; motivo:string|null; versionId:string; numero:number; producto:string; poaVersion:number|null; area:string; dependenciaId:string}[];
+  historial: { revision: number; accion: string; fecha?: string; sujeto?: string; estadoNuevo: string; motivo: string | null }[];
   participaciones: Participacion[];
   involucrados: Persona[];
   unidades: Unidad[];
@@ -91,6 +92,7 @@ const nextSteps: Record<string, string> = {
 };
 
 const actions = {
+  retirar: 'Retirar composición',
   enviar: 'Remitir a Dirección de Área',
   aprobar_area: 'Aprobar composición de área',
   devolver: 'Devolver con motivo',
@@ -103,7 +105,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, BorradorRecuperado, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
+  imports: [DatePipe, FormsModule, RouterLink, BorradorRecuperado, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
   styleUrls: ['../plan-detail.css', './poa-programacion.css'],
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -140,10 +142,18 @@ export class PoaProgramacion {
   readonly productosEditables = computed(() => (this.data()?.productos ?? [])
     .filter(producto => ['borrador', 'observado'].includes(producto.estado)));
   readonly area = computed(() => this.organization()?.dependencias.find((d) => d.id === this.data()?.plan.dependenciaId)?.nombre);
+  readonly retirable = computed(() => {
+    const sesion = this.session.active();
+    const datos = this.data();
+    if (sesion?.rol !== 'ResponsableArea' || !datos) return;
+    const area = datos.plan.multiArea ? sesion.dependenciaId : datos.plan.dependenciaId;
+    return datos.composiciones.find(c => c.dependenciaId === area && c.puedeRetirar);
+  });
   readonly allowedActions = computed<Action[]>(() => {
     const role = this.session.active()?.rol;
     const detail = this.data();
     const state = detail?.plan.estado;
+    if (this.retirable()) return this.retirable()?.estado === 'observada' ? ['enviar','retirar'] : ['retirar'];
     if (detail && ['borrador','formulacion','observado','en_revision'].includes(state ?? '')) {
       const area = detail.plan.multiArea ? this.session.active()?.dependenciaId : detail.plan.dependenciaId;
       const actual = detail.composiciones.find(c => c.dependenciaId === area && ['pendiente','aprobada'].includes(c.estado));
@@ -519,7 +529,7 @@ export class PoaProgramacion {
 
   readonly composicionLabels: Record<string, string> = {
     pendiente: 'Pendiente de Dirección de Área', aprobada: 'Aprobada por Dirección de Área',
-    observada: 'Observada', rechazada: 'Rechazada', publicada: 'Publicada',
+    retirada: 'Retirada por el solicitante', observada: 'Observada', rechazada: 'Rechazada', publicada: 'Publicada',
   };
   readonly estadoEnComposicion = computed(() => {
     const result = new Map<string, string>();
@@ -555,6 +565,15 @@ export class PoaProgramacion {
 
   transition(action: Action) {
     if (!this.allowedActions().includes(action) || this.busy()) return;
+    if (action === 'retirar') {
+      const solicitud = this.retirable();
+      const efecto = this.data()?.plan.estado === 'consolidado' ? ' El POA volverá a formulación y deberá consolidarse de nuevo.' : '';
+      if (!solicitud || !window.confirm(`¿Retirar toda la composición de ${solicitud.area}? Se conservarán las versiones técnicas y el historial.${efecto}`)) return;
+      this.write(this.http.post(`${this.url()}/transiciones`, {
+        accion: action, composicionId: solicitud.composicionId,
+      }, this.headers()), 'Composición retirada. Puedes seleccionar las versiones y volver a enviarlas.', () => this.seleccion.clear());
+      return;
+    }
     this.write(
       this.http.post(`${this.url()}/transiciones`, { accion: action, dependenciaId: this.data()?.plan.multiArea && action !== 'consolidar' ? this.session.active()?.dependenciaId : null, motivo: ['devolver','rechazar'].includes(action) ? this.reason : null, versiones: action === 'enviar' ? [...this.seleccion] : null }, this.headers()),
       'Estado actualizado.',

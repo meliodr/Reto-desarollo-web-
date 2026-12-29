@@ -86,6 +86,12 @@ def comprobar(api):
     versiones = [producto(a)['versionId'], producto(b)['versionId']]
     api('05', ruta + '/transiciones', 200, 'POST', dict(accion='enviar', versiones=versiones), datos('05')[1]['ETag'])
     api('06', ruta + '/transiciones', 200, 'POST', dict(accion='aprobar_area'), datos('06')[1]['ETag'])
+    composicion = datos()[0]['composiciones']
+    assert len(composicion)==2 and all(c['puedeRetirar'] for c in composicion)
+    api('05', ruta + '/transiciones', 200, 'POST', dict(accion='retirar', composicionId=composicion[0]['composicionId']), datos()[1]['ETag'])
+    assert datos()[0]['composiciones']==[dict(c,estado='retirada',puedeRetirar=False) for c in composicion]
+    api('05', ruta + '/transiciones', 200, 'POST', dict(accion='enviar', versiones=versiones), datos()[1]['ETag'])
+    api('06', ruta + '/transiciones', 200, 'POST', dict(accion='aprobar_area'), datos('06')[1]['ETag'])
     for accion, actor in (('consolidar','03'), ('aprobar','08'), ('publicar','03')):
         api(actor, ruta + '/transiciones', 200, 'POST', dict(accion=accion), datos(actor)[1]['ETag'])
     publicada = datos()[0]

@@ -306,6 +306,11 @@
           </table>
         </div>
       }
+      @if (retirable(); as solicitud) {
+        <p>La retirada incluye todos los productos de la composición de {{ solicitud.area }} y conserva sus versiones técnicas.
+          @if (detail.plan.estado === 'consolidado') { El POA volverá a formulación y requerirá una nueva consolidación. }
+        </p>
+      }
       @if (allowedActions().includes('enviar')) {
         <fieldset><legend>Versiones técnicas que se remitirán a Dirección de Área</legend>
           @for (product of detail.productos; track product.id) {
@@ -328,7 +333,8 @@
       @if (detail.historial.length) {
         <ol class="detail-stack">
           @for (entry of detail.historial; track entry.revision) {
-            <li><strong>{{ labels[entry.estadoNuevo] }}</strong> · Revisión {{ entry.revision }}
+            <li><strong>{{ entry.accion === 'retirar' ? 'Composición retirada' : labels[entry.estadoNuevo] }}</strong> · Revisión {{ entry.revision }}
+              @if (entry.accion === 'retirar') { · {{ entry.fecha | date:'dd/MM/yyyy, HH:mm' }} · {{ entry.sujeto }} }
               @if (entry.motivo) { <p>{{ entry.motivo }}</p> }
             </li>
           }

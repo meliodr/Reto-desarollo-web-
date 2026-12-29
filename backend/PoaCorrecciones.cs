@@ -14,13 +14,39 @@ internal static class PoaCorrecciones
         var ruta = api.MapGroup("/poas/{id:guid}/ejecucion/evidencias/{evidencia:guid}/correcciones");
         ruta.MapGet("", async (Guid id, Guid evidencia, SesionInstitucional s, CancellationToken ct) =>
         {
-            await using var cmd = s.CreateCommand("SELECT h.expediente,h.paso,h.accion,h.detalle,h.emisor,h.sujeto,h.fecha,h.campo,h.valor FROM sisplan.poa_correccion_evidencia h JOIN sisplan.poa_evidencia v ON v.id=h.evidencia_id JOIN sisplan.poa_ejecucion e ON e.id=v.ejecucion_id WHERE e.poa_id=@id AND v.id=@ev ORDER BY h.fecha,h.paso");
+            await using var cmd = s.CreateCommand("SELECT h.expediente,h.paso,h.accion,h.detalle,h.emisor,h.sujeto,h.fecha,h.campo,h.valor,h.paso+1=sisplan.paso_retirada_correccion(h.expediente,v.id) IS TRUE FROM sisplan.poa_correccion_evidencia h JOIN sisplan.poa_evidencia v ON v.id=h.evidencia_id JOIN sisplan.poa_ejecucion e ON e.id=v.ejecucion_id WHERE e.poa_id=@id AND v.id=@ev ORDER BY h.fecha,h.paso");
             cmd.Parameters.AddWithValue("id", id); cmd.Parameters.AddWithValue("ev", evidencia);
             await using var r = await cmd.ExecuteReaderAsync(ct); var historial = new List<object>();
-            while (await r.ReadAsync(ct)) historial.Add(new { expediente = r.GetGuid(0), paso = r.GetInt32(1), accion = r.GetString(2), detalle = r.GetString(3), emisor = r.GetString(4), sujeto = r.GetString(5), fecha = r.GetDateTime(6), campo = r.IsDBNull(7) ? null : r.GetString(7), valor = r.IsDBNull(8) ? null : r.GetString(8) });
+            while (await r.ReadAsync(ct)) historial.Add(new { expediente = r.GetGuid(0), paso = r.GetInt32(1), accion = r.GetString(2), detalle = r.GetString(3), emisor = r.GetString(4), sujeto = r.GetString(5), fecha = r.GetDateTime(6), campo = r.IsDBNull(7) ? null : r.GetString(7), valor = r.IsDBNull(8) ? null : r.GetString(8), puedeRetirar = r.GetBoolean(9) });
             return Results.Ok(historial);
         });
         ruta.MapPost("", Registrar);
+    }
+
+    private static async Task<IResult> Retirar(Guid id, Guid evidencia, Guid expediente, string detalle,
+        SesionInstitucional s, CancellationToken ct)
+    {
+        // La restricción única impide que retirada y decisión ganen el mismo paso.
+        await using var cmd = s.CreateCommand("""
+            INSERT INTO sisplan.poa_correccion_evidencia(id,evidencia_id,expediente,paso,accion,detalle,campo,valor)
+            SELECT @evento,v.id,h.id,p.paso,'retirar',@detalle,h.campo,h.valor
+            FROM sisplan.poa_correccion_evidencia h
+            JOIN sisplan.poa_evidencia v ON v.id=h.evidencia_id
+            JOIN sisplan.poa_ejecucion e ON e.id=v.ejecucion_id
+            CROSS JOIN (SELECT sisplan.paso_retirada_correccion(@exp,@ev) AS paso) p
+            WHERE e.poa_id=@id AND v.id=@ev AND h.id=@exp AND h.paso=1 AND p.paso IS NOT NULL
+            ON CONFLICT(expediente,paso) DO NOTHING RETURNING paso,fecha
+            """);
+        cmd.Parameters.AddWithValue("evento", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("id", id);
+        cmd.Parameters.AddWithValue("ev", evidencia);
+        cmd.Parameters.AddWithValue("exp", expediente);
+        cmd.Parameters.AddWithValue("detalle", detalle);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return Results.Problem(statusCode: 409, title: "Solo el solicitante puede retirar una corrección pendiente de decisión.");
+        return Results.Created($"/api/v1/poas/{id}/ejecucion/evidencias/{evidencia}/correcciones",
+            new { expediente, paso = reader.GetInt32(0), fecha = reader.GetDateTime(1) });
     }
 
     private static async Task<IResult> Registrar(Guid id, Guid evidencia, Cambio cambio, SesionInstitucional s, CancellationToken ct)
@@ -31,6 +57,14 @@ internal static class PoaCorrecciones
         if (structured && (cambio.Accion is not ("solicitar" or "corregir") || cambio.Campo is not ("referencia" or "tipo") || string.IsNullOrWhiteSpace(cambio.Valor) || cambio.Valor.Length > 2048 || cambio.Valor.Contains('\0') || cambio.Campo == "tipo" && !Tipos.Contains(cambio.Valor)))
             return Results.UnprocessableEntity(new { title = "Solo se corrigen referencia o tipo, con un valor válido." });
         var rol = s.Activa!.Rol;
+        if (cambio.Accion == "retirar")
+        {
+            if (rol != "ResponsableArea") return Results.Forbid();
+            if (cambio.Expediente is not Guid solicitud || string.IsNullOrWhiteSpace(cambio.Detalle)
+                || cambio.Detalle.Length > 2048 || cambio.Detalle.Contains('\0'))
+                return Results.UnprocessableEntity(new { title = "Indica el expediente y el motivo de la retirada." });
+            return await Retirar(id, evidencia, solicitud, cambio.Detalle.Trim(), s, ct);
+        }
         var paso = cambio.Accion switch { "solicitar" => 1, "remitir" => 2, "autorizar" => 3, "denegar" when rol == "DirectorArea" => 2, "denegar" => 3, "corregir" => 4, "validar" or "observar" => 5, _ => 0 };
         if (paso == 0 || (paso == 1) != (cambio.Expediente is null) || string.IsNullOrWhiteSpace(cambio.Detalle) || cambio.Detalle.Length > 2048 || cambio.Detalle.Contains('\0')) return Results.UnprocessableEntity();
         if (!(paso switch { 1 or 4 => rol == "ResponsableArea", 2 => rol == "DirectorArea", 3 => rol is "AnalistaPlanificacion" or "DirectorPlanificacion" or "Planificador", _ => rol is "DirectorArea" or "DirectorPlanificacion" })) return Results.Forbid();

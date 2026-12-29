@@ -96,8 +96,36 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         api('05',ruta,400,'POST',dict(accion='solicitar',detalle='JSON desconocido',campo='referencia',valor='x',campoNoAutorizado='archivo'))
         exp=paso('05','solicitar','Sustituir referencia ilegible por el acta firmada',campo='referencia',valor='Acta firmada 17')['expediente']
         tipo_ruta=ruta.replace(ev1,ev2)
+        # RF-029. El primer soporte conserva su trámite mientras el segundo se retira y se presenta de nuevo.
+        independiente = api('07',ruta,200)[0]
+        original = api('07',ejecucion,200)[0]['avances']
+        for remitir in (False,True):
+            solicitud=paso('05','solicitar','Revisar el tipo',r=tipo_ruta,campo='tipo',valor='contrato')['expediente']
+            if remitir:
+                paso('06','remitir','Conforme',exp=solicitud,r=tipo_ruta)
+            assert api('05',tipo_ruta,200)[0][-1]['puedeRetirar']
+            assert not api('06',tipo_ruta,200)[0][-1]['puedeRetirar']
+            paso('06','retirar','No soy solicitante',403,solicitud,tipo_ruta)
+            paso('12','retirar','Otra área',409,solicitud,tipo_ruta)
+            paso('05','retirar','Otro soporte',409,solicitud)
+            paso('05','retirar','  ',422,solicitud,tipo_ruta)
+            paso('05','retirar','Otro tipo',422,solicitud,tipo_ruta,campo='tipo',valor='pdf')
+            retiro=paso('05','retirar','Mantener el acta',201,solicitud,tipo_ruta)
+            assert retiro['paso']==(3 if remitir else 2)
+            paso('05','retirar','Repetida',409,solicitud,tipo_ruta)
+            paso('06','remitir','Tardía',409,solicitud,tipo_ruta)
+            paso('03','autorizar','Tardía',409,solicitud,tipo_ruta)
+            historia=[e for e in api('07',tipo_ruta,200)[0] if e['expediente']==solicitud]
+            assert [e['accion'] for e in historia]==(['solicitar','remitir','retirar'] if remitir else ['solicitar','retirar'])
+            assert all(e['campo']=='tipo' and e['valor']=='contrato' and e['fecha'] for e in historia)
+            assert historia[-1]['sujeto']==historia[0]['sujeto'] and historia[-1]['detalle']=='Mantener el acta'
+            assert not any(e['puedeRetirar'] for e in api('05',tipo_ruta,200)[0])
+            assert api('07',ruta,200)[0]==independiente and api('07',ejecucion,200)[0]['avances']==original
+            assert tareas('03',ev2)==tareas('06',ev2)==['Revisar evidencia']
+        print('RF029 corrección PASS: retirada antes y después de remisión, historial y evidencia conservados.')
         tipo_exp=paso('05','solicitar','Corregir tipo de soporte sin adjunto',r=tipo_ruta,campo='tipo',valor='contrato')['expediente']
         paso('06','denegar','Se conserva el tipo de soporte original',exp=tipo_exp,r=tipo_ruta)
+        paso('05','retirar','Ya denegada',409,tipo_exp,tipo_ruta)
         assert tareas('06')==['Revisar solicitud de corrección'] and tareas('03')==[]
         paso('03','autorizar','Sin remisión',409,exp)
         paso('06','remitir','Comprobada la incidencia',201,exp)
@@ -132,12 +160,14 @@ INSERT INTO sisplan.poa_archivo_evidencia(evidencia_id,contenido) VALUES (:'a',d
         paso('05','solicitar','Solicitud tardía',409,campo='referencia',valor='Otra acta')
         assert tareas('04')==['Decidir corrección'] and tareas('03',ev2)==['Regularizar evidencia']
         paso('04','autorizar','Solo sustituir la referencia del acta',201,exp)
+        paso('05','retirar','Ya autorizada',409,exp)
         assert tareas('05')==['Corregir evidencia'] and tareas('04')==[]
         paso('05','corregir','Valor no autorizado',409,exp,campo='referencia',valor='Acta ajena')
         paso('05','corregir','Acta ajena',409,exp,ruta.replace(ev1,ev2))
         paso('05','corregir','Acta firmada 17',201,exp,campo='referencia',valor='Acta firmada 17')
         paso('05','corregir','Segundo intento',409,exp)
         paso('06','validar','Firma cotejada',201,exp)
+        paso('05','retirar','Ya validada',409,exp)
         eventos,_=api('04',ruta,200)
         assert [e['accion'] for e in eventos]==['solicitar','remitir','autorizar','corregir','validar'] and eventos[3]['detalle']=='Acta firmada 17'
         assert all((e['campo'],e['valor'])==('referencia','Acta firmada 17') and e['emisor'] and e['sujeto'] for e in eventos)

@@ -9,9 +9,8 @@ form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-
 form label{display:grid;gap:.45rem;min-width:0;color:var(--muted)}
 form textarea,form select,form input{width:100%;min-width:0;min-height:44px;padding:.65rem .75rem;border:1px solid var(--control-border);border-radius:.55rem;background:var(--paper);color:inherit;font:inherit}
 form textarea{min-height:6rem;resize:vertical}
-form button{min-height:44px;width:max-content;padding:.65rem 1rem;border:0;border-radius:.6rem;background:var(--accent);color:#fff;font:inherit;font-weight:650;cursor:pointer}
-form button:disabled{opacity:.6;cursor:wait}
+form .button{align-self:end;justify-self:start}
 :where(summary,button,input,select,textarea):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 [role=alert]{color:var(--bad)}
-@media(max-width:640px){.panel{padding:1rem}form{grid-template-columns:minmax(0,1fr)}form button{width:100%}}
+@media(max-width:640px){.panel{padding:1rem}form{grid-template-columns:minmax(0,1fr)}form .button{width:100%}}
 form fieldset{display:grid;grid-column:1/-1;grid-template-columns:inherit;gap:1rem;min-width:0;border:0;padding:0;margin:0}

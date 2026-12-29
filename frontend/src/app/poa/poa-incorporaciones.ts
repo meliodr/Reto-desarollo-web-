@@ -1,4 +1,4 @@
-import { MemoriaVista } from '../auth/memoria-vista';
+import { BorradorRecuperado, conservarBorrador } from '../auth/borradores-memoria';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { SlicePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -15,7 +15,7 @@ interface Expediente {
 }
 
 @Component({
-  imports: [FormsModule, SlicePipe, RouterLink],
+  imports: [FormsModule, SlicePipe, RouterLink, BorradorRecuperado],
   templateUrl: './poa-incorporaciones.html',
   styleUrl: './poa-incorporaciones.css',
 })
@@ -43,7 +43,7 @@ export class PoaIncorporaciones {
   };
   nombre = ''; descripcion = ''; actividad = ''; unidad = 'unidad'; medio = ''; justificacion = ''; meta = '1'; ejeId = '';
   meses: (string|null)[] = Array.from({length:12},()=>null);
-  readonly ediciones = new Map<string, {motivo:string; campo:string; valor:string}>();
+  ediciones = new Map<string, {motivo:string; campo:string; valor:string}>();
   edicion(id:string) {
     if (!this.ediciones.has(id)) this.ediciones.set(id, {motivo:'', campo:'descripcion', valor:''});
     return this.ediciones.get(id)!;
@@ -53,26 +53,30 @@ export class PoaIncorporaciones {
     return {nombre:this.nombre, descripcion:this.descripcion, actividad:this.actividad, unidad:this.unidad,
       medio:this.medio, justificacion:this.justificacion, meta:this.meta, ejeId:this.ejeId, meses:[...this.meses]};
   }
-  private readonly propuesta = inject(MemoriaVista).abrir<ReturnType<PoaIncorporaciones['datos']>>(this.url);
+  private readonly enBlanco = JSON.stringify(this.datos());
+  readonly borrador = conservarBorrador({
+    nombre: () => this.url,
+    enCurso: () => this.busy(),
+    leer: () => this.formOpen() && JSON.stringify(this.datos()) !== this.enBlanco ? this.datos() : null,
+    restaurar: previo => { if (previo) { Object.assign(this, previo); this.formOpen.set(true); } },
+  });
+  readonly borradorDecisiones = conservarBorrador({
+    nombre: () => this.url + '/decisiones',
+    enCurso: () => this.busy(),
+    leer: () => [...this.ediciones].filter(([, e]) => e.motivo.trim() || e.valor.trim()),
+    restaurar: previas => { this.ediciones = new Map(previas); },
+  });
 
-  canLeave() {
-    return !this.busy() && (![...this.ediciones.values()].some(e => e.motivo || e.valor) ||
-      window.confirm('Las decisiones sin enviar se perderán. ¿Salir?'));
-  }
+  canLeave() { return !this.busy(); }
 
   descartar() {
-    this.propuesta.eliminar();
     this.formOpen.set(false);
     this.reset();
     this.unidad = 'unidad';
+    this.borrador.limpiar();
   }
 
   constructor() {
-    this.destroy.onDestroy(() => {
-      if (this.formOpen() && !this.busy() && this.role() === 'ResponsableArea') {
-        this.propuesta.guardar(this.datos());
-      }
-    });
     this.load();
     this.http.get<{ejes:{id:string;nombre:string;activo:boolean}[]}>(`/api/v1/poas/${encodeURIComponent(this.id)}/alineacion`)
       .pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r=>this.axes.set(r.ejes.filter(e=>e.activo)),error:()=>this.axes.set([])});
@@ -83,13 +87,13 @@ export class PoaIncorporaciones {
       next:rows=>{
         this.rows.set(rows);
         this.loading.set(false);
-        const anterior = this.propuesta.leer();
-        if (anterior && !this.formOpen() && this.role() === 'ResponsableArea' && !this.session.active()?.soloLectura) {
-          Object.assign(this, anterior);
-          this.formOpen.set(true);
-          this.propuesta.eliminar();
-          this.notice.set('Propuesta recuperada en esta pestaña. Verifica el eje y la programación antes de guardar.');
+        if (this.role() === 'ResponsableArea' && !this.session.active()?.soloLectura) this.borrador.recuperar();
+        this.borradorDecisiones.recuperar();
+        for (const id of this.ediciones.keys()) {
+          const e = rows.find(x => x.id === id);
+          if (!e || !this.acciones(e).length) this.ediciones.delete(id);
         }
+        if (!this.borradorDecisiones.hayCambios()) this.borradorDecisiones.limpiar();
       },
       error:e=>{this.error.set(this.message(e));this.loading.set(false);},
     });

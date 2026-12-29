@@ -13,7 +13,7 @@ interface Pendiente {
   imports:[DatePipe,RouterLink],
   template:`<section class="page-heading"><div><h1>Evidencias pendientes de cierre</h1><p>Revisión de evidencias que quedaron pendientes en cierres oficiales, incluso de años anteriores.</p></div><a routerLink="/poas">Volver a los POA</a></section>
     @if(cargando()){<p role="status">Consultando pendientes…</p>}
-    @else if(error()){<p role="alert">No se pudieron consultar los pendientes.</p>}
+    @else if(error()){<p class="notice notice-error" role="alert">No se pudieron consultar los pendientes. <button type="button" class="text-button" (click)="cargar()">Reintentar</button></p>}
     @else if(!pendientes().length){<p>No hay evidencias pendientes de cierre.</p>}
     @else {<ul>@for(p of pendientes();track p.evidenciaId){<li class="panel">
       <h2>{{p.producto}} · {{p.actividad}}</h2><p>POA {{p.anio}} · período de origen {{p.periodoOrigen}}</p>
@@ -29,7 +29,9 @@ export class PoaPendientes {
   readonly pendientes=signal<Pendiente[]>([]);
   readonly cargando=signal(true);
   readonly error=signal(false);
-  constructor(){inject(HttpClient).get<Pendiente[]>('/api/v1/poas/pendientes-de-cierre').subscribe({
+  private readonly http=inject(HttpClient);
+  constructor(){this.cargar();}
+  cargar(){this.error.set(false);this.cargando.set(true);this.http.get<Pendiente[]>('/api/v1/poas/pendientes-de-cierre').subscribe({
     next: pendientes => {this.pendientes.set(pendientes);this.cargando.set(false);},
     error: () => {this.error.set(true);this.cargando.set(false);},
   });}

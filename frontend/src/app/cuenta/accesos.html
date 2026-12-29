@@ -14,6 +14,7 @@
       <h2 id="solicitar-titulo">Solicitar un cambio</h2>
       @if (miembros().length) {
         <form (ngSubmit)="solicitar()">
+          <sisplan-borrador-recuperado [de]="borrador" (descartar)="elegir('')" />
           <label for="cuenta">Persona de la institución</label>
           <select #cuenta id="cuenta" name="cuenta" required [ngModel]="objetivo" (ngModelChange)="elegir($event)">
             <option value="">Selecciona una persona</option>
@@ -95,6 +96,8 @@
     @if (cargando()) { <p role="status">Cargando solicitudes…</p> }
     @else if (!solicitudes().length) { <p>No hay solicitudes de acceso.</p> }
     @else {
+      <sisplan-borrador-recuperado [de]="borradorObservaciones"
+        (descartar)="observaciones = {}; borradorObservaciones.limpiar()" />
       <ul class="lista-solicitudes">
         @for (item of solicitudes(); track item.id) {
           <li>
@@ -125,7 +128,8 @@
             @if (esSuperadmin() && puedeEscribir() && item.estado === 'pendiente') {
               <div class="decision">
                 <label [for]="'obs-' + item.id">Observación de la decisión</label>
-                <input [id]="'obs-' + item.id" #obs maxlength="1000" />
+                <input [id]="'obs-' + item.id" #obs maxlength="1000" [ngModel]="observaciones[item.id]"
+                  (ngModelChange)="observaciones[item.id] = $event" />
                 <button class="button button-primary" type="button" [disabled]="guardando()"
                   (click)="decidir(item.id, true, obs.value)">Aprobar y aplicar</button>
                 <button class="button button-secondary" type="button" [disabled]="guardando()"

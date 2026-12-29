@@ -1,4 +1,4 @@
-import { MemoriaVista } from './auth/memoria-vista';
+import { BorradorRecuperado, conTexto, conservarBorrador } from './auth/borradores-memoria';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +16,7 @@ interface Ventana {
 }
 
 @Component({
-  imports: [FormsModule],
+  imports: [FormsModule, BorradorRecuperado],
   template: `
     <section class="page-heading">
       <div>
@@ -88,6 +88,7 @@ interface Ventana {
       } @else if (!consultaFallida() && !windows().length) {
         <p>No hay ventanas registradas.</p>
       } @else if (!consultaFallida()) {
+        <sisplan-borrador-recuperado [de]="borradorComentarios" (descartar)="comments = {}; borradorComentarios.limpiar()" />
         <ul>
           @for (w of windows(); track w.id) {
             <li>
@@ -143,7 +144,7 @@ export class VentanasFormulacionPage {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly comments: Record<string, string> = {};
+  comments: Record<string, string> = {};
   tipo: 'poa' | 'pei' = 'poa';
   inicio = new Date().getFullYear();
   fin = this.inicio;
@@ -153,24 +154,28 @@ export class VentanasFormulacionPage {
     );
   }
 
-  private readonly memoria = inject(MemoriaVista).abrir<{
-    tipo: Ventana['tipo']; inicio: number; fin: number;
-  }>('propuesta-ventana');
   private readonly original = this.periodo();
 
   private periodo() {
     return {tipo: this.tipo, inicio: this.inicio, fin: this.fin};
   }
 
+  readonly borrador = conservarBorrador({
+    nombre: () => 'propuesta-ventana',
+    leer: () => this.periodo(),
+    restaurar: (previo) => { Object.assign(this, previo); },
+    enCurso: () => this.saving(),
+  });
+  readonly borradorComentarios = conservarBorrador({
+    nombre: () => 'comentarios-ventana',
+    leer: () => conTexto(this.comments),
+    restaurar: (previos) => { this.comments = previos; },
+    enCurso: () => this.saving(),
+  });
+
   constructor() {
-    if (this.puedeProponer) {
-      const anterior = this.memoria.leer();
-      if (anterior) Object.assign(this, anterior);
-      this.destroy.onDestroy(() => {
-        if (!this.saving() && this.puedeProponer && this.modificado()) this.memoria.guardar(this.periodo());
-        else this.memoria.eliminar();
-      });
-    }
+    if (this.puedeProponer) this.borrador.recuperar();
+    this.borradorComentarios.recuperar();
     this.load();
   }
   load() {
@@ -179,6 +184,7 @@ export class VentanasFormulacionPage {
     this.http.get<Ventana[]>('/api/v1/ventanas-formulacion').pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: (rows) => {
         this.windows.set(rows);
+        for (const w of rows) if (w.estado !== 'propuesta') delete this.comments[w.id];
         this.loading.set(false);
       },
       error: () => {
@@ -187,11 +193,7 @@ export class VentanasFormulacionPage {
       },
     });
   }
-  canLeave() {
-    if (this.saving()) return false;
-    return !Object.values(this.comments).some(c => c?.trim()) ||
-      window.confirm('Los comentarios sin guardar se perderán. ¿Salir?');
-  }
+  canLeave() { return !this.saving(); }
 
   modificado() {
     return this.tipo !== this.original.tipo || this.inicio !== this.original.inicio || this.fin !== this.original.fin;
@@ -199,7 +201,7 @@ export class VentanasFormulacionPage {
 
   descartar() {
     Object.assign(this, this.original);
-    this.memoria.eliminar();
+    this.borrador.limpiar();
     this.validacion.set('');
     this.error.set('');
     this.notice.set('');
@@ -257,10 +259,11 @@ export class VentanasFormulacionPage {
         );
         if (enviado) {
           Object.assign(this.original, enviado);
-          this.memoria.eliminar();
+          this.borrador.limpiar(enviado);
         }
         if (row.comentario && this.comments[row.id]?.trim() === row.comentario) {
           delete this.comments[row.id];
+          if (!this.borradorComentarios.hayCambios()) this.borradorComentarios.limpiar();
         }
         this.notice.set(mensaje);
         this.saving.set(false);

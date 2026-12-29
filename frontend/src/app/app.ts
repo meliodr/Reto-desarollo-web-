@@ -1,5 +1,6 @@
 import { Operaciones } from './auth/operaciones';
 import { MemoriaVista } from './auth/memoria-vista';
+import { BorradoresMemoria } from './auth/borradores-memoria';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map, tap } from 'rxjs';
@@ -17,12 +18,14 @@ import { rolEtiqueta } from './cuenta/roles';
   imports: [RouterLink, RouterLinkActive, RouterOutlet, MisActividades],
   templateUrl: './app.html',
   styleUrl: './app.css',
+  host: { '(window:beforeunload)': 'avisarAlCerrar($event)' },
 })
 export class App {
   readonly operaciones = inject(Operaciones);
   readonly session = inject(Session);
   readonly feedback = inject(Feedback);
   readonly switchingInstitution = signal(false);
+  private readonly borradores = inject(BorradoresMemoria);
   private readonly router = inject(Router);
   private readonly outlet = viewChild(RouterOutlet);
   readonly bandeja = inject(BandejaService);
@@ -82,10 +85,18 @@ export class App {
     });
   }
 
+  /** Una recarga o el cierre de la pestaña elimina las propuestas que solo están en memoria. */
+  avisarAlCerrar(event: BeforeUnloadEvent) {
+    if (!this.borradores.hay()) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
   async logout() {
     const outlet = this.outlet();
     if (outlet?.isActivated && (outlet.component as Partial<PendingChanges>).canLeave?.() === false)
       return;
+    if (this.borradores.hay() && !window.confirm('Hay textos sin enviar en esta pestaña. Si cierras la sesión se eliminarán. ¿Continuar?')) return;
     await this.session.logout();
   }
 
@@ -93,6 +104,10 @@ export class App {
     const id = select.value;
     const previous = this.session.active()?.id;
     if (!id || previous === id || this.switchingInstitution()) return;
+    if (this.borradores.hay() && !window.confirm('Hay textos sin enviar en esta institución. Si cambias se eliminarán. ¿Continuar?')) {
+      select.value = previous ?? '';
+      return;
+    }
     const previousModule = this.router.url.split(/[/?#]/)[1];
     this.switchingInstitution.set(true);
     try {

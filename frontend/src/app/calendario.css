@@ -26,6 +26,32 @@ form h2 {
   margin: 0.3rem 0 0;
   overflow-wrap: anywhere;
 }
+.calendario-propuesta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.calendario-propuesta legend,
+.calendario-propuesta label {
+  font-weight: 600;
+}
+.calendario-propuesta label {
+  display: grid;
+  gap: 0.5rem;
+  align-content: end;
+}
+.calendario-propuesta input {
+  min-height: 45px;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  font-weight: 400;
+}
 .calendario-seccion {
   font-size: 1.4rem;
   margin: 0.5rem 0 1rem;

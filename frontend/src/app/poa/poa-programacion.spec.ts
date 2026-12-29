@@ -272,3 +272,38 @@ it('limita las decisiones al área seleccionada y consolida solo sin trámites p
   c.data.update(data => ({...data!, composiciones:[{...area, estado:'aprobada'}]}));
   expect(c.allowedActions()).toEqual(['consolidar']);
 });
+
+it('conserva motivos y versiones elegidas por POA, y retira los que ya no se pueden decidir', () => {
+  const params = new BehaviorSubject(convertToParamMap({id: 'uno'}));
+  TestBed.configureTestingModule({imports: [PoaProgramacion], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+    {provide: ActivatedRoute, useValue: {paramMap: params, snapshot: {paramMap: params.value}}}]})
+    .overrideComponent(PoaProgramacion, {set: {template: ''}});
+  TestBed.inject(Session).active.set({id: 'inst', nombre: 'Institución', rol: 'DirectorArea', dependenciaId: 'area', modulos: {pei: false, poa: true}});
+  const http = TestBed.inject(HttpTestingController), confirmar = vi.spyOn(window, 'confirm');
+  const responder = (id: string, estado = 'en_revision_area') => {
+    http.expectOne(`/api/v1/poas/${id}/programacion`).flush({plan: {anio: 2026, estado: 'formulacion', dependenciaId: 'area'},
+      productos: [{id: 'p', nombre: 'P', estado, versionId: null}, {id: 'q', nombre: 'Q', estado: 'aprobado_tecnico', versionId: 'v'}],
+      actividades: [], composiciones: []}, {headers: {ETag: '"1"'}});
+    http.expectOne('/api/v1/organizacion').flush({dependencias: [], unidadesMedida: []});
+    http.expectOne(`/api/v1/poas/${id}/modificaciones`).flush([]);
+    http.expectOne(`/api/v1/poas/${id}/descartes`).flush([]);
+  };
+  const f = TestBed.createComponent(PoaProgramacion), c = f.componentInstance;
+  f.detectChanges(); responder('uno');
+  c.reason = 'Falta soporte'; c.motivos['p'] = 'Precisar la meta'; c.seleccion.add('v');
+  expect(c.canLeave()).toBe(true);
+  c.reload(); f.detectChanges(); responder('uno');
+  expect(c.motivos['p']).toBe('Precisar la meta');
+  params.next(convertToParamMap({id: 'dos'})); f.detectChanges(); responder('dos');
+  expect([c.reason, c.motivos, c.seleccion.size]).toEqual(['', {}, 0]);
+  params.next(convertToParamMap({id: 'uno'})); f.detectChanges(); responder('uno');
+  expect([c.reason, c.motivos['p'], c.seleccion.has('v')]).toEqual(['Falta soporte', 'Precisar la meta', true]);
+  f.destroy();
+  params.next(convertToParamMap({id: 'uno'}));
+  const vuelta = TestBed.createComponent(PoaProgramacion);
+  vuelta.detectChanges(); responder('uno', 'en_revision_tecnica');
+  expect(vuelta.componentInstance.reason).toBe('Falta soporte');
+  expect(vuelta.componentInstance.motivos).toEqual({});
+  expect(confirmar).not.toHaveBeenCalled(); confirmar.mockRestore();
+  http.verify();
+});

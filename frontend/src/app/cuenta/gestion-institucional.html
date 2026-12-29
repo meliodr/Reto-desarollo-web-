@@ -34,8 +34,9 @@
         <p>Último cambio · {{ datos.actual.motivo }}</p>
       }
       @if (escritura) {
-        <details>
+        <details [open]="borradorNueva.recuperado()">
           <summary>Crear genéricamente</summary>
+          <sisplan-borrador-recuperado [de]="borradorNueva" (descartar)="descartarNueva()" />
           <p>Se habilitan PEI y POA en horario de Santo Domingo. Solo tú y la cuenta administradora tendrán acceso inicial. No se copian empleados ni se crean contraseñas.</p>
           @if (datos.administradores?.length) {
             <form #plantilla="ngForm" (ngSubmit)="crearGenerica()">
@@ -64,6 +65,13 @@
       }
       @if (configuracion; as config) {
         <form #alta="ngForm" (ngSubmit)="guardar(config)">
+          <sisplan-borrador-recuperado [de]="borradorConfiguracion" (descartar)="seleccionar(datos.actual.id)" />
+          @if (config.revision && config.revision !== datos.actual.revision) {
+            <p class="notice notice-error" role="alert">
+              La suscripción cambió a la revisión {{ datos.actual.revision }} mientras escribías. Tu texto se conserva para que lo compares.
+              <button type="button" class="text-button" (click)="seleccionar(datos.actual.id)">Usar los datos vigentes</button>
+            </p>
+          }
           <fieldset [disabled]="ocupado() || !escritura">
             <label
               >Institución del directorio
@@ -157,7 +165,7 @@
                 class="button button-secondary"
                 type="button"
                 [disabled]="ocupado()"
-                (click)="editar(item); editor.focus()"
+                (click)="cambiarValor(item); editor.focus()"
               >
                 Proponer cambio
               </button>
@@ -172,6 +180,12 @@
           <h3>
             {{ propuesta.revision ? 'Modificar ' + propuesta.codigo : 'Proponer un valor nuevo' }}
           </h3>
+          <sisplan-borrador-recuperado [de]="borradorPropuesta" (descartar)="editar()" />
+          @if (valorCambio()) {
+            <p class="notice notice-error" role="alert">
+              Este valor cambió en el catálogo mientras escribías. Tu texto se conserva para que lo compares. Cancela el cambio y vuelve a proponerlo sobre el valor vigente.
+            </p>
+          }
           <form #form="ngForm" (ngSubmit)="proponer()">
             <fieldset [disabled]="ocupado()">
               <div class="campos">
@@ -263,6 +277,8 @@
     </section>
     <section class="glass seccion" aria-labelledby="historia-titulo">
       <h2 id="historia-titulo">Propuestas e historial</h2>
+      <sisplan-borrador-recuperado [de]="borradorComentarios"
+        (descartar)="comentarios = {}; borradorComentarios.limpiar()" />
       <ul>
         @for (item of datos.solicitudes; track item.id) {
           <li>
@@ -312,7 +328,8 @@
             ) {
               <label
                 >Comentario
-                <textarea #nota="ngModel" ngModel maxlength="1000" rows="2" required></textarea>
+                <textarea #nota="ngModel" [ngModel]="comentarios[item.id]" (ngModelChange)="comentarios[item.id] = $event"
+                  maxlength="1000" rows="2" required></textarea>
               </label>
               <div class="controles">
                 @if (rol === 'DirectorPlanificacion') {

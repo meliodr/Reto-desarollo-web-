@@ -9,7 +9,12 @@ ANIO = 2412
 def preparar(page):
     with page.expect_response(sesion) as identidad:
         page.goto(WEB + '/poas')
-    comprobar_rol(identidad.value, A, 'AnalistaPlanificacion')
+    # Comprobar de nuevo la sesión con el mismo GET local antes de una posible escritura.
+    if not identidad.value.ok:
+        raise RuntimeError('No se pudo comprobar la sesión de la demo.')
+    activa = page.request.fetch(identidad.value.request, max_redirects=0)
+    comprobar_rol(activa, A, 'AnalistaPlanificacion')
+    activa.dispose()
     # La lista completa y el estado vacío se excluyen entre sí. No escribir ante un fallo de carga.
     tabla = page.get_by_role('table', name='Planes operativos registrados')
     vacio = page.get_by_text('Aún no hay planes operativos registrados.', exact=True)

@@ -169,13 +169,23 @@ def programar(page, directory):
             filtros.click()
             page.locator('#informe-agrupar').select_option('producto')
             filtros.click()
-            with page.expect_response(lambda r: '/poas/informe?' in r.url and 'agruparPor=producto' in r.url) as respuesta:
+            with page.expect_response(lambda r: r.request.method == 'GET' and
+                                      r.url.startswith(WEB + '/api/v1/poas/informe?') and
+                                      'agruparPor=producto' in r.url) as respuesta:
                 consultar.click()
-            informe = respuesta.value.json()
+            assert respuesta.value.ok
+            # Chromium puede liberar el cuerpo de red. Contrastar la tabla con otra lectura
+            # de la misma consulta autorizada, sin interceptar ni sustituir la respuesta de Angular.
+            lectura = page.request.fetch(respuesta.value.request, max_redirects=0)
+            assert lectura.ok
+            informe = lectura.json()
+            lectura.dispose()
             filas = [r for a in informe['areas'] for g in a['grupos'] for r in g['resultados']]
             assert filas and informe['trimestre'] == 1
             expect(page.locator('.area-informe tbody tr')).to_have_count(len(filas))
             expect(page.locator('.area-informe tbody tr').first).to_contain_text(filas[0]['actividad'])
+            actividades = page.locator('.area-informe tbody th a').all_inner_texts()
+            assert sorted(a.strip() for a in actividades) == sorted(r['actividad'] for r in filas)
             page.locator('.area-informe tbody a').first.click()
             expect(page.get_by_role('heading', name='Avances y evidencias')).to_be_visible()
             page.go_back()

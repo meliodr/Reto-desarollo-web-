@@ -101,6 +101,10 @@ it('recupera la solicitud tras un envío incierto y conserva texto ante ventana 
     f.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
   enviar();
   http.expectOne(url + '/continuidades').flush({}, { status: 409, statusText: 'Conflict' });
+  f.detectChanges();
+  expect(f.nativeElement.querySelector('[name=periodo]').getAttribute('aria-describedby')).toBe('ayuda-periodo');
+  expect(f.nativeElement.querySelector('#ayuda-periodo').textContent).toContain('antes del cierre');
+  expect(c.error()).toContain('trimestre');
   expect(c.propuesta).toEqual(propuesta);
   expect(sessionStorage.length).toBe(1);
   enviar();

@@ -572,13 +572,15 @@ tbody tr:hover {
   align-items: center;
   gap: 10px;
   font-size: var(--type-control);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: .2em;
   color: var(--muted);
   min-height: 44px;
   margin-bottom: 0.75rem;
 }
 .back-link:hover {
-  text-decoration: underline;
+  color: var(--ink);
+  text-decoration-thickness: 2px;
 }
 .form-heading {
   margin-bottom: 31px;
@@ -1303,8 +1305,12 @@ dd {
 small {
   font-size: 0.9375rem;
 }
-summary {
+/* Mantener el marcador y el teclado nativos incluso cuando el texto ocupa dos líneas. */
+:where(details > summary) {
   cursor: pointer;
+  min-height: 44px;
+  padding-block: max(0px, 22px - .5lh);
+  overflow-wrap: anywhere;
 }
 
 /* Superficies */
@@ -1510,13 +1516,6 @@ tbody tr:hover {
   background: var(--surface-solid);
   color: var(--ink);
   border-color: var(--blue);
-}
-.back-link {
-  color: var(--muted);
-  font-size: 1rem;
-}
-.back-link:hover {
-  color: var(--ink);
 }
 .footer {
   font-size: 0.9375rem;

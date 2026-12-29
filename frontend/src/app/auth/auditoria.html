@@ -39,11 +39,13 @@
               <span class="aud-etiqueta" aria-hidden="true">Referencia</span>{{ event.referencia }}
             </td>
             <td class="aud-accion" role="cell">
+              @let accion = selected() === event.id ? 'Ocultar' : 'Comparar';
               <button class="button button-secondary" type="button"
+                [attr.aria-label]="accion + ' cambios de ' + entidadNombre(event.entidad) + ', evento ' + event.id"
                 [attr.aria-expanded]="selected() === event.id"
                 [attr.aria-controls]="selected() === event.id ? 'cambios-' + event.id : null"
                 (click)="compare(event.id)">
-                {{ selected() === event.id ? 'Ocultar' : 'Comparar' }}
+                {{ accion }}
               </button>
             </td>
           </tr>

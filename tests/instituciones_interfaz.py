@@ -99,6 +99,10 @@ def comprobar(browser, api):
                 expect(ventana).to_contain_text('Autorizada')
         if cuenta == 'admin':
             page.goto(WEB + '/accesos')
+            expect(page.locator('#cuenta')).to_be_visible()
+            for ancho in (320, 375, 390):
+                page.set_viewport_size({'width': ancho, 'height': 844})
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             page.locator('app-directorio summary').click()
             buscador = page.locator('app-directorio input')
             buscador.focus()
@@ -154,7 +158,11 @@ def comprobar(browser, api):
             expect(fila).to_contain_text('consultada' if cuenta=='director-plan' else 'aprobada')
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         if cuenta == 'super':
-            page.get_by_text('Crear genéricamente', exact=True).click()
+            alta = page.locator('summary').filter(has_text='Crear genéricamente')
+            expect(alta).to_be_visible()
+            assert alta.evaluate('(el) => el.getBoundingClientRect().height >= 44')
+            alta.press('Enter')
+            expect(page.locator('[name=nombreNuevo]')).to_be_visible()
             page.locator('[name=nombreNuevo]').fill('Zona de prueba móvil')
             page.locator('[name=administrador]').select_option(index=1)
             page.locator('[name=areasIniciales]').fill('Programación\nFinanzas')

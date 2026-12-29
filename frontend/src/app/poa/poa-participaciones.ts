@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { BorradorRecuperado, conservarBorrador } from '../auth/borradores-memoria';
 
 export interface Persona { emisor: string; sujeto: string; nombre?: string; dependenciaId?: string }
 export interface Unidad { id: string; nombre: string }
@@ -32,7 +33,8 @@ const estados: Record<Participacion['estado'], string> = {
 // Área la autoriza al elevar el producto y el acceso nace con la versión técnica aprobada.
 @Component({
   selector: 'sisplan-participaciones',
-  imports: [FormsModule],
+  imports: [FormsModule, BorradorRecuperado],
+  styleUrl: '../plan-detail.css',
   template: `
     <section [attr.aria-label]="'Involucrados de ' + actividad()">
       <h4>Involucrados</h4>
@@ -62,6 +64,7 @@ const estados: Record<Participacion['estado'], string> = {
           <p>No hay personas con acceso de Involucrado en esta institución.</p>
         } @else {
           <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (ngSubmit)="proponer()">
+            <sisplan-borrador-recuperado [de]="borrador" (descartar)="vaciar(); borrador.limpiar()" />
             <div class="field"><label [for]="'persona-' + actividadId()">Persona</label>
               <select [id]="'persona-' + actividadId()" name="persona" [(ngModel)]="persona" (ngModelChange)="unidadOrigenId = unidadRegistrada() ?? ''" required>
                 <option value="">Seleccionar persona</option>
@@ -85,7 +88,7 @@ const estados: Record<Participacion['estado'], string> = {
       }
     </section>`,
 })
-export class PoaParticipaciones {
+export class PoaParticipaciones implements OnInit {
   private readonly http = inject(HttpClient);
   readonly url = input.required<string>();
   readonly etag = input.required<string>();
@@ -107,6 +110,25 @@ export class PoaParticipaciones {
   responsabilidad = '';
   avanzar = false;
   evidenciar = false;
+  // Guardar otra ficha del POA vuelve a montar este formulario. La propuesta sigue aquí.
+  readonly borrador = conservarBorrador({
+    nombre: () => this.url() + '/participacion/' + this.actividadId(),
+    enCurso: () => this.ocupado(),
+    leer: () => ({ persona: this.persona, unidadOrigenId: this.unidadOrigenId, responsabilidad: this.responsabilidad,
+      avanzar: this.avanzar, evidenciar: this.evidenciar }),
+    restaurar: (previa) => {
+      Object.assign(this, previa);
+      if (!this.involucrados().some((i) => this.clave(i) === this.persona)) this.persona = '';
+      this.unidadOrigenId = this.unidadRegistrada() ?? (this.unidades().some((u) => u.id === this.unidadOrigenId) ? this.unidadOrigenId : '');
+    },
+  });
+
+  ngOnInit() { if (this.editable()) this.borrador.recuperar(); }
+
+  vaciar() {
+    this.persona = this.unidadOrigenId = this.responsabilidad = '';
+    this.avanzar = this.evidenciar = false;
+  }
 
   clave(p: Persona) { return JSON.stringify([p.emisor, p.sujeto]); }
   nombreUnidad(id: string | null) { return this.unidades().find((u) => u.id === id)?.nombre ?? 'otra unidad'; }
@@ -119,9 +141,7 @@ export class PoaParticipaciones {
     this.enviar(this.http.post(`${this.url()}/participaciones`, {
       actividadId: this.actividadId(), emisor: persona.emisor, sujeto: persona.sujeto, responsabilidad: this.responsabilidad.trim(),
       avanzar: this.avanzar, evidenciar: this.evidenciar, unidadOrigenId: this.unidadOrigenId,
-    }, { headers: { 'If-Match': this.etag() } }), 'Involucrado propuesto.', () => {
-      this.persona = ''; this.unidadOrigenId = ''; this.responsabilidad = ''; this.avanzar = this.evidenciar = false;
-    });
+    }, { headers: { 'If-Match': this.etag() } }), 'Involucrado propuesto.', () => { this.vaciar(); this.borrador.limpiar(); });
   }
 
   retirar(p: Participacion) {

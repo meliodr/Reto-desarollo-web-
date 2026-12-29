@@ -6,6 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
 import { Session } from '../auth/session';
+import { BorradorRecuperado, FormularioConservado } from '../auth/borradores-memoria';
 
 interface Traslado {
   actividadId: string;
@@ -21,13 +22,13 @@ interface Plan {
 }
 
 interface Solicitud {id:string;propia:boolean;actividad_id:string;origen:string;destino:string;cantidad:number;motivo:string;original:number;reservado:number;reconocido:number;estado:string;sujeto:string;decisiones:{estado:string;motivo:string;fecha:string;sujeto:string}[]}
-@Component({selector:'app-poa-reprogramaciones',imports:[DatePipe, DecimalPipe, ReactiveFormsModule],template:`
+@Component({selector:'app-poa-reprogramaciones',imports:[DatePipe, DecimalPipe, ReactiveFormsModule, FormularioConservado, BorradorRecuperado],template:`
 <section class="panel"><details #panel (toggle)="panel.open && cargar()"><summary>Reprogramaciones del mismo año</summary>
 @if(aviso()){<p role="status">{{aviso()}}</p>}@if(error()){<p role="alert">{{error()}}</p>}
 @if (rol() === 'ResponsableArea') {
   @if (local?.mensaje(); as mensaje) { <p role="status">{{ mensaje }}</p> }
   @if (conflicto()) { <p role="alert">{{ conflicto() }}</p> }
-  <form [formGroup]="form" (ngSubmit)="solicitar()">
+  <form data-conservado [formGroup]="form" (ngSubmit)="solicitar()">
     <fieldset [disabled]="ocupado() || !!conflicto() || !planCargado()">
     <legend class="sr-only">Solicitud de traslado</legend>
     <label>Actividad
@@ -43,17 +44,17 @@ interface Solicitud {id:string;propia:boolean;actividad_id:string;origen:string;
     <label>Mes de destino<input type="month" formControlName="destino" name="destino" required></label>
     <label>Cantidad que se traslada<input type="number" formControlName="cantidad" name="cantidad" step="0.0001" min="0.0001" [attr.max]="saldo()?.disponible" required></label>
     <label>Justificación<textarea formControlName="motivo" name="motivo" maxlength="1000" required></textarea></label>
-    <button [disabled]="ocupado() || !saldo()?.disponible || form.invalid || !!conflicto()">Solicitar traslado</button>
+    <button class="button button-primary" [disabled]="ocupado() || !saldo()?.disponible || form.invalid || !!conflicto()">Solicitar traslado</button>
     </fieldset>
   </form>
   @if (local?.mensaje()) {
-    <button type="button" [disabled]="ocupado()" (click)="descartar()">Descartar propuesta local</button>
+    <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="descartar()">Descartar propuesta local</button>
   }
 }
 @for(s of solicitudes();track s.id){<article><h3>{{s.origen}} → {{s.destino}} · {{s.estado}}</h3><p>{{s.cantidad}} solicitadas · {{s.motivo}}</p><p>Al solicitar: {{s.original}} programadas, {{s.reconocido}} reconocidas y {{s.reservado}} pendientes de verificación.</p>
 <p>Desviación original (reconocido menos programado): {{s.reconocido - s.original | number:'1.0-4'}}.</p>
 @for(d of s.decisiones;track $index){<p>{{d.fecha | date:'dd/MM/yyyy, HH:mm'}} · {{d.sujeto}} · {{d.estado}}: {{d.motivo}}</p>}
-@if(acciones(s).length){<form (submit)="enviar($event,s.id)"><label>Decisión<select name="accion">@for(a of acciones(s);track a){<option [value]="a">{{a}}</option>}</select></label><label>Motivo<textarea name="motivo" maxlength="1000" required></textarea></label><button [disabled]="ocupado()">Registrar decisión</button></form>}</article>}@empty{@if(listo()){<p>No hay solicitudes.</p>}}
+@if(acciones(s).length){<form [conservar]="url() + '/' + s.id" #copia="conservado" (submit)="enviar($event,s.id)"><sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" /><label>Decisión<select name="accion">@for(a of acciones(s);track a){<option [value]="a">{{a}}</option>}</select></label><label>Motivo<textarea name="motivo" maxlength="1000" required></textarea></label><button class="button button-primary" [disabled]="ocupado()">Registrar decisión</button></form>}</article>}@empty{@if(listo()){<p>No hay solicitudes.</p>}}
 </details></section>`,styleUrl:'./poa-reprogramaciones.css'})
 export class PoaReprogramaciones {
   readonly url=()=>this.planUrl()+'/reprogramaciones'; private http=inject(HttpClient);private sesion=inject(Session);

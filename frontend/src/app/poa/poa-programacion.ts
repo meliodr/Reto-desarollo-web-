@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { Session } from '../auth/session';
+import { BorradorRecuperado, conTexto, conservarBorrador } from '../auth/borradores-memoria';
 import { BorradorLocal, BorradoresLocales } from '../auth/borradores-locales';
 import { RevisionExcelPoa } from './revision-excel-poa';
 import { poaStateLabels } from './poa-state';
@@ -102,7 +103,7 @@ const actions = {
 type Action = keyof typeof actions;
 
 @Component({
-  imports: [FormsModule, RouterLink, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
+  imports: [FormsModule, RouterLink, BorradorRecuperado, RevisionExcelPoa, PoaParticipaciones, PoaCambiosParticipacion, PoaModificaciones, PoaDescartes, PoaAlineacion, PoaHistorial],
   templateUrl: './poa-programacion.html',
   styleUrls: ['../plan-detail.css', './poa-programacion.css'],
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -178,6 +179,27 @@ export class PoaProgramacion {
   reason = '';
   activity = { ...this.savedActivity, meses: [...this.savedActivity.meses] };
 
+  motivos: Record<string, string> = {};
+  readonly seleccion = new Set<string>();
+  private urlDecision = '';
+  /** Motivos, versiones elegidas y área por incorporar. Las fichas tienen su propia copia con revisión. */
+  readonly borradorDecision = conservarBorrador({
+    nombre: () => this.urlDecision + '/decision',
+    enCurso: () => this.busy(),
+    leer: () => ({ reason: this.reason, motivos: conTexto(this.motivos), seleccion: [...this.seleccion], additionalAreaId: this.additionalAreaId }),
+    restaurar: ({ seleccion, ...previo }) => {
+      Object.assign(this, previo);
+      for (const version of seleccion) this.seleccion.add(version);
+    },
+  });
+
+  descartarDecision() {
+    this.reason = this.additionalAreaId = '';
+    this.motivos = {};
+    this.seleccion.clear();
+    this.borradorDecision.limpiar();
+  }
+
   readonly draftMessage = signal('');
   private recoveryKey = '';
   private draftTag = '';
@@ -237,7 +259,8 @@ export class PoaProgramacion {
         this.productDraftTag = ''; this.productRecovered = false;
         this.recoveryKey=key;
         this.pendingId=''; this.draftTag='';this.draftMessage.set('');
-        previousUrl = url;
+        this.borradorDecision.guardar();
+        this.urlDecision = previousUrl = url;
         this.data.set(null);
         this.error.set('');
         this.message.set('');
@@ -246,6 +269,7 @@ export class PoaProgramacion {
         this.seleccion.clear();
         this.clearProduct();
         this.reason = '';
+        this.motivos = {};
         this.clearActivity();
       }
       this.loading.set(true);
@@ -259,11 +283,17 @@ export class PoaProgramacion {
           this.modificaciones.set(modificaciones);
           this.descartes.set(descartes);
           this.data.set(detail.body);
+          this.borradorDecision.recuperar();
+          for (const id of Object.keys(this.motivos)) {
+            const producto = detail.body?.productos.find(p => p.id === id);
+            if (!producto || !this.productActions(producto.estado).includes('observar')) delete this.motivos[id];
+          }
           const vigentes = new Set((detail.body?.productos ?? [])
             .filter(producto => producto.estado === 'aprobado_tecnico' && producto.versionId)
             .map(producto => producto.versionId));
           for (const version of this.seleccion) if (!vigentes.has(version)) this.seleccion.delete(version);
           const areaChanged = this.areaId !== this.savedAreaId;
+          if (!this.borradorDecision.hayCambios()) this.borradorDecision.limpiar();
           this.savedAreaId = detail.body?.plan.dependenciaId ?? '';
           if (!areaChanged) this.areaId = this.savedAreaId;
           this.organization.set(organization);
@@ -335,7 +365,7 @@ export class PoaProgramacion {
   }
 
   private hasPendingChanges() {
-    return this.areaId !== this.savedAreaId || !!this.productName || !!this.productDescription || !!this.productResponsibleKey || !!this.reason ||
+    return this.areaId !== this.savedAreaId || !!this.productName || !!this.productDescription || !!this.productResponsibleKey ||
       JSON.stringify(this.activity) !== JSON.stringify(this.savedActivity);
   }
 
@@ -502,7 +532,6 @@ export class PoaProgramacion {
     }
     return result;
   });
-  readonly seleccion = new Set<string>();
   productActions(state: string, puedeRetirar = false): string[] {
     if (!['borrador','formulacion','observado'].includes(this.data()?.plan.estado ?? '')) return [];
     const role = this.session.active()?.rol;
@@ -514,14 +543,14 @@ export class PoaProgramacion {
     return [];
   }
   readonly productLabels: Record<string,string> = {remitir:'Remitir a Área',retirar:'Retirar solicitud',elevar:'Elevar a Planificación',aprobar_tecnico:'Aprobar versión técnica',observar:'Observar',rechazar:'Rechazar',borrador:'Borrador',observado:'Observado',rechazado:'Rechazado',en_revision_area:'En revisión de Área',en_revision_tecnica:'En revisión técnica',aprobado_tecnico:'Aprobado técnicamente',descartado:'Descartado'};
-  productTransition(id:string, accion:string, motivo:string) {
+  productTransition(id:string, accion:string, motivo = this.motivos[id] ?? '') {
     if (this.busy()) return;
     if (accion === 'retirar') {
       const producto = this.data()?.productos.find(p => p.id === id);
       if (!producto || !this.productActions(producto.estado, producto.puedeRetirar).includes('retirar') ||
           !window.confirm('¿Retirar esta solicitud de aprobación? El producto volverá a borrador y conservará su historial.')) return;
     }
-    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), accion === 'retirar' ? 'Solicitud retirada. El producto vuelve a borrador.' : 'Decisión registrada.');
+    this.write(this.http.post(`${this.url()}/productos/${id}/transiciones`,{accion,motivo},this.headers()), accion === 'retirar' ? 'Solicitud retirada. El producto vuelve a borrador.' : 'Decisión registrada.', () => { delete this.motivos[id]; });
   }
 
   transition(action: Action) {

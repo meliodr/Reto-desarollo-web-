@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BorradoresLocales, BorradorLocal } from '../auth/borradores-locales';
 import { Session } from '../auth/session';
+import { BorradorRecuperado, FormularioConservado } from '../auth/borradores-memoria';
 
 interface Plan {
   plan: { anio: number; estado: string };
@@ -51,7 +52,7 @@ interface Propuesta {
   [campo: string]: string | DistribucionActividad[] | boolean | undefined;
 }
 @Component({
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, FormularioConservado, BorradorRecuperado],
   template: `
     <a routerLink="/poas">Volver a los POA</a>
     <h1>Continuidad entre años</h1>
@@ -191,7 +192,8 @@ interface Propuesta {
               e.anio_destino === d.plan.anio &&
               rol === 'ResponsableArea')
           ) {
-            <form (submit)="enviar($event, e)">
+            <form [conservar]="id + '/continuidad/' + e.id" #copia="conservado" (submit)="enviar($event, e)">
+              <sisplan-borrador-recuperado [de]="copia" (descartar)="copia.descartar()" />
               @if (e.estado === 'autorizada') {
                 <p>
                   Programa primero el trabajo pendiente con una meta explícita. Vincularlo no lo

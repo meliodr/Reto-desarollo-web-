@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { BorradorRecuperado, conTexto, conservarBorrador } from '../auth/borradores-memoria';
 import { Conformidad, Persona, Unidad } from './poa-participaciones';
 
 export interface CambioParticipacion {
@@ -44,10 +45,13 @@ const estados = {
 // RF-020: cambio de participantes de un producto aprobado. La participación solo cambia al aplicarse.
 @Component({
   selector: 'sisplan-cambios-participacion',
-  imports: [FormsModule],
+  imports: [FormsModule, BorradorRecuperado],
+  styleUrl: '../plan-detail.css',
+  styles: 'fieldset.detail-fields { align-items: start; } .ancho { grid-column: 1 / -1; } fieldset > .button { justify-self: start; }',
   template: `
-    <details [attr.aria-label]="'Cambios de participantes de ' + producto()">
+    <details [open]="abierto()" [attr.aria-label]="'Cambios de participantes de ' + producto()">
       <summary>Participantes y cambios · {{ vigentes().length }} vigente(s)</summary>
+      <sisplan-borrador-recuperado [de]="borrador" (descartar)="vaciar(); motivos = {}; borrador.limpiar()" />
       <ul>
         @for (p of vigentes(); track p.actividadId + p.persona.sujeto) {
           <li>{{ p.persona.sujeto }} · {{ nombreActividad(p.actividadId) }} · {{ p.responsabilidad || 'Sin responsabilidad registrada' }}</li>
@@ -67,7 +71,7 @@ const estados = {
           @if (c.motivo) { <p>Motivo de la decisión: {{ c.motivo }}</p> }
           @if (c.estado === 'presentada') {
             @if (puedeDecidir()) {
-              <input #motivo maxlength="1000" [attr.aria-label]="'Motivo de la decisión sobre ' + tipos[c.tipo]" placeholder="Motivo (obligatorio para rechazar)" />
+              <input #motivo maxlength="1000" [ngModel]="motivos[c.id]" (ngModelChange)="motivos[c.id] = $event" [attr.aria-label]="'Motivo de la decisión sobre ' + tipos[c.tipo]" placeholder="Motivo (obligatorio para rechazar)" />
               <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="decidir(c, true, motivo.value)">Aplicar cambio</button>
               <button type="button" class="button button-secondary" [disabled]="ocupado()" (click)="decidir(c, false, motivo.value)">Rechazar cambio</button>
             }
@@ -80,7 +84,7 @@ const estados = {
       @if (error()) { <p role="alert">{{ error() }}</p> }
       @if (puedeSolicitar()) {
         <form #f="ngForm" class="detail-fields" [attr.inert]="ocupado() ? '' : null" (ngSubmit)="solicitar()">
-          <fieldset><legend>Solicitar cambio de participantes</legend>
+          <fieldset class="detail-fields"><legend>Solicitar cambio de participantes</legend>
             <div class="field"><label [for]="'tipo-' + productoId()">Cambio</label>
               <select [id]="'tipo-' + productoId()" name="tipo" [(ngModel)]="tipo" required>
                 <option value="agregar">Agregar</option><option value="sustituir">Sustituir</option><option value="retirar">Retirar</option>
@@ -113,12 +117,12 @@ const estados = {
               <label><input type="checkbox" name="avanzar" [(ngModel)]="avanzar" /> Puede registrar avances</label>
               <label><input type="checkbox" name="evidenciar" [(ngModel)]="evidenciar" /> Puede aportar evidencias</label>
             }
-            <fieldset><legend>Actividades aplicables</legend>
+            <fieldset class="ancho"><legend>Actividades aplicables</legend>
               @for (a of actividades(); track a.id) {
                 <label><input type="checkbox" [checked]="seleccion.has(a.id)" (change)="alternar(a.id)" /> {{ a.nombre }}</label>
               }
             </fieldset>
-            <div class="field"><label [for]="'just-' + productoId()">Justificación</label>
+            <div class="field ancho"><label [for]="'just-' + productoId()">Justificación</label>
               <textarea [id]="'just-' + productoId()" name="justificacion" [(ngModel)]="justificacion" maxlength="1000" required></textarea>
             </div>
             <button type="submit" class="button button-secondary" [disabled]="ocupado() || f.invalid || seleccion.size === 0">Presentar solicitud</button>
@@ -127,7 +131,7 @@ const estados = {
       }
     </details>`,
 })
-export class PoaCambiosParticipacion {
+export class PoaCambiosParticipacion implements OnInit {
   private readonly http = inject(HttpClient);
   readonly url = input.required<string>();
   readonly productoId = input.required<string>();
@@ -160,6 +164,38 @@ export class PoaCambiosParticipacion {
   evidenciar = false;
   justificacion = '';
   readonly seleccion = new Set<string>();
+  motivos: Record<string, string> = {};
+  readonly abierto = signal(false);
+  readonly borrador = conservarBorrador({
+    nombre: () => this.url() + '/cambio-participantes/' + this.productoId(),
+    enCurso: () => this.ocupado(),
+    leer: () => ({ tipo: this.tipo, entrante: this.entrante, saliente: this.saliente, unidadOrigenId: this.unidadOrigenId,
+      responsabilidad: this.responsabilidad, avanzar: this.avanzar, evidenciar: this.evidenciar, justificacion: this.justificacion,
+      actividades: [...this.seleccion], motivos: conTexto(this.motivos) }),
+    restaurar: ({ actividades, ...previo }) => {
+      Object.assign(this, previo);
+      // Las personas, actividades y solicitudes pudieron cambiar desde que se escribió.
+      if (!this.persona(this.entrante, this.involucrados())) this.entrante = '';
+      if (!this.persona(this.saliente, this.personasVigentes())) this.saliente = '';
+      this.unidadOrigenId = this.unidadRegistrada() ?? (this.unidades().some((u) => u.id === this.unidadOrigenId) ? this.unidadOrigenId : '');
+      for (const id of actividades) if (this.ids().has(id)) this.seleccion.add(id);
+      for (const id of Object.keys(this.motivos)) {
+        if (this.cambiosProducto().find((c) => c.id === id)?.estado !== 'presentada') delete this.motivos[id];
+      }
+    },
+  });
+
+  ngOnInit() {
+    if (this.puedeSolicitar() || this.puedeDecidir()) this.borrador.recuperar();
+    this.abierto.set(this.borrador.recuperado());
+  }
+
+  vaciar() {
+    this.tipo = 'agregar';
+    this.entrante = this.saliente = this.unidadOrigenId = this.responsabilidad = this.justificacion = '';
+    this.avanzar = this.evidenciar = false;
+    this.seleccion.clear();
+  }
 
   clave(p: Persona) { return JSON.stringify([p.emisor, p.sujeto]); }
   nombreActividad(id: string) { return this.actividades().find((a) => a.id === id)?.nombre ?? id; }
@@ -183,10 +219,7 @@ export class PoaCambiosParticipacion {
       unidadOrigenId: entra ? this.unidadOrigenId : null, responsabilidad: entra ? this.responsabilidad.trim() : null,
       avanzar: entra && this.avanzar, evidenciar: entra && this.evidenciar,
       actividades: [...this.seleccion], justificacion: this.justificacion.trim(),
-    }), 'Solicitud de cambio presentada.', () => {
-      this.entrante = this.saliente = this.unidadOrigenId = this.responsabilidad = this.justificacion = '';
-      this.avanzar = this.evidenciar = false; this.seleccion.clear();
-    });
+    }), 'Solicitud de cambio presentada.', () => this.vaciar());
   }
 
   retirar(c: CambioParticipacion) {
@@ -196,7 +229,7 @@ export class PoaCambiosParticipacion {
   decidir(c: CambioParticipacion, aplicar: boolean, motivo: string) {
     if (this.ocupado()) return;
     this.enviar(this.http.post(`${this.url()}/participaciones/cambios/${c.id}/decision`, { aplicar, motivo: motivo.trim() || null }),
-      aplicar ? 'Cambio de participantes aplicado.' : 'Cambio de participantes rechazado.');
+      aplicar ? 'Cambio de participantes aplicado.' : 'Cambio de participantes rechazado.', () => { delete this.motivos[c.id]; });
   }
 
   private enviar(request: ReturnType<HttpClient['post']>, mensaje: string, hecho?: () => void) {

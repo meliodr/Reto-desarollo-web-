@@ -2,11 +2,15 @@
 
 ## Demo local con correo (Linux)
 
-Desde la raíz de este repositorio, con Docker Compose 2.24.4 o superior, Python 3, Node, npm, curl y OpenSSL:
+Desde la raíz de este repositorio, con Docker Compose 2.24.4 o superior, Python 3, Node 24, npm, curl y OpenSSL.
 
 ```sh
 bash sisplan.sh iniciar
 ```
+
+El arranque aplica las migraciones pendientes antes de levantar la API. Si cambió
+`frontend/package-lock.json` desde la última instalación, ejecuta `npm ci --prefix frontend`
+antes de iniciar la demo.
 
 Deja esa terminal abierta hasta que Angular indique `Local: http://127.0.0.1:4200/`. Es normal esperar mientras se preparan Keycloak y .NET 10. Si interrumpes el arranque, repite el comando. En otra terminal, desde la misma carpeta:
 
@@ -24,6 +28,22 @@ Usa la contraseña en privado. El segundo factor del analista llega al buzón de
 Aplicación de planificación institucional con Angular, .NET, PostgreSQL y Keycloak.
 Permite formular y publicar PEI, programar y ejecutar POA, revisar evidencias y
 consultar resultados dentro del ámbito de cada institución y rol.
+
+## Aceptación en un entorno de ensayo
+
+Para la prueba integral con las matrices originales usa Linux, Docker Compose y
+los requisitos de la demo. Define las rutas locales antes de iniciar la prueba.
+El script crea un proyecto Compose temporal. Mantén ambos libros fuera del repositorio.
+
+```sh
+export SISPLAN_MATRIZ_POA="$HOME/Downloads/POA TI 2026 V2.xlsx"
+export SISPLAN_MATRIZ_PEI="$HOME/Downloads/Ejes y Objetivos DIGEMAPS.xlsx"
+bash infra/ci/aceptacion-srs.sh
+```
+
+Si las descargas incluyen un sufijo como `(1)`, ajusta las rutas. Para la sesión
+con el equipo usa el [guion de la demo](docs/RECORRIDO-UI.md) y la
+[lista de comprobación de RF-029](docs/auditoria/RF-029-RETIRADAS.md).
 
 ## Entrega al equipo
 

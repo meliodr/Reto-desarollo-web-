@@ -20,6 +20,53 @@ function enviar(form: HTMLFormElement, detalle: string) {
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
 
+it('retira solo la solicitud habilitada y conserva el expediente si cambia la decisión', () => {
+  const { fixture, component, http } = montar('ResponsableArea');
+  const url = component.url();
+  const inicio = { expediente:'x', paso:1, accion:'solicitar', detalle:'Acta', sujeto:'s', fecha:'2026-12-01' };
+  const revision = {...inicio, paso:2, accion:'remitir', sujeto:'d', puedeRetirar:true};
+  component.consultar();
+  http.expectOne(url).flush([inicio, revision]);
+  fixture.detectChanges();
+  const root: HTMLElement = fixture.nativeElement;
+  const form = root.querySelector('form')!;
+  expect(root.querySelectorAll('form')).toHaveLength(1);
+  expect(form.textContent).toContain('Retirar solicitud de corrección');
+  const confirmar = vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  enviar(form,'   ');
+  expect(confirmar).not.toHaveBeenCalled();
+  enviar(form,'Mantener el acta');
+  http.expectNone(url);
+  enviar(form,'Mantener el acta');
+  enviar(form,'Mantener el acta');
+  const req = http.expectOne(url);
+  expect(req.request.body).toEqual({expediente:'x',accion:'retirar',detalle:'Mantener el acta'});
+  req.flush({title:'Ya se decidió'},{status:409,statusText:'Conflicto'});
+  fixture.detectChanges();
+  expect(root.querySelector('[role=alert]')?.textContent).toContain('Ya se decidió');
+  expect(component.eventos()).toEqual([inicio, revision]);
+  confirmar.mockRestore();
+  http.verify();
+});
+
+it('mantiene la retirada tras el cierre y la desactiva al leer el acto terminal', () => {
+  const { fixture, component, http } = montar('ResponsableArea', true);
+  const url = component.url();
+  const inicio = { expediente:'x', paso:1, accion:'solicitar', detalle:'Acta', sujeto:'s', fecha:'2026-12-01' };
+  component.consultar();
+  http.expectOne(url).flush([{...inicio, puedeRetirar:true}]);
+  fixture.detectChanges();
+  const confirmar = vi.spyOn(window,'confirm').mockReturnValue(true);
+  enviar(fixture.nativeElement.querySelector('form'),'Sin cambios');
+  confirmar.mockRestore();
+  http.expectOne(url).flush({});
+  http.expectOne(url).flush([inicio, {...inicio, paso:2, accion:'retirar'}]);
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('Solicitud retirada');
+  expect(fixture.nativeElement.querySelector('form')).toBeNull();
+  http.verify();
+});
+
 it('solicita referencia o tipo con valor explícito aun si el formulario tiene explicación', () => {
   const { fixture, component, http } = montar('ResponsableArea');
   component.consultar();

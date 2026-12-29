@@ -1221,7 +1221,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [accion], properties: { accion: { enum: [enviar, aprobar_area, devolver, rechazar, consolidar, aprobar, publicar] }, dependenciaId: { type: [string, 'null'], format: uuid, description: Área inscrita para presentar o decidir su composición antes de consolidar }, versiones: { type: [array, 'null'], items: { type: string, format: uuid }, minItems: 1, maxItems: 1000, uniqueItems: true }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
+            schema: { type: object, required: [accion], properties: { accion: { enum: [enviar, retirar, aprobar_area, devolver, rechazar, consolidar, aprobar, publicar] }, composicionId: { type: string, format: uuid, description: Obligatorio solo al retirar la última solicitud propia antes de la aprobación institucional. Si se consolidó vuelve a formulación. }, dependenciaId: { type: [string, 'null'], format: uuid, description: Área inscrita para presentar o decidir su composición antes de consolidar }, versiones: { type: [array, 'null'], items: { type: string, format: uuid }, minItems: 1, maxItems: 1000, uniqueItems: true }, motivo: { type: [string, 'null'], maxLength: 1000 } } }
       responses:
         '200':
           description: Estado actualizado
@@ -2370,7 +2370,7 @@ paths:
         '404': {description: El registro no está disponible en este ámbito}
     post:
       summary: Registrar un paso de corrección de evidencia
-      description: Toda nueva solicitud fija la referencia o el tipo (pdf, excel, imagen, acta, contrato, url) y su valor exacto. Los expedientes anteriores conservan su historial. Tipo solo se autoriza si la evidencia no tiene archivo. No se acepta JSON con propiedades desconocidas.
+      description: Solo el solicitante puede retirar tras solicitar o remitir, antes de autorización o denegación, indicando expediente y detalle sin campo ni valor. Toda nueva solicitud fija la referencia o el tipo (pdf, excel, imagen, acta, contrato, url) y su valor exacto. Los expedientes anteriores conservan su historial. Tipo solo se autoriza si la evidencia no tiene archivo. No se acepta JSON con propiedades desconocidas.
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/OperacionCorreccionPoa'}}}
@@ -4045,12 +4045,16 @@ components:
       properties:
         accion:
           type: string
-          enum: [solicitar, remitir, autorizar, denegar, corregir, validar, observar]
+          enum: [solicitar, retirar, remitir, autorizar, denegar, corregir, validar, observar]
         detalle: {type: string, minLength: 1, maxLength: 2048}
         expediente: {type: [string, 'null'], format: uuid}
         campo: {type: string, enum: [referencia, tipo]}
         valor: {type: string, minLength: 1, maxLength: 2048}
       allOf:
+        - if:
+            properties: {accion: {const: retirar}}
+          then:
+            properties: {campo: false, valor: false}
         - if:
             properties: {campo: {const: tipo}}
           then:
@@ -4065,8 +4069,9 @@ components:
             properties: {expediente: {type: string, format: uuid}}
     CorreccionPoa:
       type: object
-      required: [expediente, paso, fecha, emisor, sujeto, accion, detalle]
+      required: [expediente, paso, fecha, emisor, sujeto, accion, detalle, puedeRetirar]
       properties:
+        puedeRetirar: {type: boolean, description: El actor actual puede retirar desde este paso.}
         expediente: {type: string, format: uuid}
         campo: {type: [string, 'null'], enum: [referencia, tipo, null]}
         valor: {type: [string, 'null'], maxLength: 2048}
@@ -4076,7 +4081,7 @@ components:
         sujeto: {type: string}
         accion:
           type: string
-          enum: [solicitar, remitir, autorizar, denegar, corregir, validar, observar]
+          enum: [solicitar, retirar, remitir, autorizar, denegar, corregir, validar, observar]
         detalle: {type: string}
     SolicitudRegularizacionPoa:
       type: object

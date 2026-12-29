@@ -107,10 +107,33 @@ def comprobar(api):
     paso('08','aprobar_area',403,dependenciaId=AREA_1)
     paso('06','aprobar_area',403,dependenciaId=AREA_2)
     paso('03','consolidar',409)
+    # RF-029. El permiso se calcula por solicitante y la operación identifica el envío exacto.
+    def propia():
+        return api('05', ruta + '/programacion', 200)[0]['composiciones'][0]
+    primera = propia()
+    assert primera['puedeRetirar'] and not consultar()['composiciones'][0]['puedeRetirar']
+    solicitud = primera['composicionId']
+    retirar = dict(accion='retirar', composicionId=solicitud)
+    api('05', ruta + '/transiciones', 428, 'POST', retirar)
+    api('05', ruta + '/transiciones', 412, 'POST', retirar, '"anterior"')
+    paso('05','retirar',422)
+    paso('06','retirar',403,composicionId=solicitud)
+    paso('12','retirar',409,composicionId=solicitud)
+    paso('05','retirar',409,composicionId=solicitud,versiones=[version])
+    paso('05','retirar',composicionId=solicitud)
+    assert propia() == dict(primera, estado='retirada', puedeRetirar=False)
+    paso('05','retirar',409,composicionId=solicitud)
+    paso('06','aprobar_area',409,dependenciaId=AREA_1)
+    assert not any(t['id']==plan['id'] and t['accion']=='Decidir composición' for t in api('06','/bandeja',200)[0])
+    paso('05','enviar',dependenciaId=AREA_1,versiones=[version])
+    paso('05','retirar',409,composicionId=solicitud)
     paso('06','devolver',dependenciaId=AREA_1,motivo='Revisar selección')
     assert not any(t['id']==plan['id'] and t['accion']=='Decidir composición' for t in api('06','/bandeja',200)[0])
     assert any(t['id']==plan['id'] and t['accion']=='Reenviar composición' for t in api('05','/bandeja',200)[0])
     paso('05','enviar',dependenciaId=AREA_1,versiones=[version])
+    observada = consultar()['composiciones'][1]
+    assert observada['estado']=='observada'
+    paso('05','retirar',409,composicionId=observada['composicionId'])
     if os.environ.get('SISPLAN_CI_DESECHABLE') == '1':
         anterior = version
         version = revision_concurrente(anterior)
@@ -123,8 +146,28 @@ def comprobar(api):
     assert any(t['id']==plan['id'] and t['accion']=='Consolidar POA' for t in api('03','/bandeja',200)[0])
     paso('03','publicar',409)
     paso('03','consolidar')
+    consolidada = propia()
+    assert consolidada['puedeRetirar']
+    antes = consultar()
+    paso('05','retirar',composicionId=consolidada['composicionId'], motivo='Revisar el alcance')
+    despues = consultar()
+    assert despues['plan']['estado']=='formulacion'
+    assert despues['productos']==antes['productos'] and despues['actividades']==antes['actividades']
+    assert despues['composiciones'][1:]==antes['composiciones'][1:]
+    evento = despues['historial'][0]
+    assert evento['accion']=='retirar' and evento['composicionId']==consolidada['composicionId']
+    assert evento['motivo']=='Revisar el alcance' and evento['fecha'] and evento['sujeto'].endswith('05')
+    paso('08','aprobar',409)
+    paso('03','consolidar',409)
+    paso('05','enviar',dependenciaId=AREA_1,versiones=[version])
+    paso('06','aprobar_area',dependenciaId=AREA_1)
+    paso('03','consolidar')
+    definitiva = propia()['composicionId']
     paso('08','aprobar')
+    assert not propia()['puedeRetirar']
+    paso('05','retirar',409,composicionId=definitiva)
     paso('03','publicar')
+    paso('05','retirar',409,composicionId=definitiva)
     publicado=consultar()
     assert publicado['plan']['estado']=='publicado'
     assert [c['versionId'] for c in publicado['composiciones'] if c['poaVersion']==1]==[version]

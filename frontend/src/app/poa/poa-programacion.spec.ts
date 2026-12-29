@@ -271,6 +271,21 @@ it('limita las decisiones al área seleccionada y consolida solo sin trámites p
   sesion.active.set({...institucion, rol:'DirectorPlanificacion'});
   c.data.update(data => ({...data!, composiciones:[{...area, estado:'aprobada'}]}));
   expect(c.allowedActions()).toEqual(['consolidar']);
+  sesion.active.set({...institucion, rol:'ResponsableArea', dependenciaId:'norte'});
+  expect(c.allowedActions()).toEqual([]);
+  c.data.update(d => ({...d!, plan:{...d!.plan, estado:'consolidado'}, composiciones:[{...area, estado:'aprobada', puedeRetirar:true}]}));
+  expect(c.allowedActions()).toEqual(['retirar']);
+  const confirmar = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  c.transition('retirar');
+  http.expectNone('/api/v1/poas/multi/transiciones');
+  c.transition('retirar');
+  c.transition('retirar');
+  const retirar = http.expectOne('/api/v1/poas/multi/transiciones');
+  expect(retirar.request.body).toEqual({accion:'retirar', composicionId:'c'});
+  expect(retirar.request.headers.get('If-Match')).toBe('"r1"');
+  retirar.flush({}, {status:412, statusText:'Revisión anterior'});
+  confirmar.mockRestore();
+  expect(c.data()?.composiciones[0].estado).toBe('aprobada');
 });
 
 it('conserva motivos y versiones elegidas por POA, y retira los que ya no se pueden decidir', () => {

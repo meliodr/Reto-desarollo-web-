@@ -51,7 +51,7 @@ internal static class FlujoPeiEndpoints
         var action = input?.Accion?.Trim();
         var reason = input?.Motivo?.Trim();
         var errors = new Dictionary<string, string[]>();
-        if (action is not ("enviar" or "revisar" or "validar_comite" or "aprobar" or "devolver" or "corregir" or "publicar" or "rechazar"))
+        if (action is not ("enviar" or "revisar" or "validar_comite" or "aprobar" or "devolver" or "corregir" or "publicar" or "rechazar" or "retirar"))
             errors["accion"] = ["Selecciona una acción de transición válida."];
         if (action is "devolver" or "rechazar" && string.IsNullOrEmpty(reason))
             errors["motivo"] = [action == "rechazar" ? "Indica el motivo del rechazo del cambio estratégico." : "Indica el motivo para observar el PEI."];

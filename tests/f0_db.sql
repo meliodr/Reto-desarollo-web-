@@ -156,6 +156,31 @@ UPDATE sisplan.pei_version SET estado='publicado' WHERE id='50000000-0000-4000-8
 INSERT INTO sisplan.pei_transicion(pei_version_id,revision,accion,estado_anterior,estado_nuevo,emisor,sujeto)
 VALUES ('50000000-0000-4000-8000-000000000002',2,'enviar','borrador','en_revision',
         'http://127.0.0.1:8080/realms/sisplan','30000000-0000-4000-8000-000000000004');
+-- RF-029: ejercer la política de inserción directamente con dos analistas de la misma institución.
+SAVEPOINT retirada_pei;
+UPDATE sisplan.pei_version SET estado='borrador', revision=3
+WHERE id='50000000-0000-4000-8000-000000000002';
+DO $$
+DECLARE
+    version_id uuid := '50000000-0000-4000-8000-000000000002';
+    remitente text := current_setting('sisplan.sujeto');
+    otro text := '30000000-0000-4000-8000-000000000014';
+BEGIN
+    PERFORM set_config('sisplan.sujeto', otro, true);
+    IF sisplan.rol_modulo('pei') IS DISTINCT FROM 'AnalistaPlanificacion' THEN
+        RAISE EXCEPTION 'RF-029: falta el segundo analista del ensayo.';
+    END IF;
+    BEGIN
+        INSERT INTO sisplan.pei_transicion(pei_version_id,revision,accion,estado_anterior,estado_nuevo,emisor,sujeto)
+        VALUES (version_id,3,'retirar','en_revision','borrador',current_setting('sisplan.emisor'),otro);
+        RAISE EXCEPTION 'RF-029: se permitió retirar la solicitud ajena.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM set_config('sisplan.sujeto', remitente, true);
+    INSERT INTO sisplan.pei_transicion(pei_version_id,revision,accion,estado_anterior,estado_nuevo,emisor,sujeto)
+    VALUES (version_id,3,'retirar','en_revision','borrador',current_setting('sisplan.emisor'),remitente);
+END $$;
+ROLLBACK TO SAVEPOINT retirada_pei;
 DO $$
 BEGIN
     BEGIN

@@ -151,7 +151,10 @@ def check_workflow(api, draft):
                 api(account, version, 403)
             else:
                 available, _ = api(account, version, 200)
-                assert set(available["acciones"]) == (set(allowed) if account == owner else set())
+                esperadas = set(allowed) if account == owner else set()
+                if account == '04' and state in ('en_revision', 'observado', 'corregido'):
+                    esperadas.add('retirar')
+                assert set(available['acciones']) == esperadas
             if account != owner:
                 api(account, version, 403, "POST", data, current)
         result, head = api(owner, version, 200, "POST", data, current)
@@ -171,6 +174,7 @@ def check_workflow(api, draft):
         ("publicar", "03", ["publicar"]),
     ]
     tag = head["ETag"]
+    state = pei['estado']
     for action, owner, allowed in sequence:
         state, tag = advance(tag, action, owner, allowed)
     assert state == "publicado"

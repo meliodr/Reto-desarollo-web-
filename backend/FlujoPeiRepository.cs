@@ -102,6 +102,7 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
             "aprobar" => "aprobado",
             "publicar" => "publicado",
             "rechazar" => "rechazado",
+            "retirar" => "borrador",
             _ => state,
         };
 
@@ -146,6 +147,7 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
         if (await update.ExecuteScalarAsync(ct) is not long revision)
             return new(FlujoPeiStatus.Forbidden);
 
+        if (action == "retirar" && string.IsNullOrWhiteSpace(reason)) reason = "Solicitud retirada por quien la presentó.";
         await RecordTransitionAsync(versionId, revision, action, state, next, actor, reason, connection, transaction, ct);
         await transaction.CommitAsync(ct);
         return new(FlujoPeiStatus.Saved, new PeiSnapshot(snapshot.Pei with { Estado = next }, revision));
@@ -211,9 +213,10 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
 
     private static bool IsActionForState(string state, string action) => state switch
     {
-        "borrador" or "corregido" => action == "enviar",
-        "observado" => action == "corregir",
-        "en_revision" => action is "revisar" or "validar_comite" or "aprobar" or "devolver" or "rechazar",
+        "borrador" => action == "enviar",
+        "corregido" => action is "enviar" or "retirar",
+        "observado" => action is "corregir" or "retirar",
+        "en_revision" => action is "revisar" or "validar_comite" or "aprobar" or "devolver" or "rechazar" or "retirar",
         "aprobado" => action == "publicar",
         _ => false,
     };
@@ -221,14 +224,17 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
     private static async Task<string[]> AllowedActionsAsync(string state, Guid versionId, FlujoPeiActor actor,
         NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken ct)
     {
+        var canWithdraw = actor.Analista && (state is "en_revision" or "observado" or "corregido")
+            && await IsLatestSenderAsync(versionId, actor, connection, transaction, ct);
         if (state is "borrador" or "corregido")
-            return actor.Analista ? ["enviar"] : [];
+            return actor.Analista ? canWithdraw ? ["enviar", "retirar"] : ["enviar"] : [];
         if (state == "observado")
-            return actor.Analista ? ["corregir"] : [];
+            return actor.Analista ? canWithdraw ? ["corregir", "retirar"] : ["corregir"] : [];
         if (state == "aprobado")
             return actor.Director ? ["publicar"] : [];
         if (state != "en_revision")
             return [];
+        if (canWithdraw) return ["retirar"];
 
         const string sql = """
             SELECT accion, emisor = @emisor AND sujeto = @sujeto
@@ -263,6 +269,19 @@ internal sealed class FlujoPeiRepository(SesionInstitucional source, PeiReposito
             return await change.ExecuteScalarAsync(ct) is true ? ["aprobar", "devolver", "rechazar"] : ["aprobar", "devolver"];
         }
         return stage == "enviar" && actor.Director ? ["revisar", "devolver"] : [];
+    }
+
+    private static async Task<bool> IsLatestSenderAsync(Guid versionId, FlujoPeiActor actor,
+        NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT emisor=@emisor AND sujeto=@sujeto FROM sisplan.pei_transicion
+            WHERE pei_version_id=@id AND accion='enviar' ORDER BY revision DESC LIMIT 1
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", versionId);
+        command.Parameters.AddWithValue("emisor", actor.Emisor);
+        command.Parameters.AddWithValue("sujeto", actor.Sujeto);
+        return await command.ExecuteScalarAsync(ct) is true;
     }
 
     private static async Task<FlujoPeiStatus?> CheckStructureAsync(Guid versionId, NpgsqlConnection connection,

@@ -88,6 +88,41 @@ describe('Flujo del PEI en Angular', () => {
     fixture.detectChanges();
   }
 
+  it('confirma la retirada, permite cancelarla y vuelve a editar solo tras respuesta satisfactoria', () => {
+    openPlan('en_revision', ['retirar']);
+    click('Retirar solicitud');
+    expect(view.textContent).toContain('Se conservarán los datos y el historial');
+    expect(view.textContent).not.toContain('Confirma la publicación');
+    http.expectNone({method:'POST',url:workflowUrl});
+    click('Cancelar');
+    http.expectNone({method:'POST',url:workflowUrl});
+    expect(view.querySelector<HTMLInputElement>('#nombre')?.disabled).toBe(true);
+    click('Retirar solicitud'); click('Confirmar retirada');
+    const retiro=http.expectOne({method:'POST',url:workflowUrl});
+    expect(retiro.request.body.accion).toBe('retirar');
+    expect(retiro.request.headers.get('If-Match')).toBe('"rev-1"');
+    retiro.flush({...pei,estado:'borrador'},{headers:{ETag:'"rev-2"'}});
+    fixture.detectChanges();
+    http.expectOne({method:'GET',url:workflowUrl}).flush({acciones:['enviar']});
+    http.match('/api/v1/peis/pei-1/excel').forEach(r=>{if(!r.cancelled)r.flush(null);});
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Solicitud retirada. El PEI vuelve a borrador.');
+    expect(view.querySelector<HTMLInputElement>('#nombre')?.disabled).toBe(false);
+    expect(button('Enviar a revisión')).toBeDefined();
+  });
+
+  it('un rechazo de revisión al retirar conserva el PEI y exige actualizar antes de repetir', () => {
+    openPlan('en_revision',['retirar']);
+    click('Retirar solicitud'); click('Confirmar retirada');
+    http.expectOne({method:'POST',url:workflowUrl}).flush({title:'Revisión anterior'},{status:412,statusText:'Precondition Failed'});
+    fixture.detectChanges();
+    expect(view.textContent).not.toContain('Solicitud retirada.');
+    expect(view.querySelector<HTMLInputElement>('#nombre')?.disabled).toBe(true);
+    expect(button('Actualizar PEI')).toBeDefined();
+    expect(button('Confirmar retirada')).toBeUndefined();
+    http.expectNone({method:'POST',url:workflowUrl});
+  });
+
   it('protege los cambios locales y vuelve el plan de solo lectura al enviarlo', () => {
     openPlan('borrador', ['enviar']);
     const name = view.querySelector<HTMLInputElement>('#nombre')!;

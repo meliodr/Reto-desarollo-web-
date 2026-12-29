@@ -112,11 +112,13 @@ def main():
     observed, head = action("devolver", director, sent["ETag"], reason="Revisar la descripción.")
     assert observed["estado"] == "observado"
     options, _ = call(base, path, 200, token=analyst)
-    assert options == {"acciones": ["corregir"], "motivoDevolucion": "Revisar la descripción."}
+    assert options == {"acciones": ["corregir", "retirar"], "motivoDevolucion": "Revisar la descripción."}
+    assert call(base, path, 200, token=auditor)[0]["acciones"] == []
     _, edited = call(base, f"/pei-versiones/{pei['versionId']}", 200, "PATCH",
                      dict(data, mision="Servir a todas las comunidades."), analyst, head["ETag"])
     corrected, head = action("corregir", analyst, edited["ETag"])
     assert corrected["estado"] == "corregido"
+    assert call(base, path, 200, token=analyst)[0]["acciones"] == ["enviar", "retirar"]
     _, head = action("enviar", analyst, head["ETag"])
     _, head = action("revisar", director, head["ETag"])
     action("validar_comite", committee, head["ETag"], 403)

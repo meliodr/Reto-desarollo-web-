@@ -14,6 +14,7 @@ const actionLabels: Record<PeiAction, string> = {
   devolver: 'Observar PEI',
   publicar: 'Publicar PEI',
   rechazar: 'Rechazar cambio estratégico',
+  retirar: 'Retirar solicitud',
 };
 
 const successMessages: Record<PeiAction, string> = {
@@ -25,6 +26,7 @@ const successMessages: Record<PeiAction, string> = {
   devolver: 'PEI observado.',
   publicar: 'PEI publicado. La versión oficial está disponible para consulta.',
   rechazar: 'Cambio estratégico rechazado. Sigue vigente la versión oficial anterior.',
+  retirar: 'Solicitud retirada. El PEI vuelve a borrador.',
 };
 
 export const needsReason = (action: PeiAction | null) => action === 'devolver' || action === 'rechazar';
@@ -89,7 +91,7 @@ export class PeiWorkflow {
 
   select(action: PeiAction) {
     if (this.dirty() || this.pending() || !this.actions().includes(action)) return;
-    if (action === 'devolver' || action === 'rechazar' || action === 'publicar') {
+    if (action === 'devolver' || action === 'rechazar' || action === 'publicar' || action === 'retirar') {
       this.reason.set('');
       this.confirmAction.set(action);
     } else {

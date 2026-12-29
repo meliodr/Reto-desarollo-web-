@@ -234,11 +234,23 @@ def verificar(page: Page, password: str, semilla: str, directory: Path | None, m
         # La batería HTTP registra cambios con el analista de Bahía.
         expect(tabla.get_by_text("30000000-0000-4000-8000-000000000010").first).to_be_visible()
         expect(tabla.get_by_text("30000000-0000-4000-8000-000000000004")).to_have_count(0)
+        comparar = tabla.get_by_role('button', name='Comparar')
+        nombres = comparar.evaluate_all("botones => botones.map(b => b.getAttribute('aria-label'))")
+        assert nombres and all(nombre and nombre.startswith('Comparar ') for nombre in nombres)
+        assert len(set(nombres)) == len(nombres)
         with page.expect_response(lambda r: '/api/v1/auditoria/' in r.url) as detalle:
-            tabla.get_by_role('button',name='Comparar').first.click()
+            comparar.first.press('Enter')
         assert detalle.value.ok and detalle.value.request.headers.get('x-institucion-id')==B
-        expect(tabla.get_by_role('button',name='Ocultar')).to_be_visible()
+        ocultar = tabla.get_by_role('button', name='Ocultar')
+        expect(ocultar).to_be_visible()
+        expect(ocultar).to_have_accessible_name(nombres[0].replace('Comparar ', 'Ocultar ', 1))
+        expect(ocultar).to_have_attribute('aria-expanded', 'true')
+        expect(ocultar).to_have_attribute('aria-controls', 'cambios-' + urlsplit(detalle.value.url).path.split('/')[-1])
         captura(page, directory, "02-bahia-auditor.png")
+        ocultar.press('Space')
+        cerrado = tabla.get_by_role('button', name=nombres[0], exact=True)
+        expect(cerrado).to_have_attribute('aria-expanded', 'false')
+        expect(cerrado).to_be_focused()
         print("Angular: la misma cuenta en Bahía sólo consulta planes y su auditoría.", flush=True)
 
     with etapa_chromium("cerrar sesión y volver al ingreso"):
